@@ -17,6 +17,7 @@ use raspberry\command\CommandBuilder;
 use raspberry\Server;
 use raspberry\ServerInfo;
 
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Filesystem\Path;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -68,6 +69,7 @@ class PluginManager{
     public function __construct(Server $server, string $dataPath){
         $this->server = $server;
         $this->dataPath = $dataPath;
+        (new Filesystem())->mkdir($this->dataPath);
         $this->eventManager = new EventManager($server->getLogger());
     }
 

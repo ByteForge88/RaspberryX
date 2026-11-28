@@ -157,6 +157,7 @@ use function is_string;
 use function max;
 use function min;
 use function sprintf;
+use function mb_strtolower;
 use function strlen;
 use function usort;
 use function preg_match_all;
@@ -1721,10 +1722,16 @@ class NetworkSession{
 
         $this->displayName = $identity->username;
 
+        $name = mb_strtolower($identity->username, "UTF-8");
+
         foreach($this->server->getSessions() as $other){
             $otherIdentity = $other->getIdentity();
 
-            if($other !== $this && $otherIdentity !== null && $other->isConnected() && ($otherIdentity->xuid === $identity->xuid || $otherIdentity->minecraftId === $identity->minecraftId)){
+            if($other !== $this && $otherIdentity !== null && $other->isConnected() && (
+                    $otherIdentity->xuid === $identity->xuid ||
+                    $otherIdentity->minecraftId === $identity->minecraftId ||
+                    mb_strtolower($otherIdentity->username, "UTF-8") === $name
+                )){
                 $this->disconnect($language->translate("disconnect.alreadyOnline"), "Already logged in from another session");
                 return;
             }
@@ -1785,7 +1792,7 @@ class NetworkSession{
         $data = null;
 
         try{
-            $data = $this->server->getPlayerDataStorage()->load($identity->xuid);
+            $data = $this->server->getPlayerDataStorage()->load($identity->username, $identity->xuid);
         }catch(NbtException $error){
             $this->server->getLogger()->warning($this->server->getLanguage()->translate("player.data.broken", ["player" => $identity->username, "reason" => $error->getMessage()]));
         }

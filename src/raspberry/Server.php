@@ -250,6 +250,8 @@ class Server{
     private int $currentTick = 0;
 
     private string $serverName = ServerInfo::NAME;
+
+    private string $motd = ServerInfo::NAME;
     private int $maxPlayers = 20;
     private int $viewDistance = 8;
     private int $tickDistance = 4;
@@ -333,6 +335,7 @@ class Server{
 
         $this->properties = new Config(Path::join($this->dataPath, "server.properties"), Config::PROPERTIES, self::DEFAULT_PROPERTIES);
 
+        $this->setMotd($this->properties->getString("server-name"));
         $this->logger->setDebug($this->properties->getBool("debug-logging"));
 
         $languageCode = $this->properties->getString("language");
@@ -396,7 +399,7 @@ class Server{
 
     public function savePlayer(Player $player) : void{
         try{
-            $this->playerDataStorage->save($player->getXuid(), $player->saveData());
+            $this->playerDataStorage->save($player->getName(), $player->saveData(), $player->getXuid());
         }catch(Throwable $exception){
             $this->logger->error($this->language->translate("player.data.saveFailed", ["player" => $player->getName(), "reason" => $exception->getMessage()]));
         }
@@ -559,6 +562,19 @@ class Server{
 
     public function getServerName() : string{
         return $this->serverName;
+    }
+
+    public function getMotd() : string{
+        return $this->motd;
+    }
+
+    public function setMotd(string $motd) : void{
+        if(trim($motd) === "" || preg_match('//u', $motd) !== 1){
+            throw new InvalidArgumentException("The MOTD must be nonempty UTF-8 text");
+        }
+
+        $this->motd = $motd;
+        $this->transport?->setMotd($motd);
     }
 
     public function getMaxPlayers() : int{
@@ -1121,7 +1137,7 @@ class Server{
             identity: $identity,
 
             serverInfo: [
-                "name" => $serverName,
+                "name" => $this->motd,
                 "protocol" => ProtocolInfo::CURRENT_PROTOCOL,
                 "version" => ProtocolInfo::MINECRAFT_VERSION_NETWORK,
                 "level" => $worldName,

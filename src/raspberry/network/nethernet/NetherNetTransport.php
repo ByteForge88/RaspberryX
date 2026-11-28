@@ -77,6 +77,10 @@ class NetherNetTransport{
         $this->sessions = new WebRtcSessionManager(100);
     }
 
+    public function setMotd(string $motd) : void{
+        $this->serverInfo["name"] = $motd;
+    }
+
     public function start(string $address = "0.0.0.0:19132") : void{
         if($this->socket !== null){
             throw new RuntimeException("Transport is already listening");

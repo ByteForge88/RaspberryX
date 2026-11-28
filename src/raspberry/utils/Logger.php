@@ -8,6 +8,7 @@ use function date;
 use function fclose;
 use function fopen;
 use function function_exists;
+use function getenv;
 use function fwrite;
 use function sapi_windows_vt100_support;
 use function stream_isatty;
@@ -25,12 +26,12 @@ final class Logger{
 
     private const array COLORS = [
         self::DEBUG => "\e[90m",
-        self::INFO => "",
+        self::INFO => "\e[97m",
         self::NOTICE => "\e[96m",
         self::WARNING => "\e[93m",
-        self::ERROR => "\e[91m",
+        self::ERROR => "\e[38;5;208m",
         self::CRITICAL => "\e[1;91m",
-        self::INGAME => "\e[0;36m"
+        self::INGAME => "\e[92m"
     ];
 
     private const string RESET = "\e[0m";
@@ -43,7 +44,7 @@ final class Logger{
     private $file = null;
 
     public function __construct(?string $logFile = null){
-        $this->colors = self::enableColors();
+        $this->colors = self::supportsColors();
 
         if($logFile !== null){
             $handle = @fopen($logFile, "ab");
@@ -90,20 +91,21 @@ final class Logger{
      * console when it supports them, and removed everywhere else.
      */
     public function log(string $level, string $message) : void{
-        $prefix = "\e[0;35m" . "[" . date("H:i:s") . "]\e[0m [{$level}]: ";
+        $time = "[" . date("H:i:s") . "]";
+        $label = "[{$level}]: ";
+        $plain = $time . " " . $label . TextFormat::clean($message) . PHP_EOL;
 
         if($this->colors){
-            $color = self::COLORS[$level] ?? "";
-
+            $color = self::COLORS[$level] ?? self::COLORS[self::INFO];
             $text = str_replace(self::RESET, self::RESET . $color, TextFormat::toAnsi($message));
 
-            fwrite(STDOUT, $color . $prefix . $text . self::RESET . PHP_EOL);
+            fwrite(STDOUT, "\e[90m" . $time . self::RESET . " " . $color . $label . $text . self::RESET . PHP_EOL);
         }else{
-            fwrite(STDOUT, $prefix . TextFormat::clean($message) . PHP_EOL);
+            fwrite(STDOUT, $plain);
         }
 
         if($this->file !== null){
-            fwrite($this->file, "\e[0;35m" . "[" . date("H:i:s") . "]\e[0m [{$level}]: " . TextFormat::clean($message) . PHP_EOL);
+            fwrite($this->file, $plain);
         }
     }
 
@@ -114,8 +116,8 @@ final class Logger{
         }
     }
 
-    private static function enableColors() : bool{
-        if(!stream_isatty(STDOUT)){
+    public static function supportsColors() : bool{
+        if(!stream_isatty(STDOUT) || getenv("NO_COLOR") !== false){
             return false;
         }
 
