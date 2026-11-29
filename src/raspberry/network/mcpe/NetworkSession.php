@@ -1727,11 +1727,12 @@ class NetworkSession{
         foreach($this->server->getSessions() as $other){
             $otherIdentity = $other->getIdentity();
 
-            if($other !== $this && $otherIdentity !== null && $other->isConnected() && (
-                    $otherIdentity->xuid === $identity->xuid ||
-                    $otherIdentity->minecraftId === $identity->minecraftId ||
-                    mb_strtolower($otherIdentity->username, "UTF-8") === $name
-                )){
+            if(
+                $other !== $this &&
+                $otherIdentity !== null &&
+                $other->getState() !== self::STATE_CLOSED &&
+                ($otherIdentity->xuid === $identity->xuid || $otherIdentity->minecraftId === $identity->minecraftId || mb_strtolower($otherIdentity->username, "UTF-8") === $name)
+            ){
                 $this->disconnect($language->translate("disconnect.alreadyOnline"), "Already logged in from another session");
                 return;
             }

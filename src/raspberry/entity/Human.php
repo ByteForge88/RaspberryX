@@ -13,6 +13,9 @@ use raspberry\utils\UUID;
 use raspberry\world\World;
 use raspberry\world\Difficulty;
 
+use Ramsey\Uuid\Uuid as RamseyUuid;
+use Ramsey\Uuid\UuidInterface;
+
 use Random\RandomException;
 
 use function max;
@@ -83,6 +86,10 @@ class Human extends Living{
 
     public function getUuid() : UUID{
         return $this->uuid;
+    }
+
+    public function getUniqueId() : UuidInterface{
+        return RamseyUuid::fromBytes($this->getUuid()->getBytes());
     }
 
     public function getSkin() : Skin{
