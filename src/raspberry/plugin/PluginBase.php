@@ -180,7 +180,7 @@ abstract class PluginBase implements CommandExecutor{
             (new Filesystem())->mkdir($this->dataFolder);
         }
 
-        return $this->dataFolder;
+        return rtrim($this->dataFolder, "/\\") . "/";
     }
 
     /**
