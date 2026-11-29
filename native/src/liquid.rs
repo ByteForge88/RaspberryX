@@ -5,6 +5,10 @@
 //! Nothing is written here. A tick hands back what changes and PHP sets the blocks, so the
 //! light, the players and redstone hear about it like any other change.
 
+mod current;
+
+pub use self::current::water_current;
+
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -68,6 +72,12 @@ pub struct Table {
 
 static TABLE: RwLock<Option<Arc<Table>>> = RwLock::new(None);
 
+impl Table {
+    pub(crate) fn kind(&self, state: u32) -> u8 {
+        self.info.get(&state).unwrap_or(&UNKNOWN).kind
+    }
+}
+
 pub fn learn(entries: &[(u32, Info)], results: [u32; 5]) {
     let mut table = Table { stone: results[0], cobblestone: results[1], obsidian: results[2], basalt: results[3], air: results[4], ..Default::default() };
 
@@ -90,7 +100,7 @@ pub fn learn(entries: &[(u32, Info)], results: [u32; 5]) {
     *guard = Some(Arc::new(table));
 }
 
-fn table() -> Arc<Table> {
+pub(crate) fn table() -> Arc<Table> {
     let guard = TABLE.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     guard.clone().unwrap_or_default()
 }

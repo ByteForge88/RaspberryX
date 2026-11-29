@@ -35,24 +35,27 @@ use function min;
 
 class ItemEntity extends Entity{
 
-    public const NETWORK_ID = "minecraft:item";
+    public const string NETWORK_ID = "minecraft:item";
 
-    public const SIZE = 0.25;
+    public const float SIZE = 0.25;
 
-    public const GRAVITY = 0.04;
-    public const DRAG = 0.02;
-    public const GROUND_FRICTION = 0.6;
+    public const float GRAVITY = 0.04;
+    public const float DRAG = 0.02;
+    public const float GROUND_FRICTION = 0.6;
 
-    public const DESPAWN_TICKS = 6000;
+    public const int DESPAWN_TICKS = 6000;
 
-    public const DEFAULT_PICKUP_DELAY = 10;
+    public const int DEFAULT_PICKUP_DELAY = 10;
 
-    public const THROWN_PICKUP_DELAY = 40;
+    public const int THROWN_PICKUP_DELAY = 40;
 
-    public const VOID_DEPTH = 64;
+    public const int VOID_DEPTH = 64;
 
-    private const MERGE_TICKS = 10;
-    private const VIEWER_UPDATE_TICKS = 20;
+    private const int MERGE_TICKS = 10;
+    private const int VIEWER_UPDATE_TICKS = 20;
+    private const float WATER_FRICTION = 0.99;
+    private const float WATER_RISE = 0.0011;
+    private const float WATER_RISE_LIMIT = 0.06;
 
     private Item $item;
 
@@ -121,7 +124,6 @@ class ItemEntity extends Entity{
         $tag->setShort("PickupDelay", min($this->pickupDelay, 32767));
         $tag->setShort("Age", min($this->age, 32767));
         $tag->setTag("Item", ItemSerializer::serialize($this->item));
-
         return $tag;
     }
 
@@ -201,24 +203,35 @@ class ItemEntity extends Entity{
             return;
         }
 
-        $friction = 1 - self::DRAG;
-        $motionY = ($this->motion->y - self::GRAVITY) * $friction;
+        $drag = 1 - self::DRAG;
+        $current = $this->world->getWaterCurrent($this->position, self::SIZE, self::SIZE);
 
-        if($this->onGround){
-            $friction *= self::GROUND_FRICTION;
+        if($current !== null){
+            $motionX = ($this->motion->x + $current->x) * self::WATER_FRICTION;
+            $motionY = $this->motion->y + $current->y;
+            $motionZ = ($this->motion->z + $current->z) * self::WATER_FRICTION;
+
+            if($motionY < self::WATER_RISE_LIMIT){
+                $motionY += self::WATER_RISE;
+            }
+
+            $motionY *= self::WATER_FRICTION;
+        }else{
+            $friction = $this->onGround ? $drag * self::GROUND_FRICTION : $drag;
+            $motionX = $this->motion->x * $friction;
+            $motionY = ($this->motion->y - self::GRAVITY) * $drag;
+            $motionZ = $this->motion->z * $friction;
         }
-
-        $motionX = $this->motion->x * $friction;
-        $motionZ = $this->motion->z * $friction;
 
         [$dx, $dy, $dz] = $this->collide($motionX, $motionY, $motionZ);
 
         $this->onGround = $motionY < 0 && $dy !== $motionY;
+        $waterDrag = $current !== null ? $drag : 1.0;
 
         $this->motion = new Vector3(
-            $dx !== $motionX || abs($motionX) < 0.001 ? 0.0 : $motionX,
-            $dy !== $motionY ? 0.0 : $motionY,
-            $dz !== $motionZ || abs($motionZ) < 0.001 ? 0.0 : $motionZ
+            $dx !== $motionX || abs($motionX) < 0.001 ? 0.0 : $motionX * $waterDrag,
+            $dy !== $motionY ? 0.0 : $motionY * $waterDrag,
+            $dz !== $motionZ || abs($motionZ) < 0.001 ? 0.0 : $motionZ * $waterDrag
         );
 
         if($dx !== 0.0 || $dy !== 0.0 || $dz !== 0.0){
@@ -378,11 +391,11 @@ class ItemEntity extends Entity{
             }
 
             $total = $item->getCount() + $this->item->getCount();
-            $merged = new ItemEntity($this->world, $position, (clone $item)->setCount(min($total, $max)), $other->motion, max($this->pickupDelay, $other->pickupDelay));
+            $merged = new self($this->world, $position, (clone $item)->setCount(min($total, $max)), $other->motion, max($this->pickupDelay, $other->pickupDelay));
             $merged->age = min($this->age, $other->age);
 
             if($total > $max){
-                $rest = new ItemEntity($this->world, $this->position, (clone $this->item)->setCount($total - $max), $this->motion, $this->pickupDelay);
+                $rest = new self($this->world, $this->position, (clone $this->item)->setCount($total - $max), $this->motion, $this->pickupDelay);
                 $rest->age = $this->age;
             }
 

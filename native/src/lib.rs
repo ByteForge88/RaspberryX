@@ -853,6 +853,23 @@ pub extern "C" fn rx_liquid_changed(world: u64, x: i32, y: i32, z: i32, now: u64
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rx_liquid_water_current(world: u64, x: f64, y: f64, z: f64, width: f64, height: f64, out: *mut f64) -> i32 {
+    if out.is_null() {
+        return 0;
+    }
+
+    let current = with_liquid(world, None, |entry| {
+        let all = chunks();
+        let view = ChunkView { handles: &entry.chunks, all: all.as_ref() };
+        liquid::water_current(&view, &liquid::table(), [x, y, z], width, height)
+    });
+
+    let Some(current) = current else { return 0 };
+    std::slice::from_raw_parts_mut(out, 3).copy_from_slice(&current);
+    1
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rx_liquid_tick(world: u64, now: u64, out: *mut *mut u8, out_length: *mut usize) -> i32 {
     let data = with_liquid(world, None, |entry| {
         let all = chunks();

@@ -181,6 +181,10 @@ class World{
         $this->portals = new PortalIndex($metadata);
     }
 
+    public function getWaterCurrent(Vector3 $position, float $width, float $height) : ?Vector3{
+        return $this->liquids->getWaterCurrent($position, $width, $height);
+    }
+
     public function getTickingAreas() : TickingAreas{
         return $this->tickingAreas;
     }

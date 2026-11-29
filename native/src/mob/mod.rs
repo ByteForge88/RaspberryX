@@ -894,6 +894,12 @@ impl World {
             mob.mx += push_x;
             mob.mz += push_z;
 
+            if let Some([x, y, z]) = view.water_current([mob.x, mob.y, mob.z], mob.width, mob.height) {
+                mob.mx += x;
+                mob.my += y;
+                mob.mz += z;
+            }
+
             match mob.strafe {
                 Some((ahead, side)) => mob.strafe_travel(view, ahead, side, &mut events),
                 None => mob.travel(view, forward, &mut events),
