@@ -450,6 +450,10 @@ class World{
         }
     }
 
+    public function isClosed() : bool{
+        return $this->closed;
+    }
+
     public function getDimension() : Dimension{
         return $this->dimension;
     }
@@ -972,9 +976,13 @@ class World{
         return new Vector3(0.5, $this->getMinY(), 0.5);
     }
 
+    public function getSpawnLocation() : Position{
+        return Position::fromVector($this->getSpawnPosition(), $this);
+    }
+
     public function setSpawnPosition(Vector3 $position) : void{
         $old = $this->metadata->spawn;
-        $this->metadata->spawn = $position;
+        $this->metadata->spawn = $position instanceof Position ? $position->asVector3() : $position;
         $this->provider->saveMetadata($this->metadata);
         (new SpawnChangeEvent($this, $old))->call();
     }

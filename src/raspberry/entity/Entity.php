@@ -13,6 +13,7 @@ use raspberry\math\Vector3;
 
 use raspberry\player\Player;
 
+use raspberry\world\Position;
 use raspberry\world\World;
 
 use LogicException;
@@ -48,7 +49,7 @@ abstract class Entity{
     public function __construct(World $world, Vector3 $position){
         $this->id = self::nextRuntimeId();
         $this->world = $world;
-        $this->position = $position;
+        $this->position = $position instanceof Position ? $position->asVector3() : $position;
 
         $world->addEntity($this);
     }
@@ -67,8 +68,8 @@ abstract class Entity{
         return $this->world;
     }
 
-    public function getPosition() : Vector3{
-        return $this->position;
+    public function getPosition() : Position{
+        return Position::fromVector($this->position, $this->world);
     }
 
     /**
@@ -140,7 +141,7 @@ abstract class Entity{
             throw new LogicException("Cannot move a closed entity");
         }
 
-        $this->position = $position;
+        $this->position = $position instanceof Position ? $position->asVector3() : $position;
     }
 
     /**
@@ -172,6 +173,10 @@ abstract class Entity{
             throw new LogicException("Cannot teleport a closed entity");
         }
 
+        if($world === null && $position instanceof Position){
+            $world = $position->getWorld();
+        }
+
         if(EntityTeleportEvent::hasHandlers()){
             $event = new EntityTeleportEvent($this, $this->world, $this->position, $world ?? $this->world, $position);
             $event->call();
@@ -182,6 +187,10 @@ abstract class Entity{
 
             $position = $event->getTo();
             $world = $event->getToWorld();
+        }
+
+        if($world?->isClosed()){
+            throw new LogicException("Cannot teleport to a closed world");
         }
 
         $this->doTeleport($position, $yaw, $pitch, $world);

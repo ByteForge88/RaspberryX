@@ -11,6 +11,7 @@ use raspberry\event\CancellableTrait;
 
 use raspberry\math\Vector3;
 
+use raspberry\world\Position;
 use raspberry\world\World;
 
 /**
@@ -53,7 +54,7 @@ class EntityTeleportEvent extends EntityEvent implements Cancellable{
     }
 
     public function setTo(Vector3 $to, ?World $world = null) : void{
+        $this->toWorld = $world ?? ($to instanceof Position ? $to->getWorld() : $this->toWorld);
         $this->to = $to;
-        $this->toWorld = $world ?? $this->toWorld;
     }
 }
