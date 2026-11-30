@@ -9,6 +9,8 @@ use raspberry\entity\Living;
 use raspberry\entity\EntityIds;
 use raspberry\entity\damage\DamageSource;
 
+use raspberry\block\TNT;
+
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\Potion;
@@ -25,6 +27,7 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\GameMode;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use function ceil;
@@ -61,6 +64,9 @@ class Arrow extends Projectile{
 
     /** the potion of a tipped arrow, null for a plain one */
     private ?int $potion = null;
+
+    /** @var array{int, int, int}|null */
+    private ?array $stuckIn = null;
 
     private int $groundTicks = 0;
 
@@ -128,7 +134,6 @@ class Arrow extends Projectile{
         $metadata = parent::createMetadata();
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->critical);
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->burning);
-
         return $metadata;
     }
 
@@ -256,6 +261,16 @@ class Arrow extends Projectile{
             $this->close();
             return;
         }
+    }
+
+    private function showImpactParticles(Vector3 $point) : void{
+        if($this->potion === null){
+            return;
+        }
+
+        $color = -16777216 | Potion::getColor($this->potion);
+        $packet = LevelEventPacket::create(LevelEvent::PARTICLES_POTION_SPLASH, $point->x, $point->y, $point->z, $color);
+        $this->world->broadcastPacket($point->getFloorX(), $point->getFloorZ(), $packet);
     }
 
     private function playSound(string $sound) : void{
