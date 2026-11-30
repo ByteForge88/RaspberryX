@@ -279,7 +279,7 @@ pub unsafe extern "C" fn rx_chunk_import(handle: u64, data: *const u8, length: u
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: *const u8, extra_length: usize, threshold: i32) -> u64 {
+pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: *const u8, extra_length: usize, threshold: i32, dimension: i32) -> u64 {
     let extra = slice(extra, extra_length).to_vec();
 
     let snapshot = with_chunk(handle, None, |entry| {
@@ -301,7 +301,7 @@ pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32
         }
         Some(Ok(chunk)) => {
             pool::spawn(move || {
-                let batch = Arc::new(encode::level_chunk_batch(chunk_x, chunk_z, &encode::chunk_payload(&chunk, &extra), threshold));
+                let batch = Arc::new(encode::level_chunk_batch(chunk_x, chunk_z, dimension, &encode::chunk_payload(&chunk, dimension, &extra), threshold));
 
                 with_chunk(handle, (), |entry| {
                     if entry.chunk.version == chunk.version {
@@ -391,6 +391,14 @@ fn spawn_job(job: impl FnOnce() -> Vec<u8> + Send + 'static) -> u64 {
     });
 
     id
+}
+
+#[no_mangle]
+pub extern "C" fn rx_end_chunk(seed: i64, chunk_x: i32, chunk_z: i32, biome: u32, air: u32, end_stone: u32, obsidian: u32, platform_x: i32, platform_y: i32, platform_z: i32, platform_radius: i32) -> u64 {
+    spawn_job(move || {
+        let chunk = generator::end::generate(seed, chunk_x, chunk_z, biome, [air, end_stone, obsidian], [platform_x, platform_y, platform_z, platform_radius]);
+        adopt(chunk).to_le_bytes().to_vec()
+    })
 }
 
 #[no_mangle]
@@ -842,6 +850,23 @@ pub extern "C" fn rx_liquid_changed(world: u64, x: i32, y: i32, z: i32, now: u64
         let view = ChunkView { handles: &entry.chunks, all: all.as_ref() };
         entry.liquid.changed(&view, x, y, z, now);
     });
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_liquid_water_current(world: u64, x: f64, y: f64, z: f64, width: f64, height: f64, out: *mut f64) -> i32 {
+    if out.is_null() {
+        return 0;
+    }
+
+    let current = with_liquid(world, None, |entry| {
+        let all = chunks();
+        let view = ChunkView { handles: &entry.chunks, all: all.as_ref() };
+        liquid::water_current(&view, &liquid::table(), [x, y, z], width, height)
+    });
+
+    let Some(current) = current else { return 0 };
+    std::slice::from_raw_parts_mut(out, 3).copy_from_slice(&current);
+    1
 }
 
 #[no_mangle]

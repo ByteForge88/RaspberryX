@@ -406,7 +406,7 @@ class ItemUser{
         $shot->setCritical($power >= 1.0);
 
         if($tipped){
-            $shot->setPotion($arrow->getMeta() - 1);
+            $shot->setPotion($arrow->getMeta() - 1, allowWater: true);
         }
 
         $powerLevel = $bow->getEnchantmentLevel(Enchantment::POWER);

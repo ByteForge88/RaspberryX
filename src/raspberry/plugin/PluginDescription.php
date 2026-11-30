@@ -63,6 +63,10 @@ class PluginDescription{
     public function __construct(array $data){
         $this->name = self::requireString($data, "name");
 
+        if($this->name === "." || $this->name === ".."){
+            throw new PluginException("The plugin name cannot be \".\" or \"..\"");
+        }
+
         if(preg_match('/^[A-Za-z0-9 _.-]+$/', $this->name) !== 1){
             throw new PluginException("The name \"{$this->name}\" may only have letters, digits, spaces, '_', '.' and '-'");
         }

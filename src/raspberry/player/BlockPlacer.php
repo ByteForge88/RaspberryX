@@ -20,6 +20,7 @@ use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
 use raspberry\block\Cauldrons;
+use raspberry\block\EndPortals;
 use raspberry\block\ItemBlocks;
 use raspberry\block\RedstoneOre;
 use raspberry\block\NoteBlocks;
@@ -144,6 +145,17 @@ class BlockPlacer{
 
         if($event->isCancelled()){
             $this->resend($x, $y, $z, $face);
+            return;
+        }
+
+        if($held->getId() === ItemIds::ENDER_EYE && $clicked->getName() === BlockIds::END_PORTAL_FRAME){
+            if($player->getGameMode()->allowsBuilding() && EndPortals::insertEye($world, $x, $y, $z)){
+                $player->swingArm(AnimatePacket::SWING_INTERACT);
+                $this->useUpHeld($held);
+            }else{
+                $this->resend($x, $y, $z, $face);
+            }
+
             return;
         }
 
@@ -1161,7 +1173,8 @@ class BlockPlacer{
     }
 
     private function isLoaded(int $x, int $y, int $z) : bool{
-        return $y >= Chunk::MIN_Y && $y <= Chunk::MAX_Y && $this->player->getWorld()->isChunkLoaded($x >> 4, $z >> 4);
+        $world = $this->player->getWorld();
+        return $y >= $world->getMinY() && $y <= $world->getMaxY() && $world->isChunkLoaded($x >> 4, $z >> 4);
     }
 
     private function getBlockOrAir(int $x, int $y, int $z) : BlockState{

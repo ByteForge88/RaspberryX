@@ -78,6 +78,7 @@ use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
+use raspberry\network\mcpe\protocol\types\ParticleEffect;
 
 use raspberry\permission\PermissionLevel;
 use raspberry\permission\PermissibleTrait;
@@ -86,9 +87,12 @@ use raspberry\permission\PermissionManager;
 use raspberry\utils\UUID;
 
 use raspberry\world\Chunk;
+use raspberry\world\Dimension;
 use raspberry\world\World;
 use raspberry\world\Difficulty;
 use raspberry\world\WorldManager;
+
+use JsonException;
 
 use function abs;
 use function array_map;
@@ -238,6 +242,8 @@ class Player extends Human implements CommandSender{
 
     private ?string $spawnWorldName = null;
 
+    private Dimension $spawnDimension = Dimension::OVERWORLD;
+
     /** whether the spawn point is a bed, which has to still be there when the player respawns */
     private bool $spawnAtBed = false;
 
@@ -249,6 +255,9 @@ class Player extends Human implements CommandSender{
 
     /** when the player first joined */
     private int $firstPlayed;
+
+    /** when the player was last saved before this join */
+    private int $lastPlayed;
 
     private PlayerInventory $inventory;
 
@@ -270,6 +279,8 @@ class Player extends Human implements CommandSender{
 
     private ItemUser $itemUser;
 
+    private PortalTravel $portalTravel;
+
     private ?FishingHook $fishingHook = null;
 
     private ?Vehicle $vehicle = null;
@@ -282,6 +293,7 @@ class Player extends Human implements CommandSender{
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying();
         $this->firstPlayed = (int) (microtime(true) * 1000);
+        $this->lastPlayed = $this->firstPlayed;
         $this->inventory = new PlayerInventory();
         $this->armorInventory = new ArmorInventory();
         $this->offHandInventory = new Inventory(1);
@@ -292,6 +304,7 @@ class Player extends Human implements CommandSender{
         $this->blockPlacer = new BlockPlacer($this);
         $this->containerOpener = new ContainerOpener($this);
         $this->itemUser = new ItemUser($this);
+        $this->portalTravel = new PortalTravel($this);
 
         foreach([$this->inventory, $this->armorInventory, $this->offHandInventory, $this->uiInventory] as $inventory){
             $inventory->addListener($this->recipeBook);
@@ -307,6 +320,11 @@ class Player extends Human implements CommandSender{
         $position = $data->getListTag("Pos");
         $rotation = $data->getListTag("Rotation");
         $world = $worldManager->getWorld($data->getString("World", ""));
+        $dimension = Dimension::tryFrom($data->getInt("DimensionId", 0) ?? 0) ?? Dimension::OVERWORLD;
+
+        if($world !== null){
+            $world = $worldManager->getDimensionWorld($world, $dimension);
+        }
 
         if($world === null || $position === null || $position->count() !== 3 || $position->getTagType() !== DoubleTag::TAG_DOUBLE){
             return null;
@@ -314,7 +332,6 @@ class Player extends Human implements CommandSender{
 
         [$x, $y, $z] = $position->getAllValues();
         [$yaw, $pitch] = $rotation !== null && $rotation->count() === 2 && $rotation->getTagType() === FloatTag::TAG_FLOAT ? $rotation->getAllValues() : [0.0, 0.0];
-
         return [$world, new Vector3($x, $y, $z), $yaw, $pitch];
     }
 
@@ -350,11 +367,13 @@ class Player extends Human implements CommandSender{
 
         if($spawnWorld !== null){
             $this->spawnWorldName = $spawnWorld;
+            $this->spawnDimension = Dimension::tryFrom($data->getInt("SpawnDimension", 0) ?? 0) ?? Dimension::OVERWORLD;
             $this->spawnPosition = new Vector3($data->getInt("SpawnX", 0) + 0.5, (float) $data->getInt("SpawnY", 0), $data->getInt("SpawnZ", 0) + 0.5);
             $this->spawnAtBed = $data->getByte("SpawnBed", 0) === 1;
         }
 
         $this->firstPlayed = $data->getLong("FirstPlayed", $this->firstPlayed);
+        $this->lastPlayed = $data->getLong("LastPlayed", $this->firstPlayed);
         $this->foodTickTimer = max(1, min($data->getInt("FoodTickTimer", 1), 80));
         $this->fallDistance = max(0.0, $data->getFloat("FallDistance", 0.0));
 
@@ -385,6 +404,7 @@ class Player extends Human implements CommandSender{
             ->setLong("FirstPlayed", $this->firstPlayed)
             ->setLong("LastPlayed", (int) (microtime(true) * 1000))
             ->setString("World", $world->getName())
+            ->setInt("DimensionId", $world->getDimension()->value)
             ->setTag("Pos", new ListTag([new DoubleTag($position->x), new DoubleTag($position->y), new DoubleTag($position->z)]))
             ->setTag("Rotation", new ListTag([new FloatTag($this->yaw), new FloatTag($this->pitch)]))
             ->setInt("PlayerGameType", $this->gameMode->value)
@@ -411,6 +431,7 @@ class Player extends Human implements CommandSender{
 
         if($this->spawnPosition !== null && $this->spawnWorldName !== null){
             $data->setString("SpawnWorld", $this->spawnWorldName)
+                ->setInt("SpawnDimension", $this->spawnDimension->value)
                 ->setInt("SpawnX", $this->spawnPosition->getFloorX())
                 ->setInt("SpawnY", $this->spawnPosition->getFloorY())
                 ->setInt("SpawnZ", $this->spawnPosition->getFloorZ())
@@ -433,6 +454,18 @@ class Player extends Human implements CommandSender{
         }
 
         return new ListTag($list, CompoundTag::TAG_COMPOUND);
+    }
+
+    public function getFirstPlayed() : ?int{
+        return $this->firstPlayed;
+    }
+
+    public function getLastPlayed() : ?int{
+        return $this->lastPlayed;
+    }
+
+    public function hasPlayedBefore() : bool{
+        return $this->lastPlayed - $this->firstPlayed > 1;
     }
 
     public function getName() : string{
@@ -862,19 +895,29 @@ class Player extends Human implements CommandSender{
      * @return array{World, Vector3}
      */
     public function getSpawnLocation() : array{
-        $worldManager = $this->session->getServer()->getWorldManager();
+        $spawn = $this->getPersonalSpawnLocation();
 
-        if($this->spawnPosition !== null && $this->spawnWorldName !== null){
-            $world = $worldManager->getWorld($this->spawnWorldName);
-
-            if($world !== null){
-                return [$world, $this->spawnPosition];
-            }
+        if($spawn !== null){
+            return $spawn;
         }
 
-        $world = $worldManager->getDefaultWorld();
-
+        $world = $this->session->getServer()->getWorldManager()->getDefaultWorld();
         return [$world, $world->getSpawnPosition()];
+    }
+
+    /**
+     * The player's saved spawn, when its world is available.
+     *
+     * @return array{World, Vector3}|null
+     */
+    public function getPersonalSpawnLocation() : ?array{
+        if($this->spawnPosition === null || $this->spawnWorldName === null){
+            return null;
+        }
+
+        $worldManager = $this->session->getServer()->getWorldManager();
+        $world = $worldManager->getWorld($this->spawnWorldName);
+        return $world === null ? null : [$worldManager->getDimensionWorld($world, $this->spawnDimension), $this->spawnPosition];
     }
 
     public function isSpawnAtBed() : bool{
@@ -888,10 +931,12 @@ class Player extends Human implements CommandSender{
         if($position === null){
             $this->spawnPosition = null;
             $this->spawnWorldName = null;
+            $this->spawnDimension = Dimension::OVERWORLD;
             $this->spawnAtBed = false;
         }else{
             $this->spawnPosition = new Vector3($position->getFloorX() + 0.5, (float) $position->getFloorY(), $position->getFloorZ() + 0.5);
             $this->spawnWorldName = ($world ?? $this->world)->getName();
+            $this->spawnDimension = ($world ?? $this->world)->getDimension();
             $this->spawnAtBed = $bed;
         }
 
@@ -1125,6 +1170,9 @@ class Player extends Human implements CommandSender{
         return $drops;
     }
 
+    /**
+     * @throws JsonException
+     */
     public function tick(int $currentTick) : void{
         if(!$this->spawned || $this->dead){
             return;
@@ -1148,7 +1196,7 @@ class Player extends Human implements CommandSender{
             ++$this->sleepTicks;
         }
 
-        if($this->position->y < Chunk::MIN_Y - self::VOID_DEPTH && $currentTick - $this->lastVoidDamageTick >= self::VOID_DAMAGE_TICKS){
+        if($this->position->y < $this->world->getMinY() - self::VOID_DEPTH && $currentTick - $this->lastVoidDamageTick >= self::VOID_DAMAGE_TICKS){
             $this->lastVoidDamageTick = $currentTick;
             $this->damage(new DamageSource(DamageSource::CAUSE_VOID, self::VOID_DAMAGE));
         }
@@ -1162,6 +1210,7 @@ class Player extends Human implements CommandSender{
         $this->tickTurtleHelmet();
         $this->tickAir();
         $this->containerOpener->tick();
+        $this->portalTravel->tick();
     }
 
     /**
@@ -1341,7 +1390,6 @@ class Player extends Human implements CommandSender{
 
         $this->swingArm(AnimatePacket::SWING_ATTACK);
         $painting->destroy(!$this->gameMode->hasInstantBuild());
-
         return true;
     }
 
@@ -1384,10 +1432,11 @@ class Player extends Human implements CommandSender{
         $this->exhaust(0.1);
 
         $held = $this->inventory->getItemInHand();
-        $damage = ToolInfo::getAttackDamage($held->getId());
+        $maceSmashDamage = $held->getId() === ItemIds::MACE ? ToolInfo::getMaceSmashDamage($this->fallDistance, $held->getEnchantmentLevel(Enchantment::DENSITY)) : null;
+        $damage = $maceSmashDamage ?? ToolInfo::getAttackDamage($held->getId());
         $damage += 3.0 * $this->effects->getLevel(Effect::STRENGTH);
         $damage = max(0.0, $damage - 4.0 * $this->effects->getLevel(Effect::WEAKNESS));
-        $critical = $this->isCriticalHit();
+        $critical = $maceSmashDamage === null && $this->isCriticalHit();
 
         if($critical){
             $damage *= self::CRITICAL_MULTIPLIER;
@@ -1397,9 +1446,24 @@ class Player extends Human implements CommandSender{
         $damage += $bonus;
         $position = $target->getPosition();
 
-        if(!$target->damage(new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this))){
+        $breachLevel = $held->getEnchantmentLevel(Enchantment::BREACH);
+        $armorEffectiveness = max(0.0, 1.0 - 0.15 * $breachLevel);
+
+        if(!$target->damage(new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness))){
             $this->broadcastNear($target, LevelSoundEventPacket::create(LevelSoundEvent::ATTACK_NODAMAGE, $position->x, $position->y, $position->z));
             return false;
+        }
+
+        if($maceSmashDamage !== null){
+            $fallDistance = $this->fallDistance;
+            $this->fallDistance = 0.0;
+            $this->playMaceSmash($target, $damage);
+
+            $windBurstLevel = $held->getEnchantmentLevel(Enchantment::WIND_BURST);
+
+            if($windBurstLevel > 0){
+                $this->applyWindBurst($windBurstLevel, $fallDistance);
+            }
         }
 
         if($target->wasLastHitFresh()){
@@ -1423,11 +1487,11 @@ class Player extends Human implements CommandSender{
         $this->broadcastNear($target, LevelSoundEventPacket::create(LevelSoundEvent::ATTACK_STRONG, $position->x, $position->y, $position->z));
 
         if($critical){
-            $this->broadcastNear($target, AnimatePacket::create(AnimatePacket::ACTION_CRITICAL_HIT, $target->getId()));
+            $this->broadcastNear($target, AnimatePacket::create(AnimatePacket::ACTION_CRITICAL_HIT, $target->getId(), data: 55.0));
         }
 
         if($bonus > 0){
-            $this->broadcastNear($target, AnimatePacket::create(AnimatePacket::ACTION_MAGIC_CRITICAL_HIT, $target->getId()));
+            $this->broadcastNear($target, AnimatePacket::create(AnimatePacket::ACTION_MAGIC_CRITICAL_HIT, $target->getId(), data: 15.0));
         }
 
         if(!$this->gameMode->hasInstantBuild()){
@@ -1435,6 +1499,57 @@ class Player extends Human implements CommandSender{
         }
 
         return true;
+    }
+
+    private function playMaceSmash(Living $target, float $damage) : void{
+        if($damage < 7.0){
+            return;
+        }
+
+        $position = $target->getPosition();
+        $world = $target->getWorld();
+        $world->broadcastPacket($position->getFloorX(), $position->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLE_SMASH_ATTACK_GROUND_DUST, $position->x, $position->y, $position->z));
+        $world->broadcastPacket($position->getFloorX(), $position->getFloorZ(), LevelSoundEventPacket::create($damage >= 16.0 ? LevelSoundEvent::MACE_HEAVY_SMASH_GROUND : LevelSoundEvent::MACE_SMASH_GROUND, $position->x, $position->y, $position->z));
+    }
+
+    private function applyWindBurst(int $level, float $fallDistance) : void{
+        $clampedHeight = min($fallDistance, 7.5);
+        $verticalBoost = 0.72 + $clampedHeight * 0.10 + match($level){
+            2 => 0.55,
+            3 => 1.3,
+            default => 0.0
+        };
+
+        $yaw = deg2rad($this->yaw);
+        $forwardBoost = 0.08 + 0.02 * $level;
+        $this->setMotion(new Vector3(-sin($yaw) * $forwardBoost, $verticalBoost, cos($yaw) * $forwardBoost));
+
+        foreach($this->world->getEntities() as $entity){
+            if(!($entity instanceof Living) || $entity === $this || $entity->isClosed()){
+                continue;
+            }
+
+            $position = $entity->getPosition();
+            $dx = $position->x - $this->position->x;
+            $dy = $position->y - $this->position->y;
+            $dz = $position->z - $this->position->z;
+            $distance = sqrt($dx * $dx + $dy * $dy + $dz * $dz);
+
+            if($distance <= 0.0 || $distance > 2.5){
+                continue;
+            }
+
+            $push = 0.6 + 0.15 * $level;
+            $motion = $entity->getMotion();
+            $entity->setMotion(new Vector3($motion->x + $dx / $distance * $push, max($motion->y, 0.4 + 0.1 * $level), $motion->z + $dz / $distance * $push));
+
+            $entityPosition = $position->add(0, $entity->getEyeHeight() * 0.6, 0);
+            $this->world->addParticle($entityPosition->x, $entityPosition->y, $entityPosition->z, ParticleEffect::WIND_EXPLOSION_EMITTER);
+        }
+
+        $position = $this->position->add(0, $this->getEyeHeight() * 0.6, 0);
+        $this->world->addParticle($position->x, $position->y, $position->z, ParticleEffect::WIND_EXPLOSION_EMITTER);
+        $this->world->broadcastPacket($this->position->getFloorX(), $this->position->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::MACE_SMASH_AIR, $this->position->x, $this->position->y, $this->position->z));
     }
 
     /**
@@ -1885,7 +2000,11 @@ class Player extends Human implements CommandSender{
     }
 
     public function isOnline() : bool{
-        return !$this->closed && $this->session->isConnected();
+        return !$this->closed && $this->isConnected();
+    }
+
+    public function isConnected() : bool{
+        return $this->session->isConnected();
     }
 
     /**

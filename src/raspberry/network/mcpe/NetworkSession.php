@@ -42,6 +42,10 @@ use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 use raspberry\network\mcpe\protocol\StartGamePacket;
+use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
+use raspberry\network\mcpe\protocol\ServerboundLoadingScreenPacket;
+use raspberry\network\mcpe\protocol\LevelEventPacket;
+use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\VoxelShapesPacket;
 use raspberry\network\mcpe\protocol\AddPlayerPacket;
 use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
@@ -63,6 +67,7 @@ use raspberry\network\mcpe\protocol\types\AbilityData;
 use raspberry\network\mcpe\protocol\types\AbilityLayer;
 use raspberry\network\mcpe\protocol\types\Attribute;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
+use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\ItemInstance;
 use raspberry\network\mcpe\protocol\types\PlayerListEntry;
 use raspberry\network\mcpe\protocol\types\PlayerBlockAction;
@@ -135,6 +140,7 @@ use raspberry\Server;
 use raspberry\nbt\NbtException;
 
 use raspberry\world\Chunk;
+use raspberry\world\Dimension;
 use raspberry\world\World;
 use raspberry\world\generator\GeneratorFactory;
 
@@ -151,6 +157,7 @@ use function is_string;
 use function max;
 use function min;
 use function sprintf;
+use function mb_strtolower;
 use function strlen;
 use function usort;
 use function preg_match_all;
@@ -188,6 +195,9 @@ class NetworkSession{
 
     /** chunks being encoded for this client at once */
     private const int CHUNKS_IN_FLIGHT = 16;
+
+    /** how long a dimension change's loading screen can last before the server stops waiting for it (30 seconds) */
+    private const int LOADING_SCREEN_TIMEOUT = 600;
 
     /** ticks to wait after a DisconnectPacket before closing, so the message reaches the client */
     private const int DISCONNECT_DELAY_TICKS = 10;
@@ -240,6 +250,15 @@ class NetworkSession{
 
     /** goes up when the sent chunks are forgotten, a chunk encoded before that is not sent */
     private int $chunkEpoch = 0;
+
+    /** the dimension the client is in */
+    private Dimension $dimension = Dimension::OVERWORLD;
+
+    /** goes up with every dimension change, the client names it when its loading screen ends */
+    private int $loadingScreenId = 0;
+
+    /** the server tick the client was sent into another dimension, null once its loading screen is gone */
+    private ?int $changingDimensionSince = null;
 
     /** where the client was teleported to, its movement is ignored until it arrives there */
     private ?Vector3 $pendingTeleport = null;
@@ -436,6 +455,12 @@ class NetworkSession{
             case ProtocolPacketIds::PLAYER_ACTION_PACKET:
                 if($this->state === self::STATE_IN_GAME){
                     $this->handlePlayerAction($this->decode($buffer, PlayerActionPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::SERVERBOUND_LOADING_SCREEN_PACKET:
+                if($this->state === self::STATE_IN_GAME){
+                    $this->handleLoadingScreen($this->decode($buffer, ServerboundLoadingScreenPacket::class));
                 }
                 return;
 
@@ -1070,11 +1095,70 @@ class NetworkSession{
     public function onTeleport(bool $worldChanged) : void{
         if($worldChanged){
             $this->forgetChunks();
+
+            if($this->player !== null && $this->player->getWorld()->getDimension() !== $this->dimension){
+                $this->changeDimension();
+            }
+
             $this->sendSpawnPositions();
         }
 
         $this->sendTeleport();
         $this->updateChunkQueue(true);
+    }
+
+    private function changeDimension() : void{
+        $player = $this->player;
+
+        if($player === null){
+            return;
+        }
+
+        $world = $player->getWorld();
+        $this->dimension = $world->getDimension();
+        $this->changingDimensionSince = $this->server->getCurrentTick();
+        $eyes = $player->getEyePosition();
+
+        $status = new PlayStatusPacket();
+        $status->status = PlayStatusPacket::PLAYER_SPAWN;
+
+        $this->sendDataPackets([
+            ChangeDimensionPacket::create($this->dimension->value, $eyes->x, $eyes->y, $eyes->z, false, ++$this->loadingScreenId),
+            $status,
+            PlayerActionPacket::create($player->getId(), PlayerActionPacket::ACTION_DIMENSION_CHANGE_DONE),
+            SetTimePacket::create($world->getTime())
+        ]);
+
+        $this->sendWeather($world);
+    }
+
+    private function handleLoadingScreen(ServerboundLoadingScreenPacket $packet) : void{
+        if($packet->type === ServerboundLoadingScreenPacket::TYPE_END && ($packet->loadingScreenId === null || $packet->loadingScreenId === $this->loadingScreenId)){
+            $this->changingDimensionSince = null;
+        }
+    }
+
+    /**
+     * Whether the client still shows the loading screen of a dimension change. It stops counting
+     * after a while in case the client never says it is done.
+     */
+    public function isChangingDimension() : bool{
+        if($this->changingDimensionSince !== null && $this->server->getCurrentTick() - $this->changingDimensionSince > self::LOADING_SCREEN_TIMEOUT){
+            $this->changingDimensionSince = null;
+        }
+
+        return $this->changingDimensionSince !== null;
+    }
+
+    public function sendWeather(World $world) : void{
+        $weather = $world->getWeather();
+        $rain = $world->getDimension()->hasWeather() && $weather->isRaining();
+        $thunder = $rain && $weather->isThundering();
+
+        $this->sendDataPackets([
+            LevelEventPacket::create($rain ? LevelEvent::START_RAINING : LevelEvent::STOP_RAINING, 0, 0, 0, $rain ? 65535 : 0),
+            LevelEventPacket::create($thunder ? LevelEvent::START_THUNDERSTORM : LevelEvent::STOP_THUNDERSTORM, 0, 0, 0, $thunder ? 65535 : 0)
+        ]);
     }
 
     private function sendTeleport() : void{
@@ -1099,12 +1183,15 @@ class NetworkSession{
             return;
         }
 
-        $worldSpawn = $player->getWorld()->getSpawnPosition();
-        [, $playerSpawn] = $player->getSpawnLocation();
+        $worldSpawn = $player->getWorld()->getOverworld()->getSpawnPosition();
+        [$spawnWorld, $playerSpawn] = $player->getSpawnLocation();
+
+        $own = SetSpawnPositionPacket::create(SetSpawnPositionPacket::TYPE_PLAYER_SPAWN, $playerSpawn->getFloorX(), $playerSpawn->getFloorY(), $playerSpawn->getFloorZ());
+        $own->dimension = $spawnWorld->getDimension()->value;
 
         $this->sendDataPackets([
             SetSpawnPositionPacket::create(SetSpawnPositionPacket::TYPE_WORLD_SPAWN, $worldSpawn->getFloorX(), $worldSpawn->getFloorY(), $worldSpawn->getFloorZ()),
-            SetSpawnPositionPacket::create(SetSpawnPositionPacket::TYPE_PLAYER_SPAWN, $playerSpawn->getFloorX(), $playerSpawn->getFloorY(), $playerSpawn->getFloorZ())
+            $own
         ]);
     }
 
@@ -1635,10 +1722,17 @@ class NetworkSession{
 
         $this->displayName = $identity->username;
 
+        $name = mb_strtolower($identity->username, "UTF-8");
+
         foreach($this->server->getSessions() as $other){
             $otherIdentity = $other->getIdentity();
 
-            if($other !== $this && $otherIdentity !== null && $other->isConnected() && ($otherIdentity->xuid === $identity->xuid || $otherIdentity->minecraftId === $identity->minecraftId)){
+            if(
+                $other !== $this &&
+                $otherIdentity !== null &&
+                $other->getState() !== self::STATE_CLOSED &&
+                ($otherIdentity->xuid === $identity->xuid || $otherIdentity->minecraftId === $identity->minecraftId || mb_strtolower($otherIdentity->username, "UTF-8") === $name)
+            ){
                 $this->disconnect($language->translate("disconnect.alreadyOnline"), "Already logged in from another session");
                 return;
             }
@@ -1699,7 +1793,7 @@ class NetworkSession{
         $data = null;
 
         try{
-            $data = $this->server->getPlayerDataStorage()->load($identity->xuid);
+            $data = $this->server->getPlayerDataStorage()->load($identity->username, $identity->xuid);
         }catch(NbtException $error){
             $this->server->getLogger()->warning($this->server->getLanguage()->translate("player.data.broken", ["player" => $identity->username, "reason" => $error->getMessage()]));
         }
@@ -1763,11 +1857,14 @@ class NetworkSession{
         $startGame->worldName = $this->server->getServerName();
         $startGame->levelId = $world->getName();
         $startGame->time = $world->getTime();
-        $startGame->rainLevel = $world->getWeather()->getRainLevel();
-        $startGame->lightningLevel = $world->getWeather()->getThunderLevel();
+        $startGame->dimension = $world->getDimension()->value;
+        $startGame->rainLevel = $world->getDimension()->hasWeather() ? $world->getWeather()->getRainLevel() : 0.0;
+        $startGame->lightningLevel = $world->getDimension()->hasWeather() ? $world->getWeather()->getThunderLevel() : 0.0;
         $startGame->serverChunkTickRadius = $this->server->getTickDistance();
         $startGame->playerPermissions = $this->player->isOp() ? StartGamePacket::PERMISSION_OPERATOR : StartGamePacket::PERMISSION_MEMBER;
         $startGame->blockDefinitions = BlockDefinitions::get();
+
+        $this->dimension = $world->getDimension();
 
         $this->sendDataPackets([
             new JigsawStructureDataPacket(),
@@ -1864,7 +1961,11 @@ class NetworkSession{
             $player->setSprinting(false);
         }
 
-        $player->setSneaking($packet->hasFlag(PlayerAuthInputPacket::FLAG_SNEAKING));
+        if($packet->hasFlag(PlayerAuthInputPacket::FLAG_START_SNEAKING)){
+            $player->setSneaking(true);
+        }elseif($packet->hasFlag(PlayerAuthInputPacket::FLAG_STOP_SNEAKING)){
+            $player->setSneaking(false);
+        }
 
         if($packet->hasFlag(PlayerAuthInputPacket::FLAG_START_SWIMMING)){
             $player->setSwimming(true);
@@ -1966,8 +2067,12 @@ class NetworkSession{
 
         $interaction = $packet->itemInteraction;
 
-        if($interaction !== null && $interaction->action === UseItemData::ACTION_BREAK_BLOCK){
-            $breaker->finish($interaction->x, $interaction->y, $interaction->z);
+        if($interaction !== null){
+            if($interaction->action === UseItemData::ACTION_BREAK_BLOCK){
+                $breaker->finish($interaction->x, $interaction->y, $interaction->z);
+            }elseif($interaction->action === UseItemData::ACTION_CLICK_BLOCK){
+                $player->getBlockPlacer()->useItemOn($interaction);
+            }
         }
 
         if($packet->itemStackRequest !== null){
@@ -2105,7 +2210,7 @@ class NetworkSession{
     private function encodeLoadedChunk(World $world, Chunk $chunk, int $x, int $z, string $key, int $epoch) : void{
         $revision = $chunk->getRevision();
 
-        $chunk->encode($this->compression->isEnabled() ? $this->compression->getThreshold() : -1, function(string $batch) use ($world, $chunk, $x, $z, $key, $epoch, $revision) : void{
+        $chunk->encode($this->compression->isEnabled() ? $this->compression->getThreshold() : -1, $world->getDimension(), function(string $batch) use ($world, $chunk, $x, $z, $key, $epoch, $revision) : void{
             if($epoch !== $this->chunkEpoch || !$this->isConnected()){
                 return;
             }

@@ -50,7 +50,7 @@ class Native{
         
         int32_t rx_chunk_export(uint64_t chunk, char** out, size_t* out_length);
         int32_t rx_chunk_import(uint64_t chunk, const char* data, size_t length);
-        uint64_t rx_chunk_encode(uint64_t chunk, int32_t chunk_x, int32_t chunk_z, uint64_t revision, const char* extra, size_t extra_length, int32_t threshold);
+        uint64_t rx_chunk_encode(uint64_t chunk, int32_t chunk_x, int32_t chunk_z, uint64_t revision, const char* extra, size_t extra_length, int32_t threshold, int32_t dimension);
         int32_t rx_chunk_copy(uint64_t from, uint64_t to);
 
         void rx_generator_states(char** out, size_t* out_length);
@@ -60,6 +60,7 @@ class Native{
         void rx_pre_normal_free(uint64_t generator);
         uint64_t rx_pre_normal_chunk(uint64_t generator, int32_t chunk_x, int32_t chunk_z);
         uint64_t rx_pre_normal_spawn(uint64_t generator);
+        uint64_t rx_end_chunk(int64_t seed, int32_t chunk_x, int32_t chunk_z, uint32_t biome, uint32_t air, uint32_t end_stone, uint32_t obsidian, int32_t platform_x, int32_t platform_y, int32_t platform_z, int32_t platform_radius);
         
         uint64_t rx_mobs_new(int64_t seed);
         void rx_mobs_free(uint64_t world);
@@ -78,6 +79,7 @@ class Native{
         void rx_liquid_remove_chunk(uint64_t world, int32_t chunk_x, int32_t chunk_z);
         void rx_liquid_changed(uint64_t world, int32_t x, int32_t y, int32_t z, uint64_t now);
         void rx_liquid_ticking(uint64_t world, const int32_t* chunks, size_t count);
+        int32_t rx_liquid_water_current(uint64_t world, double x, double y, double z, double width, double height, double* out);
         int32_t rx_liquid_tick(uint64_t world, uint64_t now, char** out, size_t* out_length);
         
         void rx_explosion_blocks(const uint32_t* states, const float* resistances, const uint8_t* solids, size_t count, uint32_t air);

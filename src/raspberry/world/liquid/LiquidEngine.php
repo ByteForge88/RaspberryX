@@ -26,6 +26,7 @@ use raspberry\world\Chunk;
 use raspberry\world\World;
 
 use FFI;
+use FFI\CData;
 
 use function count;
 use function mt_rand;
@@ -37,7 +38,7 @@ use function unpack;
 
 class LiquidEngine{
 
-    //what a block is to a liquid, as native/src/liquid.rs numbers them
+    //what a block is to a liquid, as native/src/current.rs numbers them
     private const int EMPTY = 0;
     private const int FLOODABLE = 1;
     private const int WATER = 3;
@@ -81,6 +82,8 @@ class LiquidEngine{
 
     private int $handle;
 
+    private CData $current;
+
     private bool $applying = false;
 
     private bool $closed = false;
@@ -91,6 +94,7 @@ class LiquidEngine{
         $this->world = $world;
         $this->ffi = Native::get();
         $this->handle = $this->ffi->rx_liquid_new();
+        $this->current = $this->ffi->new("double[3]");
     }
 
     private static function teach(BlockStateRegistry $registry) : void{
@@ -205,6 +209,14 @@ class LiquidEngine{
         if(!$this->applying){
             $this->ffi->rx_liquid_changed($this->handle, $x, $y, $z, $this->world->getCurrentTick());
         }
+    }
+
+    public function getWaterCurrent(Vector3 $position, float $width, float $height) : ?Vector3{
+        if($this->ffi->rx_liquid_water_current($this->handle, $position->x, $position->y, $position->z, $width, $height, $this->current) !== 1){
+            return null;
+        }
+
+        return new Vector3($this->current[0], $this->current[1], $this->current[2]);
     }
 
     public function tick(int $currentTick) : void{

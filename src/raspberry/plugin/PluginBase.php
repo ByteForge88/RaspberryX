@@ -14,7 +14,9 @@ use raspberry\utils\Config;
 use raspberry\Server;
 
 use Symfony\Component\Filesystem\Path;
+use Symfony\Component\Filesystem\Filesystem;
 
+use Closure;
 use SplFileInfo;
 use InvalidArgumentException;
 use RecursiveIteratorIterator;
@@ -87,7 +89,14 @@ abstract class PluginBase implements CommandExecutor{
      * @internal
      */
     public function load() : void{
-        $this->onLoad();
+        $this->loadWithSingleton($this->onLoad(...));
+    }
+
+    /**
+     * @internal
+     */
+    protected function loadWithSingleton(Closure $load) : void{
+        $load();
     }
 
     /**
@@ -98,11 +107,12 @@ abstract class PluginBase implements CommandExecutor{
             return;
         }
 
-        $this->enabled = $enabled;
-
         if($enabled){
+            $this->getDataFolder();
+            $this->enabled = true;
             $this->onEnable();
         }else{
+            $this->enabled = false;
             $this->onDisable();
         }
     }
@@ -163,14 +173,14 @@ abstract class PluginBase implements CommandExecutor{
     }
 
     /**
-     * Where the plugin keeps its config and other files, created on first use.
+     * Where the plugin keeps its config and other files, created before onEnable().
      */
     public function getDataFolder() : string{
         if(!is_dir($this->dataFolder)){
-            mkdir($this->dataFolder, 0777, true);
+            (new Filesystem())->mkdir($this->dataFolder);
         }
 
-        return $this->dataFolder;
+        return rtrim($this->dataFolder, "/\\") . "/";
     }
 
     /**

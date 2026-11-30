@@ -14,7 +14,8 @@
     "ext-zlib": "*",
     "symfony/filesystem": "*",
     "symfony/yaml": "*",
-    "ext-ffi": "*"
+    "ext-ffi": "*",
+    "ramsey/uuid": "4.9"
   },
   "suggest": {
     "ext-pcntl": "Recommended for signal handling on Linux."

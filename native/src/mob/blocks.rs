@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use crate::chunk::{Chunk, MAX_Y, MIN_Y};
+use crate::liquid;
 
 pub const HEIGHT: u16 = 0x001f;
 pub const KIND: u16 = 0x00e0;
@@ -47,6 +48,7 @@ pub fn learn(entries: impl Iterator<Item = (u32, u16)>) {
 pub struct View {
     chunks: HashMap<(i32, i32), Chunk>,
     flags: Arc<HashMap<u32, u16>>,
+    liquids: Arc<liquid::Table>,
     unknown: RefCell<Vec<u32>>,
     last: Cell<Option<(i32, i32, *const Chunk)>>,
 }
@@ -55,7 +57,7 @@ unsafe impl Send for View {}
 
 impl View {
     pub fn new(chunks: HashMap<(i32, i32), Chunk>, flags: Arc<HashMap<u32, u16>>) -> Self {
-        View { chunks, flags, unknown: RefCell::new(Vec::new()), last: Cell::new(None) }
+        View { chunks, flags, liquids: liquid::table(), unknown: RefCell::new(Vec::new()), last: Cell::new(None) }
     }
 
     pub fn is_loaded(&self, x: i32, z: i32) -> bool {
@@ -78,6 +80,10 @@ impl View {
         match self.flags.get(&state) {
             Some(flags) => *flags,
             None => {
+                if matches!(self.liquids.kind(state), liquid::WATER | liquid::FLOWING_WATER | liquid::WATERY | liquid::BUBBLE_COLUMN) {
+                    return WATER;
+                }
+
                 let mut unknown = self.unknown.borrow_mut();
 
                 if unknown.len() < 4096 && !unknown.contains(&state) {
@@ -112,6 +118,21 @@ impl View {
 
     pub fn take_unknown(&self) -> Vec<u32> {
         self.unknown.take()
+    }
+
+    pub fn water_current(&self, position: [f64; 3], width: f64, height: f64) -> Option<[f64; 3]> {
+        liquid::water_current(self, &self.liquids, position, width, height)
+    }
+}
+
+impl liquid::View for View {
+    fn block(&self, x: i32, y: i32, z: i32, layer: usize) -> Option<u32> {
+        if !(MIN_Y..=MAX_Y).contains(&y) {
+            return None;
+        }
+
+        let chunk = self.chunk(x >> 4, z >> 4)?;
+        Some(chunk.get_block((x & 15) as usize, y, (z & 15) as usize, layer))
     }
 }
 
