@@ -18,6 +18,8 @@ use raspberry\math\Vector3;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\TakeItemActorPacket;
+use raspberry\network\mcpe\protocol\LevelEventPacket;
+use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
@@ -57,11 +59,8 @@ class Arrow extends Projectile{
 
     private int $pickup;
 
-    /** the potion of a tipped arrow, 0 for a plain one */
-    private int $potion = 0;
-
-    /** @var array{int, int, int}|null */
-    private ?array $stuckIn = null;
+    /** the potion of a tipped arrow, null for a plain one */
+    private ?int $potion = null;
 
     private int $groundTicks = 0;
 
@@ -117,8 +116,8 @@ class Arrow extends Projectile{
         $this->burning = $burning;
     }
 
-    public function setPotion(int $potion) : void{
-        $this->potion = $potion;
+    public function setPotion(int $potion, bool $allowWater = false) : void{
+        $this->potion = $potion > 0 || ($potion === 0 && $allowWater) ? $potion : null;
     }
 
     public function isStuck() : bool{
@@ -185,12 +184,13 @@ class Arrow extends Projectile{
             }
         }
 
-        if($this->potion > 0){
+        if($this->potion !== null){
             foreach(Potion::getEffects($this->potion, 8) as $effect){
                 $target->getEffects()->add($effect);
             }
         }
 
+        $this->showImpactParticles($point);
         $this->playSound(LevelSoundEvent::BOW_HIT);
         $this->close();
     }
@@ -205,7 +205,12 @@ class Arrow extends Projectile{
         $this->move($point->add(-$this->motion->x * $back, -$this->motion->y * $back, -$this->motion->z * $back), $this->yaw, $this->pitch);
         $this->motion = new Vector3(0.0, 0.0, 0.0);
 
+        $this->showImpactParticles($this->position);
         $this->playSound(LevelSoundEvent::BOW_HIT);
+
+        if($this->burning && $this->world->getGameRules()->getBool(GameRules::TNT_EXPLODES)){
+            TNT::ignite($this->world, $x, $y, $z);
+        }
 
         $packet = SetActorMotionPacket::create($this->id, 0.0, 0.0, 0.0, 0);
 
@@ -215,36 +220,36 @@ class Arrow extends Projectile{
     }
 
     private function tryPickup() : void{
-        if($this->pickup === self::PICKUP_NONE){
+        if ($this->pickup === self::PICKUP_NONE) {
             return;
         }
 
-        foreach($this->world->getPlayers() as $player){
-            if(!$player->isSpawned() || $player->isDead() || $player->getGameMode() === GameMode::SPECTATOR){
+        foreach ($this->world->getPlayers() as $player) {
+            if (!$player->isSpawned() || $player->isDead() || $player->getGameMode() === GameMode::SPECTATOR) {
                 continue;
             }
 
             $feet = $player->getPosition();
             $half = Human::WIDTH / 2 + 1;
 
-            if($this->position->x < $feet->x - $half || $this->position->x > $feet->x + $half || $this->position->z < $feet->z - $half || $this->position->z > $feet->z + $half ||
-                $this->position->y < $feet->y - 0.5 || $this->position->y > $feet->y + Human::HEIGHT + 0.5){
+            if ($this->position->x < $feet->x - $half || $this->position->x > $feet->x + $half || $this->position->z < $feet->z - $half || $this->position->z > $feet->z + $half ||
+                $this->position->y < $feet->y - 0.5 || $this->position->y > $feet->y + Human::HEIGHT + 0.5) {
                 continue;
             }
 
-            if($this->pickup === self::PICKUP_ANY && !$player->getGameMode()->hasInstantBuild()){
-                $arrow = new Item(ItemIds::ARROW, 1, $this->potion > 0 ? $this->potion + 1 : 0);
+            if ($this->pickup === self::PICKUP_ANY && !$player->getGameMode()->hasInstantBuild()) {
+                $arrow = new Item(ItemIds::ARROW, 1, $this->potion === null ? 0 : $this->potion + 1);
 
-                if($player->getInventory()->addItem($arrow) !== []){
+                if ($player->getInventory()->addItem($arrow) !== []) {
                     continue;
                 }
-            }elseif($this->pickup === self::PICKUP_CREATIVE && !$player->getGameMode()->hasInstantBuild()){
+            } elseif ($this->pickup === self::PICKUP_CREATIVE && !$player->getGameMode()->hasInstantBuild()) {
                 continue;
             }
 
             $packet = TakeItemActorPacket::create($this->id, $player->getId());
 
-            foreach($this->viewers + [$player->getId() => $player] as $viewer){
+            foreach ($this->viewers + [$player->getId() => $player] as $viewer) {
                 $viewer->getNetworkSession()->sendDataPacket($packet);
             }
 
