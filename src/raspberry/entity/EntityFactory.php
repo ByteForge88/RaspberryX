@@ -9,6 +9,7 @@ use raspberry\entity\animal\Cow;
 use raspberry\entity\animal\Mooshroom;
 use raspberry\entity\animal\Pig;
 use raspberry\entity\animal\Sheep;
+use raspberry\entity\golem\SnowGolem;
 use raspberry\entity\monster\Zombie;
 use raspberry\entity\monster\Husk;
 use raspberry\entity\monster\Drowned;
@@ -65,6 +66,7 @@ class EntityFactory{
             EntityIds::MOOSHROOM => fn(World $world, Vector3 $position, float $yaw) : Mob => new Mooshroom($world, $position, $yaw),
             EntityIds::PIG => fn(World $world, Vector3 $position, float $yaw) : Mob => new Pig($world, $position, $yaw),
             EntityIds::SHEEP => fn(World $world, Vector3 $position, float $yaw) : Mob => new Sheep($world, $position, $yaw),
+            EntityIds::SNOW_GOLEM => fn(World $world, Vector3 $position, float $yaw) : Mob => new SnowGolem($world, $position, $yaw),
             EntityIds::ZOMBIE => fn(World $world, Vector3 $position, float $yaw) : Mob => new Zombie($world, $position, $yaw),
             EntityIds::HUSK => fn(World $world, Vector3 $position, float $yaw) : Mob => new Husk($world, $position, $yaw),
             EntityIds::DROWNED => fn(World $world, Vector3 $position, float $yaw) : Mob => new Drowned($world, $position, $yaw),

@@ -27,6 +27,7 @@ class Behavior{
     private const int RANGED_ATTACK = 16;
     private const int SLIME_ATTACK = 17;
     private const int SLIME_RANDOM_DIRECTION = 18;
+    private const int NEAREST_MONSTER = 19;
 
     private const float ONLY_IN_DARK = 1.0;
     private const float IN_WATER_BY_DAY = 2.0;
@@ -109,6 +110,10 @@ class Behavior{
     public static function nearestAttackableMob(int $priority, string $type, float $range, bool $mustSee = true, int $interval = 10) : self{
         $kind = crc32($type);
         return new self(self::NEAREST_ATTACKABLE_TARGET, $priority, $range, $mustSee ? 1.0 : 0.0, (float) $interval, 0.0, (float) ($kind >> 16), (float) ($kind & 0xffff));
+    }
+
+    public static function nearestMonster(int $priority, float $range) : self{
+        return new self(self::NEAREST_MONSTER, $priority, $range, 1.0);
     }
 
     public static function meleeAttack(int $priority, float $speed, bool $followUnseen = false, bool $givesUpInLight = false, float $maxRange = 0.0) : self{

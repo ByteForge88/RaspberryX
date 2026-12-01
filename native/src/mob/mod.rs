@@ -31,6 +31,7 @@ pub const AQUATIC: u32 = 256;
 pub const DAYTIME: u32 = 512;
 pub const CALM: u32 = 1024;
 pub const JUMPER: u32 = 2048;
+pub const MONSTER: u32 = 4096;
 
 pub const ON_GROUND: u32 = 1;
 pub const IN_WATER: u32 = 2;

@@ -37,6 +37,10 @@ abstract class Monster extends Mob{
 
     abstract protected function getAttackDamage() : float;
 
+    public function getEngineFlags() : int{
+        return parent::getEngineFlags() | self::AI_MONSTER;
+    }
+
     public function getXpReward() : int{
         return 5;
     }
