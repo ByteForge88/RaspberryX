@@ -97,7 +97,7 @@ class Witch extends Monster{
         return [
             Behavior::float(1),
             Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
-            Behavior::nearestAttackableTarget(2, self::TARGET_RANGE),
+            Behavior::nearestAttackableTarget(2, self::TARGET_RANGE, alsoTarget: EntityIds::SNOW_GOLEM),
             Behavior::rangedAttack(2, 1.0, self::THROW_TICKS, self::THROW_TICKS, self::THROW_RADIUS),
             Behavior::randomStroll(4, 1.0),
             Behavior::lookAtPlayer(5, 16.0),

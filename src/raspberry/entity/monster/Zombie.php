@@ -161,7 +161,7 @@ class Zombie extends Monster{
         return [
             Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
             Behavior::meleeAttack(2, 1.0),
-            Behavior::nearestAttackableTarget(2, self::FOLLOW_RANGE),
+            Behavior::nearestAttackableTarget(2, self::FOLLOW_RANGE, alsoTarget: EntityIds::SNOW_GOLEM),
             Behavior::randomStroll(7, 1.0),
             Behavior::lookAtPlayer(8, 8.0),
             Behavior::randomLookAround(8)

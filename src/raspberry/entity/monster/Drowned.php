@@ -139,7 +139,8 @@ class Drowned extends Zombie{
 
         return [
             Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
-            Behavior::nearestAttackableTarget(2, self::TARGET_RANGE, true, 10, false, true),
+            Behavior::nearestAttackableTarget(2, self::TARGET_RANGE, inWaterByDay: true, alsoTarget: EntityIds::SNOW_GOLEM),
+            Behavior::fleeSun(2, 1.0),
             ...$attack,
             Behavior::randomStroll(7, 1.0),
             Behavior::lookAtPlayer(8, 6.0),

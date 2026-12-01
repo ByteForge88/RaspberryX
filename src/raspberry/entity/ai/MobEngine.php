@@ -36,6 +36,7 @@ class MobEngine{
     private const int COMMAND_HURT = 6;
     private const int COMMAND_PLAYERS = 7;
     private const int COMMAND_TICKING = 8;
+    private const int COMMAND_DAYLIGHT = 9;
 
     private const int PLAYER_SPECTATOR = 1;
     private const int PLAYER_NO_TARGET = 2;
@@ -194,6 +195,7 @@ class MobEngine{
         }
 
         $input .= pack("CV", self::COMMAND_PLAYERS, $playerCount) . $players;
+        $input .= pack("CC", self::COMMAND_DAYLIGHT, $this->world->getDimension()->hasSkyLight() && $this->world->isDaytime() ? 1 : 0);
 
         $work = $this->ffi->rx_mobs_tick($this->handle, $input, strlen($input));
 

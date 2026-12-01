@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use crate::random::JavaRandom;
 
 use super::blocks::{self, View};
-use super::path::Node;
-use super::{turn, Event, Grid, Info, Mob, Player, MONSTER, AQUATIC, BABY, BRIGHT, CALM, DAYTIME, EVENT_ATTACK, EVENT_SHOOT, EVENT_SWELL, EVENT_USE_ITEM, ON_GROUND, EVENT_BRED, EVENT_EAT_BLOCK, EVENT_EAT_START, EVENT_TARGET, IN_LAVA, IN_LOVE, IN_WATER, ON_FIRE, PLAYER_INVISIBLE, PLAYER_NO_TARGET, PLAYER_SNEAKING, PLAYER_SPECTATOR};
+use super::path::{self, Node};
+use super::{turn, Event, Grid, Info, Mob, Player, MONSTER, AQUATIC, BABY, BRIGHT, CALM, DAYTIME, EVENT_ATTACK, EVENT_SHOOT, EVENT_SWELL, EVENT_USE_ITEM, ON_GROUND, EVENT_BRED, EVENT_EAT_BLOCK, EVENT_EAT_START, EVENT_TARGET, IN_LAVA, IN_LOVE, IN_WATER, ON_FIRE, PATH_BUDGET, PLAYER_INVISIBLE, PLAYER_NO_TARGET, PLAYER_SNEAKING, PLAYER_SPECTATOR};
 
 pub const FLOAT: u8 = 1;
 pub const PANIC: u8 = 2;
@@ -30,6 +30,10 @@ pub const SLIME_ATTACK: u8 = 17;
 pub const SLIME_RANDOM_DIRECTION: u8 = 18;
 pub const NEAREST_MONSTER: u8 = 19;
 pub const NEAREST_PLAYER_OR_MOB: u8 = 20;
+pub const FLEE_SUN: u8 = 21;
+
+const SHELTER_RANGE: f32 = 10.0;
+const SHELTER_RETRY: i32 = 20;
 
 const ONLY_IN_DARK: f32 = 1.0;
 const IN_WATER_BY_DAY: f32 = 2.0;
@@ -106,6 +110,7 @@ pub struct Context<'a> {
     pub random: &'a mut JavaRandom,
     pub events: &'a mut Vec<Event>,
     pub out_of_love: &'a mut Vec<u64>,
+    pub daylight: bool,
 }
 
 impl Context<'_> {
@@ -277,7 +282,7 @@ impl Goal {
     fn uses(&self) -> u8 {
         match self.kind {
             FLOAT => JUMP,
-            PANIC | FOLLOW_PARENT | RANDOM_STROLL => MOVE,
+            PANIC | FOLLOW_PARENT | RANDOM_STROLL | FLEE_SUN => MOVE,
             BREED | TEMPT | RANDOM_LOOK_AROUND => MOVE | LOOK,
             LOOK_AT_PLAYER => LOOK,
             EAT_BLOCK => MOVE | LOOK | JUMP,
@@ -481,7 +486,7 @@ impl Goal {
         far > 0.0 && context.target(mob.target).is_some_and(|target| mob.distance_sq(target.x, target.y, target.z) > far * far)
     }
 
-    fn can_start(&mut self, mob: &mut Mob, context: &mut Context) -> bool {
+    fn can_start(&mut self, mob: &mut Mob, context: &mut Context, route: &mut Vec<Node>) -> bool {
         match self.kind {
             NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB => {
                 let interval = self.params[2] as i32;
@@ -572,6 +577,35 @@ impl Goal {
                 let spot = context.random_spot(mob, 5, 4);
                 self.pick_spot(spot)
             }
+            FLEE_SUN => {
+                if !context.daylight || !mob.has(ON_FIRE) || mob.is(IN_WATER | IN_LAVA) {
+                    return false;
+                }
+
+                if self.delay > 0 {
+                    self.delay -= 1;
+                    return false;
+                }
+
+                self.delay = SHELTER_RETRY;
+                let eye = (mob.y + mob.eye_height()).floor() as i32;
+                let (x, z) = (mob.x.floor() as i32, mob.z.floor() as i32);
+
+                if !context.view.has_open_sky(x, eye, z) {
+                    return false;
+                }
+
+                let walker = mob.walker();
+                let start = walker.start(context.view, mob.x, mob.y, mob.z);
+                let eye_offset = mob.eye_height().floor() as i32;
+
+                *route = path::search(context.view, walker, start, SHELTER_RANGE, PATH_BUDGET, |_| 0.0, |node| {
+                    let [x, y, z] = node;
+                    node != start && (context.view.block(x, y, z) & blocks::WATER != 0 || !context.view.has_open_sky(x, y + eye_offset, z))
+                });
+
+                !route.is_empty()
+            }
             BREED => {
                 if !mob.has(IN_LOVE) || mob.has(BABY) {
                     return false;
@@ -660,7 +694,7 @@ impl Goal {
         }
     }
 
-    fn start(&mut self, mob: &mut Mob, context: &mut Context) {
+    fn start(&mut self, mob: &mut Mob, context: &mut Context, route: Vec<Node>) {
         match self.kind {
             NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => {
                 if self.kind == HURT_BY_TARGET {
@@ -704,6 +738,11 @@ impl Goal {
                 let [x, y, z] = self.spot;
                 mob.move_to(context.view, x, y, z, self.params[0]);
             }
+            FLEE_SUN => {
+                if let Some([x, y, z]) = route.last().copied() {
+                    mob.follow_route(route, [x as f64 + 0.5, y as f64, z as f64 + 0.5], self.params[0]);
+                }
+            }
             EAT_BLOCK => {
                 self.timer = 40;
                 mob.nav.stop();
@@ -731,6 +770,7 @@ impl Goal {
             RANGED_BOW_ATTACK => context.target(mob.target).is_some() || !mob.nav.is_done(),
             SWELL => self.count > 0 || context.target(mob.target).is_some_and(|target| mob.distance_sq(target.x, target.y, target.z) < 9.0),
             FLOAT => mob.is(IN_WATER | IN_LAVA),
+            FLEE_SUN => context.daylight && !mob.is(IN_WATER) && !mob.nav.is_done(),
             PANIC | RANDOM_STROLL => !mob.nav.is_done(),
             BREED => mob.has(IN_LOVE) && self.count < 60 && context.info(self.target).is_some_and(|partner| partner.flags & IN_LOVE != 0),
             TEMPT => {
@@ -753,7 +793,7 @@ impl Goal {
 
     fn stop(&mut self, mob: &mut Mob, context: &mut Context) {
         match self.kind {
-            PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK => mob.nav.stop(),
+            PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK | FLEE_SUN => mob.nav.stop(),
             RANGED_ATTACK => {
                 mob.nav.stop();
                 context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });
@@ -947,7 +987,9 @@ pub fn tick(mob: &mut Mob, context: &mut Context) {
             continue;
         }
 
-        if !goals[index].can_start(mob, context) {
+        let mut route = Vec::new();
+
+        if !goals[index].can_start(mob, context, &mut route) {
             continue;
         }
 
@@ -957,7 +999,7 @@ pub fn tick(mob: &mut Mob, context: &mut Context) {
         }
 
         goals[index].running = true;
-        goals[index].start(mob, context);
+        goals[index].start(mob, context, route);
     }
 
     for goal in goals.iter_mut().filter(|goal| goal.running) {

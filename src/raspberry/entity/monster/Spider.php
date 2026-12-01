@@ -91,7 +91,7 @@ class Spider extends Monster{
         return [
             Behavior::float(1),
             Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
-            Behavior::nearestAttackableTarget(2, self::FOLLOW_RANGE, true, 10, true),
+            Behavior::nearestAttackableTarget(2, self::FOLLOW_RANGE, onlyInDark: true, alsoTarget: EntityIds::SNOW_GOLEM),
             Behavior::leapAtTarget(3, 0.4),
             Behavior::meleeAttack(4, 1.0, true, true),
             Behavior::randomStroll(5, 0.8),

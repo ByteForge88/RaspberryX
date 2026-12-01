@@ -125,16 +125,20 @@ fn distance(a: Node, b: Node) -> f32 {
 }
 
 pub fn find(view: &View, walker: Walker, start: Node, goal: Node, range: f32, budget: usize) -> Vec<Node> {
+    search(view, walker, start, range, budget, |node| distance(node, goal), |node| node == goal)
+}
+
+pub fn search(view: &View, walker: Walker, start: Node, range: f32, budget: usize, remaining: impl Fn(Node) -> f32, is_goal: impl Fn(Node) -> bool) -> Vec<Node> {
     let mut open = BinaryHeap::new();
     let mut seen: HashMap<Node, (f32, Node)> = HashMap::new();
-    let mut closest = (distance(start, goal), start);
+    let mut closest = (remaining(start), start);
     let mut visited = 0;
 
     seen.insert(start, (0.0, start));
     open.push(Open { score: closest.0, node: start });
 
     while let Some(Open { node, .. }) = open.pop() {
-        if node == goal {
+        if is_goal(node) {
             closest = (0.0, node);
             break;
         }
@@ -180,7 +184,7 @@ pub fn find(view: &View, walker: Walker, start: Node, goal: Node, range: f32, bu
 
             seen.insert(neighbor, (cost, node));
 
-            let left = distance(neighbor, goal);
+            let left = remaining(neighbor);
 
             if left < closest.0 {
                 closest = (left, neighbor);

@@ -19,7 +19,7 @@ pub const MAX_LIGHT: u8 = 15;
 
 static TABLE: RwLock<Option<Arc<HashMap<u32, Props>>>> = RwLock::new(None);
 
-fn table() -> Arc<HashMap<u32, Props>> {
+pub(crate) fn table() -> Arc<HashMap<u32, Props>> {
     let guard = TABLE.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     guard.clone().unwrap_or_default()
 }
@@ -39,6 +39,31 @@ fn emission(props: Props) -> u8 {
 #[inline]
 fn filter(props: Props) -> u8 {
     props & 15
+}
+
+fn block_props(table: &HashMap<u32, Props>, air: u32, state: u32) -> Props {
+    if state == air { 0 } else { *table.get(&state).unwrap_or(&SOLID) }
+}
+
+pub(crate) fn has_open_sky(chunk: &Chunk, x: usize, y: i32, z: usize, table: &HashMap<u32, Props>) -> bool {
+    let mut y = y.max(MIN_Y);
+
+    while y <= MAX_Y {
+        let (sub, local) = split(y);
+        let section = &chunk.subchunks[sub];
+
+        if !section.is_empty(chunk.air) {
+            for local in local..16 {
+                if section.layers.iter().any(|layer| filter(block_props(table, chunk.air, layer.get(index(x, local, z)))) != 0) {
+                    return false;
+                }
+            }
+        }
+
+        y += 16 - local as i32;
+    }
+
+    true
 }
 
 #[derive(Clone)]
@@ -91,7 +116,7 @@ fn split(y: i32) -> (usize, usize) {
 
 impl LightChunk {
     fn new(chunk: &Chunk, table: &HashMap<u32, Props>) -> Self {
-        let describe = |state: u32| if state == chunk.air { 0 } else { *table.get(&state).unwrap_or(&SOLID) };
+        let describe = |state: u32| block_props(table, chunk.air, state);
         let mut props = Vec::with_capacity(SUBCHUNKS);
 
         for subchunk in &chunk.subchunks {

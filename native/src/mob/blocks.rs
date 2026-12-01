@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use crate::chunk::{Chunk, MAX_Y, MIN_Y};
+use crate::light;
 use crate::liquid;
 
 pub const HEIGHT: u16 = 0x001f;
@@ -48,6 +49,7 @@ pub fn learn(entries: impl Iterator<Item = (u32, u16)>) {
 pub struct View {
     chunks: HashMap<(i32, i32), Chunk>,
     flags: Arc<HashMap<u32, u16>>,
+    light: Arc<HashMap<u32, light::Props>>,
     liquids: Arc<liquid::Table>,
     unknown: RefCell<Vec<u32>>,
     last: Cell<Option<(i32, i32, *const Chunk)>>,
@@ -57,11 +59,15 @@ unsafe impl Send for View {}
 
 impl View {
     pub fn new(chunks: HashMap<(i32, i32), Chunk>, flags: Arc<HashMap<u32, u16>>) -> Self {
-        View { chunks, flags, liquids: liquid::table(), unknown: RefCell::new(Vec::new()), last: Cell::new(None) }
+        View { chunks, flags, light: light::table(), liquids: liquid::table(), unknown: RefCell::new(Vec::new()), last: Cell::new(None) }
     }
 
     pub fn is_loaded(&self, x: i32, z: i32) -> bool {
         self.chunks.contains_key(&(x >> 4, z >> 4))
+    }
+
+    pub fn has_open_sky(&self, x: i32, y: i32, z: i32) -> bool {
+        self.chunk(x >> 4, z >> 4).is_some_and(|chunk| light::has_open_sky(chunk, (x & 15) as usize, y, (z & 15) as usize, &self.light))
     }
 
     fn chunk(&self, chunk_x: i32, chunk_z: i32) -> Option<&Chunk> {

@@ -156,15 +156,20 @@ impl Mob {
         let start = walker.start(view, self.x, self.y, self.z);
         let goal = [x.floor() as i32, (y + 0.5).floor() as i32, z.floor() as i32];
 
-        self.nav.path = path::find(view, walker, start, goal, PATH_RANGE, PATH_BUDGET);
+        let mut path = path::find(view, walker, start, goal, PATH_RANGE, PATH_BUDGET);
 
-        if self.has(CLIMBER) && self.nav.path.last() != Some(&goal) {
-            self.nav.path.push(goal);
+        if self.has(CLIMBER) && path.last() != Some(&goal) {
+            path.push(goal);
         }
 
+        self.follow_route(path, [x, y, z], speed)
+    }
+
+    fn follow_route(&mut self, path: Vec<Node>, spot: [f64; 3], speed: f32) -> bool {
+        self.nav.path = path;
         self.nav.index = 0;
         self.nav.speed = speed;
-        self.nav.wanted = Some([x, y, z]);
+        self.nav.wanted = Some(spot);
         self.nav.stuck = 0;
         self.nav.last = [self.x, self.y, self.z];
 
@@ -594,6 +599,7 @@ pub struct World {
     random: JavaRandom,
     tick: u64,
     ticking: Option<HashSet<(i32, i32)>>,
+    daylight: bool,
 }
 
 struct Reader<'a> {
@@ -637,10 +643,11 @@ const COMMAND_MOTION: u8 = 5;
 const COMMAND_HURT: u8 = 6;
 const COMMAND_PLAYERS: u8 = 7;
 const COMMAND_TICKING: u8 = 8;
+const COMMAND_DAYLIGHT: u8 = 9;
 
 impl World {
     pub fn new(seed: i64) -> Self {
-        World { mobs: Vec::new(), index: HashMap::new(), players: Vec::new(), random: JavaRandom::new(seed), tick: 0, ticking: None }
+        World { mobs: Vec::new(), index: HashMap::new(), players: Vec::new(), random: JavaRandom::new(seed), tick: 0, ticking: None, daylight: false }
     }
 
     fn is_ticking(&self, mob: &Mob) -> bool {
@@ -789,6 +796,7 @@ impl World {
 
                     self.ticking = Some(ticking);
                 }
+                COMMAND_DAYLIGHT => self.daylight = reader.u8()? != 0,
                 _ => return None,
             }
         }
@@ -844,7 +852,7 @@ impl World {
             let mut forward = 0.0;
 
             if !mob.has(NO_AI) {
-                let mut context = goals::Context { view, infos: &infos, index: &self.index, grid: &grid, players: &self.players, random: &mut self.random, events: &mut events, out_of_love: &mut out_of_love };
+                let mut context = goals::Context { view, infos: &infos, index: &self.index, grid: &grid, players: &self.players, random: &mut self.random, events: &mut events, out_of_love: &mut out_of_love, daylight: self.daylight };
 
                 goals::tick(mob, &mut context);
                 mob.swimming = mob.wants_to_swim(view);

@@ -89,6 +89,7 @@ class Skeleton extends Monster{
         return [
             Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
             Behavior::nearestAttackableTarget(2, self::FOLLOW_RANGE),
+            Behavior::fleeSun(2, 1.0),
             Behavior::rangedBowAttack(4, 1.0, $interval, self::SHOOT_RADIUS),
             Behavior::randomStroll(5, 1.0),
             Behavior::lookAtPlayer(6, 8.0),

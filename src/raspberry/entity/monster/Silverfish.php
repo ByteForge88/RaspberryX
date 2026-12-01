@@ -76,7 +76,7 @@ class Silverfish extends Monster{
         return [
             Behavior::float(1),
             Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
-            Behavior::nearestAttackableTarget(2, self::TARGET_RANGE),
+            Behavior::nearestAttackableTarget(2, self::TARGET_RANGE, alsoTarget: EntityIds::SNOW_GOLEM),
             Behavior::meleeAttack(4, 1.0),
             Behavior::randomStroll(5, 1.0)
         ];

@@ -28,6 +28,8 @@ class Behavior{
     private const int SLIME_ATTACK = 17;
     private const int SLIME_RANDOM_DIRECTION = 18;
     private const int NEAREST_MONSTER = 19;
+    private const int NEAREST_PLAYER_OR_MOB = 20;
+    private const int FLEE_SUN = 21;
 
     private const float ONLY_IN_DARK = 1.0;
     private const float IN_WATER_BY_DAY = 2.0;
@@ -53,6 +55,11 @@ class Behavior{
     /** runs after being hurt, or while burning */
     public static function panic(int $priority, float $speed) : self{
         return new self(self::PANIC, $priority, $speed);
+    }
+
+    /** seeks shade or water when burning in daylight */
+    public static function fleeSun(int $priority, float $speed) : self{
+        return new self(self::FLEE_SUN, $priority, $speed);
     }
 
     /** goes to another of its kind when both are in love */
@@ -92,10 +99,17 @@ class Behavior{
 
     /**
      * Goes after the nearest player within $followRange, seen first when $mustSee. Looks once in
-     * $interval ticks on average.
+     * $interval ticks on average. Pass $alsoTarget to include a mob type in the same search.
      */
-    public static function nearestAttackableTarget(int $priority, float $followRange, bool $mustSee = true, int $interval = 10, bool $onlyInDark = false, bool $inWaterByDay = false) : self{
-        return new self(self::NEAREST_ATTACKABLE_TARGET, $priority, $followRange, $mustSee ? 1.0 : 0.0, (float) $interval, $onlyInDark ? self::ONLY_IN_DARK : ($inWaterByDay ? self::IN_WATER_BY_DAY : 0.0));
+    public static function nearestAttackableTarget(int $priority, float $followRange, bool $mustSee = true, int $interval = 10, bool $onlyInDark = false, bool $inWaterByDay = false, ?string $alsoTarget = null) : self{
+        $mode = $onlyInDark ? self::ONLY_IN_DARK : ($inWaterByDay ? self::IN_WATER_BY_DAY : 0.0);
+
+        if($alsoTarget === null){
+            return new self(self::NEAREST_ATTACKABLE_TARGET, $priority, $followRange, $mustSee ? 1.0 : 0.0, (float) $interval, $mode);
+        }
+
+        $kind = crc32($alsoTarget);
+        return new self(self::NEAREST_PLAYER_OR_MOB, $priority, $followRange, $mustSee ? 1.0 : 0.0, (float) $interval, $mode, (float) ($kind >> 16), (float) ($kind & 0xffff));
     }
 
     /** goes after whoever hurt it */
