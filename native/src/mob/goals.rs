@@ -29,6 +29,7 @@ pub const RANGED_ATTACK: u8 = 16;
 pub const SLIME_ATTACK: u8 = 17;
 pub const SLIME_RANDOM_DIRECTION: u8 = 18;
 pub const NEAREST_MONSTER: u8 = 19;
+pub const NEAREST_PLAYER_OR_MOB: u8 = 20;
 
 const ONLY_IN_DARK: f32 = 1.0;
 const IN_WATER_BY_DAY: f32 = 2.0;
@@ -142,13 +143,13 @@ impl Context<'_> {
         self.grid.near(mob.x, mob.z, range, |index| {
             let other = &self.infos[index];
 
-            if other.id == mob.id || !fits(other) || (other.y - mob.y).abs() > 4.0 + mob.height {
+            if other.id == mob.id || (other.y - mob.y).abs() > 4.0 + mob.height {
                 return;
             }
 
             let distance = mob.distance_sq(other.x, other.y, other.z);
 
-            if distance > range * range || best.as_ref().is_some_and(|(nearest, _)| *nearest <= distance) {
+            if distance > range * range || best.as_ref().is_some_and(|(nearest, _)| *nearest <= distance) || !fits(other) {
                 return;
             }
 
@@ -285,7 +286,7 @@ impl Goal {
             SWELL => MOVE,
             RANGED_BOW_ATTACK | RANGED_ATTACK | SLIME_ATTACK => MOVE | LOOK,
             SLIME_RANDOM_DIRECTION => LOOK,
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | HURT_BY_TARGET => TARGET,
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => TARGET,
             _ => 0,
         }
     }
@@ -317,7 +318,7 @@ impl Goal {
     }
 
     fn wants_in_water(&self, mob: &Mob) -> bool {
-        self.kind == NEAREST_ATTACKABLE_TARGET && self.params[3] == IN_WATER_BY_DAY && mob.has(DAYTIME)
+        matches!(self.kind, NEAREST_ATTACKABLE_TARGET | NEAREST_PLAYER_OR_MOB) && self.params[3] == IN_WATER_BY_DAY && mob.has(DAYTIME)
     }
 
     fn target_kind(&self) -> u32 {
@@ -482,13 +483,13 @@ impl Goal {
 
     fn can_start(&mut self, mob: &mut Mob, context: &mut Context) -> bool {
         match self.kind {
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER => {
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB => {
                 let interval = self.params[2] as i32;
 
                 let kind = self.target_kind();
-                let monsters = self.kind == NEAREST_MONSTER;
+                let players_only = self.kind == NEAREST_ATTACKABLE_TARGET && kind == 0;
 
-                if (!monsters && kind == 0 && mob.has(CALM)) || (self.params[3] == ONLY_IN_DARK && mob.has(BRIGHT)) {
+                if (players_only && mob.has(CALM)) || (self.params[3] == ONLY_IN_DARK && mob.has(BRIGHT)) {
                     return false;
                 }
 
@@ -498,13 +499,24 @@ impl Goal {
 
                 let range = self.params[0] as f64;
                 let must_see = self.params[1] > 0.0;
-                let found = if monsters {
-                    context.nearest_mob(mob, range, must_see, |other| other.flags & MONSTER != 0)
-                } else if kind == 0 {
-                    context.nearest_target(mob, range, must_see, self.wants_in_water(mob))
+                let in_water = self.wants_in_water(mob);
+                let player = if (players_only || self.kind == NEAREST_PLAYER_OR_MOB) && !mob.has(CALM) {
+                    context.nearest_target(mob, range, must_see, in_water)
                 } else {
-                    context.nearest_mob(mob, range, must_see, |other| other.kind == kind)
+                    None
                 };
+                let other = if self.kind == NEAREST_MONSTER {
+                    context.nearest_mob(mob, range, must_see, |other| other.flags & MONSTER != 0)
+                } else if kind != 0 {
+                    context.nearest_mob(mob, range, must_see, |other| {
+                        other.kind == kind && (!in_water || context.in_water(&Target::of_mob(other)))
+                    })
+                } else {
+                    None
+                };
+                let found = player.into_iter().chain(other).min_by(|a, b| {
+                    mob.distance_sq(a.x, a.y, a.z).total_cmp(&mob.distance_sq(b.x, b.y, b.z))
+                });
 
                 match found {
                     Some(target) => {
@@ -650,7 +662,7 @@ impl Goal {
 
     fn start(&mut self, mob: &mut Mob, context: &mut Context) {
         match self.kind {
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | HURT_BY_TARGET => {
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => {
                 if self.kind == HURT_BY_TARGET {
                     self.delay = mob.hurt_count as i32;
                 }
@@ -703,7 +715,7 @@ impl Goal {
 
     fn can_continue(&mut self, mob: &mut Mob, context: &mut Context) -> bool {
         match self.kind {
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | HURT_BY_TARGET => self.keeps_target(mob, context),
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => self.keeps_target(mob, context),
             MELEE_ATTACK => {
                 if self.params[2] > 0.0 && mob.has(BRIGHT) && context.random.next_int_bounded(100) == 0 {
                     context.set_target(mob, 0);
@@ -755,7 +767,7 @@ impl Goal {
                     context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });
                 }
             }
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | HURT_BY_TARGET => {
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => {
                 if mob.target == self.target {
                     context.set_target(mob, 0);
                 }
