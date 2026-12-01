@@ -70,6 +70,8 @@ const HOP_AGGRESSIVE: (i32, i32) = (3, 10);
 const AQUATIC_PUSH: f64 = 0.09;
 const SWIM_RISE: f64 = 0.1;
 const SWIM_SINK: f64 = 0.005;
+const SWIM_WAYPOINT_REACH: f64 = 0.3;
+const SWIM_STEERING: f64 = 0.45;
 
 const PATH_RANGE: f32 = 24.0;
 const PATH_BUDGET: usize = 320;
@@ -80,6 +82,7 @@ pub struct Nav {
     pub index: usize,
     pub speed: f32,
     pub wanted: Option<[f64; 3]>,
+    pub swimming: bool,
     stuck: i32,
     last: [f64; 3],
 }
@@ -93,6 +96,7 @@ impl Nav {
         self.path.clear();
         self.index = 0;
         self.wanted = None;
+        self.swimming = false;
     }
 }
 
@@ -153,6 +157,31 @@ impl Mob {
 
     pub fn move_to(&mut self, view: &View, x: f64, y: f64, z: f64, speed: f32) -> bool {
         let walker = self.walker();
+        let spot = [x, y, z];
+
+        if self.can_swim_to(view, spot) {
+            let start = Self::swim_node(view, walker, [self.x, self.y, self.z]);
+            let goal = Self::swim_node(view, walker, spot);
+
+            if self.nav.swimming && !self.nav.is_done() && self.nav.wanted.is_some_and(|wanted| Self::swim_node(view, walker, wanted) == goal) {
+                self.nav.wanted = Some(spot);
+                self.nav.speed = speed;
+                return true;
+            }
+
+            let mut route = Vec::new();
+
+            if walker.can_swim_at(view, start) {
+                route.push(start);
+                route.extend(path::find_swim(view, walker, start, goal, PATH_RANGE, PATH_BUDGET));
+            }
+
+            let found = route.len() > 1 || start == goal && !route.is_empty();
+            self.follow_route(route, spot, speed);
+            self.nav.swimming = true;
+            return found;
+        }
+
         let start = walker.start(view, self.x, self.y, self.z);
         let goal = [x.floor() as i32, (y + 0.5).floor() as i32, z.floor() as i32];
 
@@ -162,7 +191,7 @@ impl Mob {
             path.push(goal);
         }
 
-        self.follow_route(path, [x, y, z], speed)
+        self.follow_route(path, spot, speed)
     }
 
     fn follow_route(&mut self, path: Vec<Node>, spot: [f64; 3], speed: f32) -> bool {
@@ -170,10 +199,30 @@ impl Mob {
         self.nav.index = 0;
         self.nav.speed = speed;
         self.nav.wanted = Some(spot);
+        self.nav.swimming = false;
         self.nav.stuck = 0;
         self.nav.last = [self.x, self.y, self.z];
 
         !self.nav.path.is_empty()
+    }
+
+    fn swim_node(view: &View, walker: Walker, [x, y, z]: [f64; 3]) -> Node {
+        let node = [x.floor() as i32, y.floor() as i32, z.floor() as i32];
+
+        if walker.can_swim_at(view, node) {
+            return node;
+        }
+
+        [node[0], (y + 0.4).floor() as i32, node[2]]
+    }
+
+    fn can_swim_to(&self, view: &View, [x, y, z]: [f64; 3]) -> bool {
+        if !self.has(AQUATIC) || !self.is(IN_WATER) || self.target == 0 {
+            return false;
+        }
+
+        let (x, z) = (x.floor() as i32, z.floor() as i32);
+        (view.block(x, (y + 0.05).floor() as i32, z) | view.block(x, (y + 0.4).floor() as i32, z)) & blocks::WATER != 0
     }
 
     fn update_state(&mut self, view: &View) {
@@ -231,20 +280,8 @@ impl Mob {
                 continue;
             }
 
-            self.nav.stuck += 1;
-
-            if self.nav.stuck >= 100 {
-                let [lx, ly, lz] = self.nav.last;
-                let speed = (self.speed * self.nav.speed) as f64;
-                let least = speed * speed * 25.0;
-
-                if self.distance_sq(lx, ly, lz) < least * least {
-                    self.nav.stop();
-                    return 0.0;
-                }
-
-                self.nav.stuck = 0;
-                self.nav.last = [self.x, self.y, self.z];
+            if self.navigation_stuck() {
+                return 0.0;
             }
 
             if flat > 2.5e-7 {
@@ -262,12 +299,83 @@ impl Mob {
         0.0
     }
 
+    fn navigation_stuck(&mut self) -> bool {
+        self.nav.stuck += 1;
+
+        if self.nav.stuck < 100 {
+            return false;
+        }
+
+        let [lx, ly, lz] = self.nav.last;
+        let speed = (self.speed * self.nav.speed) as f64;
+        let least = speed * speed * 25.0;
+
+        if self.distance_sq(lx, ly, lz) < least * least {
+            self.nav.stop();
+            return true;
+        }
+
+        self.nav.stuck = 0;
+        self.nav.last = [self.x, self.y, self.z];
+        false
+    }
+
     fn wants_to_swim(&self, view: &View) -> bool {
         if !self.has(AQUATIC) || !self.is(IN_WATER) || self.target == 0 {
             return false;
         }
 
-        self.nav.wanted.is_some_and(|[x, y, z]| self.nav.is_done() || view.block(x.floor() as i32, (y + 0.4).floor() as i32, z.floor() as i32) & blocks::WATER != 0)
+        self.nav.swimming || self.nav.is_done() && self.nav.wanted.is_some_and(|spot| !self.can_swim_to(view, spot))
+    }
+
+    fn follow_swim_path(&mut self, view: &View) -> f32 {
+        let clearance = (self.height.ceil() - self.height).min(0.04) / 2.0;
+        let center = |[x, y, z]: Node| [x as f64 + 0.5, y as f64 + clearance, z as f64 + 0.5];
+        let pos = [self.x, self.y, self.z];
+        let walker = self.walker();
+
+        while let Some(node) = self.nav.path.get(self.nav.index).copied() {
+            if !walker.can_swim_at(view, node) {
+                self.nav.stop();
+                return 0.0;
+            }
+
+            let [x, y, z] = center(node);
+            let (dx, dy, dz) = (x - self.x, y - self.y, z - self.z);
+            let length = (dx * dx + dy * dy + dz * dz).sqrt();
+
+            if length < SWIM_WAYPOINT_REACH {
+                let next = self.nav.path.get(self.nav.index + 1).copied();
+
+                if next.is_some_and(|next| !walker.can_swim_at(view, next)) {
+                    self.nav.stop();
+                    return 0.0;
+                }
+
+                if next.map_or(true, |next| physics::is_clear(view, pos, center(next), self.width, self.height)) {
+                    self.nav.index += 1;
+                    continue;
+                }
+            }
+
+            if self.navigation_stuck() {
+                return 0.0;
+            }
+
+            if dx * dx + dz * dz > 2.5e-7 {
+                self.yaw = turn(self.yaw, (dz.atan2(dx).to_degrees() - 90.0) as f32, 90.0);
+            }
+
+            let speed = self.speed * self.nav.speed;
+            let steer = speed as f64 * AQUATIC_PUSH / ((1.0 - WATER_DRAG) * length.max(0.5));
+
+            self.mx += (dx * steer - self.mx) * SWIM_STEERING;
+            self.my += (dy * steer - self.my) * SWIM_STEERING + SWIM_SINK * (1.0 - SWIM_STEERING);
+            self.mz += (dz * steer - self.mz) * SWIM_STEERING;
+            return speed;
+        }
+
+        0.0
     }
 
     fn swim(&mut self, [x, y, z]: [f64; 3]) -> f32 {
@@ -379,7 +487,7 @@ impl Mob {
             }
         }
 
-        if forward > 0.0 {
+        if forward > 0.0 && !(self.swimming && self.nav.swimming) {
             let push = if on_ground && !in_liquid {
                 forward as f64 * (0.16277136 / (GROUND_DRAG * GROUND_DRAG * GROUND_DRAG))
             } else if in_liquid && self.has(AQUATIC) {
@@ -495,7 +603,7 @@ impl Mob {
             self.mz *= drag;
             self.my -= if self.swimming { SWIM_SINK } else { 0.02 };
 
-            if self.hit_wall && physics::is_free(view, self.x + self.mx, self.y + self.my + 0.6, self.z + self.mz, self.width, self.height) {
+            if self.hit_wall && !(self.swimming && self.nav.swimming) && physics::is_free(view, self.x + self.mx, self.y + self.my + 0.6, self.z + self.mz, self.width, self.height) {
                 self.my = 0.3;
             }
         } else {
@@ -842,6 +950,10 @@ impl World {
             }
 
             mob.update_state(view);
+            if mob.nav.swimming && !mob.is(IN_WATER) {
+                mob.nav.stop();
+            }
+
             mob.look = None;
             mob.jump = false;
 
@@ -858,6 +970,7 @@ impl World {
                 mob.swimming = mob.wants_to_swim(view);
 
                 forward = match mob.nav.wanted {
+                    Some(_) if mob.swimming && mob.nav.swimming => mob.follow_swim_path(view),
                     Some(spot) if mob.swimming => mob.swim(spot),
                     _ if mob.has(JUMPER) => mob.hop(&mut self.random),
                     _ => mob.follow_path(view),

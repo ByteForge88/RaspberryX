@@ -44,6 +44,7 @@ const JUMP: u8 = 4;
 const TARGET: u8 = 8;
 
 const UNSEEN_MEMORY: i32 = 60;
+const SWIM_UNSEEN_MEMORY: i32 = 17 * 20;
 
 const ATTACK_REACH: f64 = 0.828_427_124_746_190_1;
 
@@ -352,7 +353,9 @@ impl Goal {
             } else {
                 self.count += 1;
 
-                if self.count > UNSEEN_MEMORY {
+                let memory = if mob.can_swim_to(context.view, [target.x, target.y, target.z]) { SWIM_UNSEEN_MEMORY } else { UNSEEN_MEMORY };
+
+                if self.count > memory {
                     return false;
                 }
             }
@@ -443,7 +446,7 @@ impl Goal {
 
         if distance <= radius * radius && self.count >= 5 {
             mob.nav.stop();
-        } else if self.delay <= 0 || mob.nav.is_done() {
+        } else if self.delay <= 0 || mob.nav.is_done() && !mob.nav.swimming {
             self.delay = 10;
             mob.move_to(context.view, target.x, target.y, target.z, self.params[0]);
         }
@@ -863,8 +866,10 @@ impl Goal {
 
                 let [sx, sy, sz] = self.spot;
                 let moved = (target.x - sx).powi(2) + (target.y - sy).powi(2) + (target.z - sz).powi(2) >= 1.0;
+                let swim = mob.can_swim_to(context.view, [target.x, target.y, target.z]);
+                let needs_water_route = swim && (!mob.nav.swimming || mob.nav.is_done() && !Self::within_reach(mob, &target));
 
-                if (self.params[1] > 0.0 || seen) && self.timer <= 0 && (self.spot == [0.0; 3] || moved || context.chance(0.05)) {
+                if (self.params[1] > 0.0 || seen || swim) && self.timer <= 0 && (self.spot == [0.0; 3] || moved || needs_water_route || context.chance(0.05)) {
                     self.spot = [target.x, target.y, target.z];
                     self.timer = 4 + context.random.next_int_bounded(7);
 

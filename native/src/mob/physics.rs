@@ -114,8 +114,12 @@ pub fn move_box(view: &View, x: f64, y: f64, z: f64, width: f64, height: f64, dx
 }
 
 pub fn is_free(view: &View, x: f64, y: f64, z: f64, width: f64, height: f64) -> bool {
+    is_clear(view, [x, y, z], [x, y, z], width, height)
+}
+
+pub fn is_clear(view: &View, [x, y, z]: [f64; 3], [tx, ty, tz]: [f64; 3], width: f64, height: f64) -> bool {
     let half = width / 2.0;
-    let area: Box3 = [x - half, y, z - half, x + half, y + height, z + half];
+    let area = [x.min(tx) - half, y.min(ty), z.min(tz) - half, x.max(tx) + half, y.max(ty) + height, z.max(tz) + half];
 
     boxes_around(view, &area).iter().all(|block| {
         area[3] <= block[0] || area[0] >= block[3] || area[4] <= block[1] || area[1] >= block[4] || area[5] <= block[2] || area[2] >= block[5]

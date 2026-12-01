@@ -1,5 +1,5 @@
-//! Finding a way to walk somewhere: A* over the blocks a mob can stand on. A step goes to a
-//! neighbor on the same level, one block up, or down a drop of up to three.
+//! Finding a way through the world. Walkers follow the floor, while swimmers can move up
+//! and down through open water. Both use the same bounded A* search.
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -12,6 +12,8 @@ const MAX_DROP: i32 = 3;
 
 const WATER_COST: f32 = 8.0;
 const DANGER_COST: f32 = 8.0;
+
+const SWIM_DIRECTIONS: [Node; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 #[derive(Clone, Copy)]
 pub struct Walker {
@@ -92,6 +94,32 @@ impl Walker {
 
         [bx, by, bz]
     }
+
+    pub fn can_swim_at(&self, view: &View, [x, y, z]: Node) -> bool {
+        view.block(x, y, z) & blocks::WATER != 0 && self.fits(view, x, y, z)
+    }
+
+    fn steps(&self, view: &View, node: Node, next: &mut Vec<(Node, f32)>) {
+        let mut sides = [None; 4];
+
+        for (index, (dx, dz)) in [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().enumerate() {
+            sides[index] = self.step(view, node, node[0] + dx, node[2] + dz, true);
+
+            if let Some(side) = sides[index] {
+                next.push((side, 1.0));
+            }
+        }
+
+        for (index, (dx, dz)) in [(1, 1), (-1, 1), (-1, -1), (1, -1)].into_iter().enumerate() {
+            let level = |side: Option<Node>| side.is_some_and(|side| side[1] <= node[1]);
+
+            if level(sides[index]) && level(sides[(index + 1) % 4]) {
+                if let Some(corner) = self.step(view, node, node[0] + dx, node[2] + dz, false) {
+                    next.push((corner, 1.414));
+                }
+            }
+        }
+    }
 }
 
 struct Open {
@@ -129,8 +157,27 @@ pub fn find(view: &View, walker: Walker, start: Node, goal: Node, range: f32, bu
 }
 
 pub fn search(view: &View, walker: Walker, start: Node, range: f32, budget: usize, remaining: impl Fn(Node) -> f32, is_goal: impl Fn(Node) -> bool) -> Vec<Node> {
+    search_route(start, range, budget, remaining, is_goal, |node, next| walker.steps(view, node, next), |node| walker.cost(view, node))
+}
+
+pub fn find_swim(view: &View, walker: Walker, start: Node, goal: Node, range: f32, budget: usize) -> Vec<Node> {
+    let remaining = |[x, y, z]: Node| ((x - goal[0]).abs() + (y - goal[1]).abs() + (z - goal[2]).abs()) as f32;
+
+    search_route(start, range, budget, remaining, |node| node == goal, |[x, y, z], next| {
+        for [dx, dy, dz] in SWIM_DIRECTIONS {
+            let node = [x + dx, y + dy, z + dz];
+
+            if walker.can_swim_at(view, node) {
+                next.push((node, 1.0));
+            }
+        }
+    }, |_| 0.0)
+}
+
+fn search_route(start: Node, range: f32, budget: usize, remaining: impl Fn(Node) -> f32, is_goal: impl Fn(Node) -> bool, steps: impl Fn(Node, &mut Vec<(Node, f32)>), cost_at: impl Fn(Node) -> f32) -> Vec<Node> {
     let mut open = BinaryHeap::new();
     let mut seen: HashMap<Node, (f32, Node)> = HashMap::new();
+    let mut next = Vec::with_capacity(8);
     let mut closest = (remaining(start), start);
     let mut visited = 0;
 
@@ -150,33 +197,14 @@ pub fn search(view: &View, walker: Walker, start: Node, range: f32, budget: usiz
         }
 
         let walked = seen[&node].0;
-        let mut sides: [Option<Node>; 4] = [None; 4];
-        let mut next = Vec::with_capacity(8);
+        steps(node, &mut next);
 
-        for (index, (dx, dz)) in [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().enumerate() {
-            sides[index] = walker.step(view, node, node[0] + dx, node[2] + dz, true);
-
-            if let Some(side) = sides[index] {
-                next.push((side, 1.0));
-            }
-        }
-
-        for (index, (dx, dz)) in [(1, 1), (-1, 1), (-1, -1), (1, -1)].into_iter().enumerate() {
-            let level = |side: Option<Node>| side.is_some_and(|side| side[1] <= node[1]);
-
-            if level(sides[index]) && level(sides[(index + 1) % 4]) {
-                if let Some(corner) = walker.step(view, node, node[0] + dx, node[2] + dz, false) {
-                    next.push((corner, 1.414));
-                }
-            }
-        }
-
-        for (neighbor, step_cost) in next {
+        for (neighbor, step_cost) in next.drain(..) {
             if distance(neighbor, start) > range {
                 continue;
             }
 
-            let cost = walked + step_cost + walker.cost(view, neighbor);
+            let cost = walked + step_cost + cost_at(neighbor);
 
             if seen.get(&neighbor).is_some_and(|(known, _)| *known <= cost) {
                 continue;
