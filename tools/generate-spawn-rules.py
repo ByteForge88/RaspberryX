@@ -8,7 +8,7 @@ Url: https://github.com/Mojang/bedrock-samples
 folders behavior_pack/spawn_rules and behavior_pack/entities.
 
 Outputs:
-  resources/vanilla/spawn_rules.json   the spawn rules of every mob, and the size of every entity
+  resources/vanilla/spawn_rules.json   mob spawn rules, entity sizes and ladder climbers
 
 Usage:
   python tools/generate-spawn-rules.py --version 1.26.60.5
@@ -322,30 +322,36 @@ def read_spawn_rules(files, blocks):
     return dict(sorted(rules.items()))
 
 
-def read_sizes(files):
+def read_entity_data(files):
     sizes = {}
+    ladder_climbers = set()
 
     for file_name, text in files:
         data = json.loads(strip_json_comments(text))["minecraft:entity"]
-        box = data.get("components", {}).get("minecraft:collision_box")
+        name = data["description"]["identifier"]
+        components = data.get("components", {})
+        box = components.get("minecraft:collision_box")
+
+        if "minecraft:can_climb" in components:
+            ladder_climbers.add(name)
 
         if box is None:
-            for group, components in data.get("component_groups", {}).items():
-                if "minecraft:collision_box" in components and "minecraft:is_baby" not in components and "baby" not in group:
-                    box = components["minecraft:collision_box"]
+            for group, group_components in data.get("component_groups", {}).items():
+                if "minecraft:collision_box" in group_components and "minecraft:is_baby" not in group_components and "baby" not in group:
+                    box = group_components["minecraft:collision_box"]
                     break
 
         if box is not None:
-            sizes[data["description"]["identifier"]] = [box.get("width", 1.0), box.get("height", 1.0)]
+            sizes[name] = [box.get("width", 1.0), box.get("height", 1.0)]
 
-    return dict(sorted(sizes.items()))
+    return dict(sorted(sizes.items())), sorted(ladder_climbers)
 
 
-def spawn_rules_json(version, rules, sizes):
+def spawn_rules_json(version, rules, sizes, ladder_climbers):
     rule_entries = [f"    {json.dumps(name)}: {json.dumps(data)}" for name, data in rules.items()]
     size_entries = [f"    {json.dumps(name)}: {json.dumps(size)}" for name, size in sizes.items()]
 
-    return "{\n" + f'  "version": {json.dumps(version)},\n  "rules": {{\n' + ",\n".join(rule_entries) + '\n  },\n  "sizes": {\n' + ",\n".join(size_entries) + "\n  }\n}\n"
+    return "{\n" + f'  "version": {json.dumps(version)},\n  "rules": {{\n' + ",\n".join(rule_entries) + '\n  },\n  "sizes": {\n' + ",\n".join(size_entries) + '\n  },\n  "ladder_climbers": ' + json.dumps(ladder_climbers) + "\n}\n"
 
 
 def main():
@@ -356,13 +362,13 @@ def main():
 
     folders = load_folders(args, ["spawn_rules", "entities"])
     rules = read_spawn_rules(folders["spawn_rules"], load_blocks())
-    sizes = read_sizes(folders["entities"])
+    sizes, ladder_climbers = read_entity_data(folders["entities"])
 
     SPAWN_RULES_JSON.parent.mkdir(parents=True, exist_ok=True)
-    SPAWN_RULES_JSON.write_text(spawn_rules_json(args.version, rules, sizes), encoding="utf-8")
+    SPAWN_RULES_JSON.write_text(spawn_rules_json(args.version, rules, sizes, ladder_climbers), encoding="utf-8")
 
     conditions = sum(len(rule["conditions"]) for rule in rules.values())
-    print(f"Wrote {SPAWN_RULES_JSON.relative_to(ROOT)} ({len(rules)} mobs, {conditions} conditions, {len(sizes)} sizes)")
+    print(f"Wrote {SPAWN_RULES_JSON.relative_to(ROOT)} ({len(rules)} mobs, {conditions} conditions, {len(sizes)} sizes, {len(ladder_climbers)} ladder climbers)")
 
 
 if __name__ == "__main__":

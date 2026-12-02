@@ -14,7 +14,7 @@ pub const HEIGHT: u16 = 0x001f;
 pub const KIND: u16 = 0x00e0;
 pub const WATER: u16 = 0x0100;
 pub const LAVA: u16 = 0x0200;
-pub const CLIMB: u16 = 0x0400;
+pub const LADDER: u16 = 0x0400;
 pub const DAMAGE: u16 = 0x0800;
 pub const GRASS_BLOCK: u16 = 0x1000;
 pub const GRASS_PLANT: u16 = 0x2000;
@@ -149,7 +149,7 @@ pub fn height(flags: u16) -> f64 {
 
 #[inline]
 pub fn kind(flags: u16) -> u16 {
-    flags & KIND
+    if flags & LADDER == 0 { flags & KIND } else { 0 }
 }
 
 pub fn stuck(flags: u16) -> Option<[f64; 3]> {

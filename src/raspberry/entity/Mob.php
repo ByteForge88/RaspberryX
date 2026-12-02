@@ -34,6 +34,7 @@ use raspberry\player\Player;
 
 use raspberry\world\Chunk;
 use raspberry\world\World;
+use raspberry\world\spawn\SpawnRules;
 
 use raspberry\event\entity\EntityDeathEvent;
 
@@ -74,6 +75,7 @@ abstract class Mob extends Living{
     public const int AI_JUMPER = 2048;
     public const int AI_MONSTER = 4096;
     public const int AI_FLYING = 8192;
+    public const int AI_LADDER_CLIMBER = 16384;
 
     public const int EVENT_FALL = 1;
     public const int EVENT_EAT_START = 2;
@@ -162,7 +164,8 @@ abstract class Mob extends Living{
     }
 
     public function getEngineFlags() : int{
-        return $this->getAiFlags() | ($this->baby ? self::AI_BABY : 0) | ($this->isOnFire() ? self::AI_ON_FIRE : 0);
+        return $this->getAiFlags() | ($this->baby ? self::AI_BABY : 0) | ($this->isOnFire() ? self::AI_ON_FIRE : 0) |
+            (SpawnRules::canClimbLadders($this->getNetworkTypeId()) ? self::AI_LADDER_CLIMBER : 0);
     }
 
     public function getKind() : int{

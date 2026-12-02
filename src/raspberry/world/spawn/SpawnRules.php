@@ -31,6 +31,9 @@ class SpawnRules{
     /** @var array<string, true> */
     private static array $limited = [];
 
+    /** @var array<string, true> */
+    private static array $ladderClimbers = [];
+
     private function __construct(){
     }
 
@@ -73,6 +76,10 @@ class SpawnRules{
             self::$sizes[$type] = [(float) $width, (float) $height];
         }
 
+        foreach($data["ladder_climbers"] ?? [] as $type){
+            self::$ladderClimbers[$type] = true;
+        }
+
         return self::$populations = $populations;
     }
 
@@ -99,5 +106,13 @@ class SpawnRules{
     public static function getSize(string $type) : array{
         self::load();
         return self::$sizes[$type] ?? self::DEFAULT_SIZE;
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public static function canClimbLadders(string $type) : bool{
+        self::load();
+        return isset(self::$ladderClimbers[$type]);
     }
 }

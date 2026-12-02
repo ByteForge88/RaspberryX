@@ -8,6 +8,8 @@ pub const STEP_HEIGHT: f64 = 0.6;
 pub const GRAVITY: f64 = 0.08;
 pub const JUMP: f64 = 0.42;
 
+const LADDER_THICKNESS: f64 = 3.0 / 16.0;
+
 type Box3 = [f64; 6];
 
 fn clip(moving: &Box3, block: &Box3, axis: usize, mut delta: f64) -> f64 {
@@ -39,6 +41,21 @@ fn slide(moving: &mut Box3, blocks: &[Box3], axis: usize, mut delta: f64) -> f64
     delta
 }
 
+fn ladder_box(x: i32, y: i32, z: i32, flags: u16) -> Option<Box3> {
+    let (x, y, z) = (x as f64, y as f64, z as f64);
+    let mut bounds = [x, y, z, x + 1.0, y + 1.0, z + 1.0];
+
+    match (flags & blocks::KIND) >> 5 {
+        2 => bounds[2] = bounds[5] - LADDER_THICKNESS,
+        3 => bounds[5] = bounds[2] + LADDER_THICKNESS,
+        4 => bounds[0] = bounds[3] - LADDER_THICKNESS,
+        5 => bounds[3] = bounds[0] + LADDER_THICKNESS,
+        _ => return None,
+    }
+
+    Some(bounds)
+}
+
 fn boxes_around(view: &View, area: &Box3, include_liquids: bool) -> Vec<Box3> {
     let mut boxes = Vec::new();
 
@@ -54,6 +71,8 @@ fn boxes_around(view: &View, area: &Box3, include_liquids: bool) -> Vec<Box3> {
 
                 if height > 0.0 {
                     boxes.push([x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + height, z as f64 + 1.0]);
+                } else if flags & blocks::LADDER != 0 {
+                    boxes.extend(ladder_box(x, y, z, flags));
                 }
             }
         }

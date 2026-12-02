@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace raspberry\entity\ai;
 
 use raspberry\block\BlockCollision;
+use raspberry\block\BlockIds;
+use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockStateIds;
 
@@ -19,14 +21,14 @@ class MobBlocks{
     public const int FULL = 16;
     public const int WATER = 0x0100;
     public const int LAVA = 0x0200;
-    public const int CLIMB = 0x0400;
+    public const int LADDER = 0x0400;
     public const int DAMAGE = 0x0800;
     public const int GRASS_BLOCK = 0x1000;
     public const int GRASS_PLANT = 0x2000;
     public const int FIRE = 0x4000;
     public const int BED = 0x8000;
 
-    /** how the block changes the way mobs move, it takes bits 5 to 7 of the low byte */
+    /** bits 5 to 7 hold the movement kind or, on a ladder, its facing */
     public const int COBWEB = 0x20;
     public const int SWEET_BERRY_BUSH = 0x40;
     public const int POWDER_SNOW = 0x60;
@@ -40,8 +42,6 @@ class MobBlocks{
     private const string SLABS = '/^minecraft:\w+_slab\d?$/';
 
     private const string DOORS = '/^minecraft:(\w+_)?(door|trapdoor)$/';
-
-    private const string CLIMBABLE = '/^minecraft:(ladder|vine|scaffolding|\w+_vines)$/';
 
     /** kelp and seagrass only grow in water, a mob in them is in water */
     private const string WATERY = '/^minecraft:(water|flowing_water|bubble_column|kelp|seagrass)$/';
@@ -62,6 +62,10 @@ class MobBlocks{
             return self::LAVA;
         }
 
+        if($name === BlockIds::LADDER){
+            return self::LADDER | ((int) $state->getProperty(BlockProperties::FACING_DIRECTION) << 5);
+        }
+
         if(!BlockCollision::isSolid($state)){
             return match(true){
                 $name === "minecraft:fire" || $name === "minecraft:soul_fire" => self::DAMAGE | self::FIRE,
@@ -71,7 +75,6 @@ class MobBlocks{
                 $name === "minecraft:powder_snow" => self::POWDER_SNOW,
                 $name === "minecraft:snow_layer" => 2 * (int) self::property($state, "height"),
                 preg_match(self::EATEN, $name) === 1 => self::GRASS_PLANT,
-                preg_match(self::CLIMBABLE, $name) === 1 => self::CLIMB,
                 default => 0
             };
         }

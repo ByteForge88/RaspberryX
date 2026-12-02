@@ -187,5 +187,6 @@
     "minecraft:zombie_pigman": [0.6, 1.9],
     "minecraft:zombie_villager": [0.6, 1.9],
     "minecraft:zombie_villager_v2": [0.6, 1.9]
-  }
+  },
+  "ladder_climbers": ["minecraft:armadillo", "minecraft:blaze", "minecraft:bogged", "minecraft:breeze", "minecraft:camel", "minecraft:camel_husk", "minecraft:cat", "minecraft:cave_spider", "minecraft:chicken", "minecraft:copper_golem", "minecraft:cow", "minecraft:creaking", "minecraft:creeper", "minecraft:dolphin", "minecraft:drowned", "minecraft:enderman", "minecraft:endermite", "minecraft:evocation_illager", "minecraft:fox", "minecraft:glow_squid", "minecraft:goat", "minecraft:hoglin", "minecraft:husk", "minecraft:iron_golem", "minecraft:magma_cube", "minecraft:mooshroom", "minecraft:ocelot", "minecraft:panda", "minecraft:parched", "minecraft:pig", "minecraft:player", "minecraft:polar_bear", "minecraft:rabbit", "minecraft:sheep", "minecraft:silverfish", "minecraft:skeleton", "minecraft:slime", "minecraft:sniffer", "minecraft:snow_golem", "minecraft:spider", "minecraft:squid", "minecraft:stray", "minecraft:vex", "minecraft:villager", "minecraft:villager_v2", "minecraft:wandering_trader", "minecraft:warden", "minecraft:witch", "minecraft:wither", "minecraft:wither_skeleton", "minecraft:wolf", "minecraft:zoglin", "minecraft:zombie", "minecraft:zombie_pigman", "minecraft:zombie_villager", "minecraft:zombie_villager_v2"]
 }
