@@ -275,13 +275,17 @@ abstract class Mob extends Living{
         $metadata->setShort(EntityMetadata::KEY_AIR_SUPPLY_MAX, self::MAX_AIR);
         $metadata->setInt(EntityMetadata::KEY_VARIANT, 0);
         $metadata->setByte(EntityMetadata::KEY_COLOR_INDEX, 0);
-        $metadata->setByte(EntityMetadata::KEY_RIDER_ROTATION_LOCKED, $this->vehicle === null ? 0 : 1);
+        $lock = $this->vehicle?->getRiderRotationLock();
+        $metadata->setByte(EntityMetadata::KEY_RIDER_ROTATION_LOCKED, $lock === null ? 0 : 1);
 
         if($this->vehicle !== null){
             $seat = $this->vehicle->getMobSeat($this);
             $metadata->setVector3(EntityMetadata::KEY_RIDER_SEAT_POSITION, $seat->x, $seat->y, $seat->z);
-            $metadata->setFloat(EntityMetadata::KEY_RIDER_MAX_ROTATION, $this->vehicle->getRiderRotationLock() ?? 0.0);
-            $metadata->setFloat(EntityMetadata::KEY_RIDER_MIN_ROTATION, 1.0);
+            if($lock !== null){
+                $metadata->setFloat(EntityMetadata::KEY_RIDER_MAX_ROTATION, $lock);
+                $metadata->setFloat(EntityMetadata::KEY_RIDER_MIN_ROTATION, 1.0);
+            }
+
             $metadata->setFloat(EntityMetadata::KEY_RIDER_SEAT_ROTATION_OFFSET, $this->vehicle->getMobSeatRotationOffset($this));
         }
 

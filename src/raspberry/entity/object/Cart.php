@@ -11,6 +11,7 @@ use raspberry\block\Rails;
 use raspberry\entity\Entity;
 use raspberry\entity\Human;
 use raspberry\entity\Living;
+use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
 
 use raspberry\item\Item;
@@ -55,6 +56,8 @@ abstract class Cart extends Vehicle{
 
     public const float RAIL_HEIGHT = 0.0625;
 
+    protected const float SEAT_Y = -0.2;
+
     private const float GRAVITY = 0.04;
     private const float GRAVITY_IN_WATER = 0.005;
 
@@ -68,6 +71,8 @@ abstract class Cart extends Vehicle{
     private const float LAVA_DAMAGE = 4.0;
 
     private const float PUSH_REACH = 0.2;
+
+    private const float MOB_PICKUP_REACH = 0.14;
 
     private bool $onRail = false;
 
@@ -100,6 +105,10 @@ abstract class Cart extends Vehicle{
         $cart->motion = new Vector3($tag->getFloat("MotionX", 0.0) ?? 0.0, $tag->getFloat("MotionY", 0.0) ?? 0.0, $tag->getFloat("MotionZ", 0.0) ?? 0.0);
         $cart->flipped = ($tag->getByte("Flipped", 0) ?? 0) === 1;
 
+        if($cart->canPullInMobs()){
+            $cart->loadMobPassengers($tag);
+        }
+
         return $cart;
     }
 
@@ -118,6 +127,7 @@ abstract class Cart extends Vehicle{
         $tag->setFloat("MotionY", $this->motion->y);
         $tag->setFloat("MotionZ", $this->motion->z);
         $tag->setByte("Flipped", $this->flipped ? 1 : 0);
+        $this->saveMobPassengers($tag);
         return $tag;
     }
 
@@ -160,7 +170,7 @@ abstract class Cart extends Vehicle{
     }
 
     public function getSeat(Player $rider) : Vector3{
-        return new Vector3(0.0, -0.2, 0.0);
+        return new Vector3(0.0, self::SEAT_Y, 0.0);
     }
 
     public function canBoard(Player $player) : bool{
@@ -237,12 +247,14 @@ abstract class Cart extends Vehicle{
 
         $rail = Rails::blockAt($this->world, $x, $y, $z);
         $this->onRail = Rails::isRail($rail->getName());
+        $poweredActivator = false;
 
         if($this->onRail){
             $this->rollAlong($x, $y, $z, $rail, $water);
 
             if($rail->getName() === BlockIds::ACTIVATOR_RAIL){
-                $this->onActivatorRail(Rails::isPowered($rail));
+                $poweredActivator = Rails::isPowered($rail);
+                $this->onActivatorRail($poweredActivator);
             }elseif($rail->getName() === BlockIds::DETECTOR_RAIL && !Rails::isPowered($rail)){
                 Rails::sense($this->world, $x, $y, $z);
             }
@@ -255,7 +267,7 @@ abstract class Cart extends Vehicle{
         }
 
         $this->turn($start);
-        $this->bump();
+        $this->bump(!$poweredActivator && $this->canPullInMobs());
 
         if($this->isInLava()){
             $this->burn();
@@ -325,6 +337,10 @@ abstract class Cart extends Vehicle{
     }
 
     protected function onActivatorRail(bool $powered) : void{
+    }
+
+    protected function canPullInMobs() : bool{
+        return false;
     }
 
     protected function getRiderPush() : ?Vector3{
@@ -538,7 +554,7 @@ abstract class Cart extends Vehicle{
         $this->yaw = fmod($yaw + 360.0, 360.0);
     }
 
-    private function bump() : void{
+    private function bump(bool $pullInMobs) : void{
         $half = self::WIDTH / 2;
 
         foreach($this->world->getEntities() as $entity){
@@ -546,12 +562,22 @@ abstract class Cart extends Vehicle{
                 continue;
             }
 
+            if(($entity instanceof Player || $entity instanceof Mob) && $entity->getVehicle() !== null){
+                continue;
+            }
+
+            $pickup = $pullInMobs && $this->passengers === [] && $entity instanceof Mob;
+
             if($entity instanceof self){
                 $reach = $half + self::PUSH_REACH + self::WIDTH / 2;
                 $height = self::HEIGHT;
-            }elseif($entity instanceof Living && $entity->isAlive() && !($entity instanceof Player && $entity->getVehicle() !== null)){
+            }elseif($entity instanceof Living && $entity->isAlive()){
                 $reach = $half + ($entity instanceof Human ? Human::WIDTH : $entity->getWidth()) / 2;
                 $height = $entity instanceof Human ? Human::HEIGHT : $entity->getHeight();
+
+                if($pickup){
+                    $reach += self::MOB_PICKUP_REACH;
+                }
             }else{
                 continue;
             }
@@ -564,7 +590,7 @@ abstract class Cart extends Vehicle{
 
             if($entity instanceof self){
                 $entity->pushFrom($this);
-            }else{
+            }elseif(!$pickup || !$this->addMobPassenger($entity)){
                 $this->pushFrom($entity);
             }
         }

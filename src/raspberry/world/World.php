@@ -29,8 +29,8 @@ use raspberry\world\liquid\LiquidEngine;
 use raspberry\entity\Entity;
 use raspberry\entity\EntityFactory;
 use raspberry\entity\Mob;
+use raspberry\entity\Vehicle;
 use raspberry\entity\ai\MobEngine;
-use raspberry\entity\object\Boat;
 use raspberry\entity\object\ItemEntity;
 
 use raspberry\event\entity\EntitySpawnEvent;
@@ -618,7 +618,7 @@ class World{
         $saved = [];
 
         foreach($this->entities as $entity){
-            if($entity instanceof Mob && $entity->getVehicle() instanceof Boat){
+            if($entity instanceof Mob && $entity->getVehicle() !== null){
                 continue;
             }
 
@@ -770,7 +770,7 @@ class World{
             $position = $entity->getPosition();
 
             if($entity instanceof Player || $entity->isClosed() || $position->getChunkX() !== $chunkX || $position->getChunkZ() !== $chunkZ ||
-                ($entity instanceof Mob && $entity->getVehicle() instanceof Boat)){
+                ($entity instanceof Mob && $entity->getVehicle() !== null)){
                 continue;
             }
 
@@ -780,7 +780,7 @@ class World{
                 $saved[] = $tag;
             }
 
-            if($entity instanceof Boat){
+            if($entity instanceof Vehicle){
                 foreach($entity->getPassengers() as $passenger){
                     if($passenger instanceof Mob){
                         $passenger->close();

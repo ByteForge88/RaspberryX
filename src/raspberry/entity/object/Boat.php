@@ -8,12 +8,9 @@ use raspberry\block\BlockCollision;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
 
-use raspberry\entity\EntityFactory;
 use raspberry\entity\EntityIds;
 use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
-use raspberry\entity\monster\Skeleton;
-use raspberry\entity\monster\Zombie;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -21,7 +18,6 @@ use raspberry\item\ItemIds;
 use raspberry\math\Vector3;
 
 use raspberry\nbt\tag\CompoundTag;
-use raspberry\nbt\tag\ListTag;
 
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
@@ -130,17 +126,7 @@ class Boat extends Vehicle{
         }
 
         $boat = new static($world, new Vector3($x, $y, $z), $tag->getFloat("Yaw", 0.0) ?? 0.0, $variant);
-
-        foreach($tag->getListTag("Passengers")?->getValue() ?? [] as $passenger){
-            if($passenger instanceof CompoundTag && EntityFactory::isRegistered($passenger->getString("identifier", ""))){
-                $mob = EntityFactory::load($world, $passenger);
-
-                if($mob instanceof Mob){
-                    $boat->addMobPassenger($mob);
-                }
-            }
-        }
-
+        $boat->loadMobPassengers($tag);
         return $boat;
     }
 
@@ -156,19 +142,7 @@ class Boat extends Vehicle{
         $tag->setDouble("Z", $this->position->z);
         $tag->setFloat("Yaw", $this->yaw);
         $tag->setInt("Variant", $this->variant);
-
-        $passengers = new ListTag();
-
-        foreach($this->passengers as $passenger){
-            if($passenger instanceof Mob && ($saved = $passenger->save()) !== null){
-                $passengers->push($saved);
-            }
-        }
-
-        if($passengers->count() > 0){
-            $tag->setTag("Passengers", $passengers);
-        }
-
+        $this->saveMobPassengers($tag);
         return $tag;
     }
 
@@ -265,10 +239,6 @@ class Boat extends Vehicle{
             EntityIds::ZOMBIE, EntityIds::HUSK, EntityIds::DROWNED, EntityIds::SKELETON, EntityIds::STRAY => self::RIDER_ROTATION_OFFSET,
             default => 0.0
         };
-    }
-
-    protected function getMobRidingYOffset(Mob $rider) : float{
-        return $rider instanceof Zombie || $rider instanceof Skeleton ? -0.5 : 0.0;
     }
 
     public function canBoard(Player $player) : bool{

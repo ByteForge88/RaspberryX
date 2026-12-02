@@ -6,7 +6,13 @@ namespace raspberry\entity;
 
 use raspberry\block\BlockCollision;
 
+use raspberry\entity\monster\Skeleton;
+use raspberry\entity\monster\Zombie;
+
 use raspberry\math\Vector3;
+
+use raspberry\nbt\tag\CompoundTag;
+use raspberry\nbt\tag\ListTag;
 
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\SetActorLinkPacket;
@@ -58,7 +64,7 @@ abstract class Vehicle extends Entity{
     }
 
     protected function getMobRidingYOffset(Mob $rider) : float{
-        return 0.0;
+        return $rider instanceof Zombie || $rider instanceof Skeleton ? -0.5 : 0.0;
     }
 
     abstract public function destroy(bool $drop) : void;
@@ -134,6 +140,32 @@ abstract class Vehicle extends Entity{
 
     public function removeMobPassenger(Mob $mob, bool $immediate = false) : void{
         $this->detachPassenger($mob, $immediate);
+    }
+
+    protected function loadMobPassengers(CompoundTag $tag) : void{
+        foreach($tag->getListTag("Passengers")?->getValue() ?? [] as $passenger){
+            if($passenger instanceof CompoundTag && EntityFactory::isRegistered($passenger->getString("identifier", ""))){
+                $mob = EntityFactory::load($this->world, $passenger);
+
+                if($mob instanceof Mob){
+                    $this->addMobPassenger($mob);
+                }
+            }
+        }
+    }
+
+    protected function saveMobPassengers(CompoundTag $tag) : void{
+        $passengers = new ListTag();
+
+        foreach($this->passengers as $passenger){
+            if($passenger instanceof Mob && ($saved = $passenger->save()) !== null){
+                $passengers->push($saved);
+            }
+        }
+
+        if($passengers->count() > 0){
+            $tag->setTag("Passengers", $passengers);
+        }
     }
 
     private function detachPassenger(Player|Mob $rider, bool $immediate) : bool{

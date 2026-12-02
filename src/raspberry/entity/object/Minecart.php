@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\entity\object;
 
 use raspberry\entity\EntityIds;
+use raspberry\entity\Mob;
 
 use raspberry\item\ItemIds;
 
@@ -14,6 +15,7 @@ use raspberry\player\Player;
 
 use function cos;
 use function deg2rad;
+use function floor;
 use function min;
 use function sin;
 use function sqrt;
@@ -30,6 +32,10 @@ class Minecart extends Cart{
 
     public function getItemId() : string{
         return ItemIds::MINECART;
+    }
+
+    public function getMobSeat(Mob $rider) : Vector3{
+        return new Vector3(0.0, self::SEAT_Y, 0.0);
     }
 
     public function canBoard(Player $player) : bool{
@@ -77,8 +83,24 @@ class Minecart extends Cart{
     }
 
     protected function onActivatorRail(bool $powered) : void{
-        if($powered){
-            $this->removePassengers();
+        if(!$powered){
+            return;
         }
+
+        $rider = $this->passengers[0] ?? null;
+
+        if(!$rider instanceof Mob){
+            $this->removePassengers();
+            return;
+        }
+
+        $yaw = deg2rad($this->yaw);
+        $at = new Vector3($this->position->x + sin($yaw), floor($this->position->y), $this->position->z - cos($yaw));
+        $this->removeMobPassenger($rider, true);
+        $rider->move($this->findDismountSpot($at), $rider->getYaw(), $rider->getPitch());
+    }
+
+    protected function canPullInMobs() : bool{
+        return true;
     }
 }
