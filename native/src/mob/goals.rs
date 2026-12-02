@@ -31,9 +31,15 @@ pub const SLIME_RANDOM_DIRECTION: u8 = 18;
 pub const NEAREST_MONSTER: u8 = 19;
 pub const NEAREST_PLAYER_OR_MOB: u8 = 20;
 pub const FLEE_SUN: u8 = 21;
+pub const FLOAT_WANDER: u8 = 22;
 
 const SHELTER_RANGE: f32 = 10.0;
 const SHELTER_RETRY: i32 = 20;
+
+const FLOAT_WANDER_TRIES: usize = 10;
+const FLOAT_WANDER_RETRY: i32 = 10;
+const FLOAT_WANDER_XZ: f64 = 10.0;
+const FLOAT_WANDER_Y: f64 = 7.0;
 
 const ONLY_IN_DARK: f32 = 1.0;
 const IN_WATER_BY_DAY: f32 = 2.0;
@@ -117,6 +123,30 @@ pub struct Context<'a> {
 impl Context<'_> {
     fn chance(&mut self, chance: f32) -> bool {
         self.random.next_float() < chance
+    }
+
+    fn flight_spot(&mut self, mob: &Mob, min_y: f64, max_y: f64) -> Option<[f64; 3]> {
+        let low = min_y.max(mob.y - FLOAT_WANDER_Y);
+        let high = (max_y - mob.height).min(mob.y + FLOAT_WANDER_Y);
+
+        if low > high {
+            return None;
+        }
+
+        let from = [mob.x, mob.y, mob.z];
+
+        for _ in 0..FLOAT_WANDER_TRIES {
+            let x = mob.x + (self.random.next_float() as f64 * 2.0 - 1.0) * FLOAT_WANDER_XZ;
+            let y = low + self.random.next_float() as f64 * (high - low);
+            let z = mob.z + (self.random.next_float() as f64 * 2.0 - 1.0) * FLOAT_WANDER_XZ;
+            let to = [x, y, z];
+
+            if mob.distance_sq(x, y, z) >= 1.0 && super::physics::flight_clear(self.view, from, to, mob.width, mob.height) {
+                return Some(to);
+            }
+        }
+
+        None
     }
 
     fn info(&self, id: u64) -> Option<&Info> {
@@ -283,7 +313,7 @@ impl Goal {
     fn uses(&self) -> u8 {
         match self.kind {
             FLOAT => JUMP,
-            PANIC | FOLLOW_PARENT | RANDOM_STROLL | FLEE_SUN => MOVE,
+            PANIC | FOLLOW_PARENT | RANDOM_STROLL | FLEE_SUN | FLOAT_WANDER => MOVE,
             BREED | TEMPT | RANDOM_LOOK_AROUND => MOVE | LOOK,
             LOOK_AT_PLAYER => LOOK,
             EAT_BLOCK => MOVE | LOOK | JUMP,
@@ -661,6 +691,24 @@ impl Goal {
                 let spot = context.random_spot(mob, 10, 7);
                 self.pick_spot(spot)
             }
+            FLOAT_WANDER => {
+                if !mob.has(super::FLYING) {
+                    return false;
+                }
+
+                if self.delay > 0 {
+                    self.delay -= 1;
+                    return false;
+                }
+
+                if let Some(spot) = context.flight_spot(mob, self.params[2] as f64, self.params[3] as f64) {
+                    self.spot = spot;
+                    return true;
+                }
+
+                self.delay = FLOAT_WANDER_RETRY;
+                false
+            }
             LOOK_AT_PLAYER => {
                 if !context.chance(self.params[1]) {
                     return false;
@@ -739,6 +787,12 @@ impl Goal {
                 let [x, y, z] = self.spot;
                 mob.move_to(context.view, x, y, z, self.params[0]);
             }
+            FLOAT_WANDER => {
+                let min = (self.params[0] as i32).max(1);
+                let max = (self.params[1] as i32).max(min);
+                self.timer = min + context.random.next_int_bounded(max - min + 1);
+                mob.follow_route(Vec::new(), self.spot, 1.0);
+            }
             FLEE_SUN => {
                 if let Some([x, y, z]) = route.last().copied() {
                     mob.follow_route(route, [x as f64 + 0.5, y as f64, z as f64 + 0.5], self.params[0]);
@@ -773,6 +827,7 @@ impl Goal {
             SWELL => self.count > 0 || context.target(mob.target).is_some_and(|target| mob.distance_sq(target.x, target.y, target.z) < 9.0),
             FLOAT => mob.is(IN_WATER | IN_LAVA),
             FLEE_SUN => context.daylight && !mob.is(IN_WATER) && !mob.nav.is_done(),
+            FLOAT_WANDER => self.timer > 0 && mob.nav.wanted.is_some(),
             PANIC | RANDOM_STROLL => !mob.nav.is_done(),
             BREED => mob.has(IN_LOVE) && self.count < 60 && context.info(self.target).is_some_and(|partner| partner.flags & IN_LOVE != 0),
             TEMPT => {
@@ -795,7 +850,7 @@ impl Goal {
 
     fn stop(&mut self, mob: &mut Mob, context: &mut Context) {
         match self.kind {
-            PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK | FLEE_SUN => mob.nav.stop(),
+            PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK | FLEE_SUN | FLOAT_WANDER => mob.nav.stop(),
             RANGED_ATTACK => {
                 mob.nav.stop();
                 context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });
@@ -827,6 +882,7 @@ impl Goal {
         match self.kind {
             RANGED_BOW_ATTACK => self.shoot_bow(mob, context),
             RANGED_ATTACK => self.throw(mob, context),
+            FLOAT_WANDER => self.timer -= 1,
             SLIME_ATTACK => {
                 if let Some(target) = context.target(mob.target) {
                     let wanted = ((target.z - mob.z).atan2(target.x - mob.x).to_degrees() - 90.0) as f32;

@@ -30,6 +30,7 @@ class Behavior{
     private const int NEAREST_MONSTER = 19;
     private const int NEAREST_PLAYER_OR_MOB = 20;
     private const int FLEE_SUN = 21;
+    private const int FLOAT_WANDER = 22;
 
     private const float ONLY_IN_DARK = 1.0;
     private const float IN_WATER_BY_DAY = 2.0;
@@ -50,6 +51,11 @@ class Behavior{
     /** swims up instead of sinking */
     public static function float(int $priority) : self{
         return new self(self::FLOAT, $priority);
+    }
+
+    /** picks a nearby point in open air and flies to it */
+    public static function floatWander(int $priority, int $minTicks, int $maxTicks, int $minY, int $maxY) : self{
+        return new self(self::FLOAT_WANDER, $priority, (float) $minTicks, (float) $maxTicks, (float) $minY, (float) $maxY);
     }
 
     /** runs after being hurt, or while burning */

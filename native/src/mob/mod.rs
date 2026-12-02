@@ -32,6 +32,7 @@ pub const DAYTIME: u32 = 512;
 pub const CALM: u32 = 1024;
 pub const JUMPER: u32 = 2048;
 pub const MONSTER: u32 = 4096;
+pub const FLYING: u32 = 8192;
 
 pub const ON_GROUND: u32 = 1;
 pub const IN_WATER: u32 = 2;
@@ -73,6 +74,7 @@ const SWIM_SINK: f64 = 0.005;
 const SWIM_WAYPOINT_REACH: f64 = 0.3;
 const SWIM_STEERING: f64 = 0.45;
 const SHELTER_REACH: f64 = 0.15;
+const FLIGHT_REACH: f64 = 0.75;
 
 const PATH_RANGE: f32 = 24.0;
 const PATH_BUDGET: usize = 320;
@@ -455,6 +457,50 @@ impl Mob {
         }
     }
 
+    fn fly(&mut self) -> f32 {
+        let Some([x, y, z]) = self.nav.wanted else { return 0.0 };
+        let (dx, dy, dz) = (x - self.x, y - self.y, z - self.z);
+        let length = (dx * dx + dy * dy + dz * dz).sqrt();
+
+        if length < FLIGHT_REACH {
+            self.nav.stop();
+            return 0.0;
+        }
+
+        let speed = self.speed * self.nav.speed;
+        let push = speed as f64 / length;
+        self.mx += dx * push;
+        self.my += dy * push;
+        self.mz += dz * push;
+
+        if self.mx * self.mx + self.mz * self.mz > 2.5e-7 {
+            self.yaw = turn(self.yaw, (self.mz.atan2(self.mx).to_degrees() - 90.0) as f32, 90.0);
+        }
+
+        speed
+    }
+
+    fn travel_flying(&mut self, view: &View) {
+        if self.jump && self.is(IN_WATER | IN_LAVA) {
+            self.my += 0.04;
+        }
+
+        let moved = physics::move_box(view, self.x, self.y, self.z, self.width, self.height, self.mx, self.my, self.mz, false, false);
+        (self.x, self.y, self.z) = (moved.x, moved.y, moved.z);
+        self.hit_wall = moved.hit_x || moved.hit_z;
+        self.state = (self.state & !(ON_GROUND | CLIMBING)) | if moved.on_ground { ON_GROUND } else { 0 };
+        self.fall = 0.0;
+
+        let drag = if self.is(IN_WATER) { WATER_DRAG } else if self.is(IN_LAVA) { LAVA_DRAG } else { AIR_DRAG };
+        self.mx = if moved.hit_x { 0.0 } else { self.mx * drag };
+        self.my = if moved.hit_y { 0.0 } else { self.my * drag };
+        self.mz = if moved.hit_z { 0.0 } else { self.mz * drag };
+
+        if self.hit_wall || moved.hit_y {
+            self.nav.stop();
+        }
+    }
+
         fn strafe_travel(&mut self, view: &View, ahead: f32, side: f32, events: &mut Vec<Event>) {
             let length = (ahead * ahead + side * side).sqrt().max(1.0);
             let (ahead, side) = (ahead / length, side / length);
@@ -538,7 +584,7 @@ impl Mob {
 
         let [sx, sy, sz] = stuck.unwrap_or([1.0; 3]);
         let falling = self.my;
-        let moved = physics::move_box(view, self.x, self.y, self.z, self.width, self.height, self.mx * sx, self.my * sy, self.mz * sz, on_ground);
+        let moved = physics::move_box(view, self.x, self.y, self.z, self.width, self.height, self.mx * sx, self.my * sy, self.mz * sz, on_ground, true);
 
         if moved.y < self.y && !in_liquid {
             self.fall += self.y - moved.y;
@@ -1006,6 +1052,7 @@ impl World {
                     mob.strafe = None;
                 } else {
                     forward = match mob.nav.wanted {
+                        _ if mob.has(FLYING) => mob.fly(),
                         Some(_) if mob.swimming && mob.nav.swimming => mob.follow_swim_path(view),
                         Some(spot) if mob.swimming => mob.swim(spot),
                         _ if mob.has(JUMPER) => mob.hop(&mut self.random),
@@ -1059,9 +1106,13 @@ impl World {
                 mob.mz += z;
             }
 
-            match mob.strafe {
-                Some((ahead, side)) => mob.strafe_travel(view, ahead, side, &mut events),
-                None => mob.travel(view, forward, &mut events),
+            if mob.has(FLYING) {
+                mob.travel_flying(view);
+            } else {
+                match mob.strafe {
+                    Some((ahead, side)) => mob.strafe_travel(view, ahead, side, &mut events),
+                    None => mob.travel(view, forward, &mut events),
+                }
             }
 
             let now = ([mob.x, mob.y, mob.z], [mob.yaw, mob.head_yaw, mob.pitch], mob.state);

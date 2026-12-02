@@ -14,6 +14,7 @@ use raspberry\entity\monster\Zombie;
 use raspberry\entity\monster\Husk;
 use raspberry\entity\monster\Drowned;
 use raspberry\entity\monster\Enderman;
+use raspberry\entity\monster\Ghast;
 use raspberry\entity\monster\Slime;
 use raspberry\entity\monster\Witch;
 use raspberry\entity\monster\Silverfish;
@@ -71,6 +72,7 @@ class EntityFactory{
             EntityIds::HUSK => fn(World $world, Vector3 $position, float $yaw) : Mob => new Husk($world, $position, $yaw),
             EntityIds::DROWNED => fn(World $world, Vector3 $position, float $yaw) : Mob => new Drowned($world, $position, $yaw),
             EntityIds::ENDERMAN => fn(World $world, Vector3 $position, float $yaw) : Mob => new Enderman($world, $position, $yaw),
+            EntityIds::GHAST => fn(World $world, Vector3 $position, float $yaw) : Mob => new Ghast($world, $position, $yaw),
             EntityIds::SLIME => fn(World $world, Vector3 $position, float $yaw) : Mob => new Slime($world, $position, $yaw),
             EntityIds::WITCH => fn(World $world, Vector3 $position, float $yaw) : Mob => new Witch($world, $position, $yaw),
             EntityIds::SILVERFISH => fn(World $world, Vector3 $position, float $yaw) : Mob => new Silverfish($world, $position, $yaw),

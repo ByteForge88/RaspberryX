@@ -87,6 +87,8 @@ class EntityMetadata{
     public const int FLAG_ALWAYS_SHOW_NAME = 15;
     public const int FLAG_WALL_CLIMBING = 18;
     public const int FLAG_CAN_CLIMB = 19;
+    public const int FLAG_FLY = 21;
+    public const int FLAG_WALK = 22;
     public const int FLAG_ANGRY = 25;
     public const int FLAG_SHEARED = 31;
     public const int FLAG_BREATHING = 35;
@@ -94,8 +96,11 @@ class EntityMetadata{
     public const int FLAG_SHAKING = 40;
     public const int FLAG_HAS_COLLISION = 48;
     public const int FLAG_HAS_GRAVITY = 49;
+    public const int FLAG_FIRE_IMMUNE = 50;
     public const int FLAG_FACING_TARGET_TO_RANGE_ATTACK = 88;
+    public const int FLAG_HIDDEN_WHEN_INVISIBLE = 89;
     public const int FLAG_COLLIDABLE = 121;
+    public const int FLAG_USES_LEGACY_FRICTION = 127;
 
     private array $values = [];
 
