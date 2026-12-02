@@ -65,7 +65,7 @@ const WATER_DRAG: f64 = 0.8;
 const LAVA_DRAG: f64 = 0.5;
 const AIR_DRAG: f64 = 0.91;
 const GROUND_DRAG: f64 = 0.6 * 0.91;
-const LADDER_SPEED: f64 = 0.2;
+const CLIMB_SPEED: f64 = 0.2;
 
 const HOP_CALM: (i32, i32) = (10, 30);
 const HOP_AGGRESSIVE: (i32, i32) = (3, 10);
@@ -537,12 +537,16 @@ impl Mob {
             })
         }
 
-        fn ladder_at_feet(&self, view: &View) -> u16 {
+        fn climbable_at_feet(&self, view: &View) -> u16 {
             if self.has(LADDER_CLIMBER) {
-                view.block(self.x.floor() as i32, self.y.floor() as i32, self.z.floor() as i32) & (blocks::LADDER | blocks::WATER)
-            } else {
-                0
+                let flags = view.block(self.x.floor() as i32, self.y.floor() as i32, self.z.floor() as i32);
+
+                if blocks::is_climbable(flags) {
+                    return flags & (blocks::CLIMBABLE | blocks::WATER);
+                }
             }
+
+            0
         }
 
         fn travel(&mut self, view: &View, forward: f32, events: &mut Vec<Event>) {
@@ -584,7 +588,7 @@ impl Mob {
         }
 
         let climbing = self.is(CLIMBING);
-        let on_ladder = self.ladder_at_feet(view) & blocks::LADDER != 0;
+        let on_climbable = self.climbable_at_feet(view) != 0;
 
         if climbing {
             self.mx = self.mx.clamp(-0.15, 0.15);
@@ -593,8 +597,8 @@ impl Mob {
             self.fall = 0.0;
         }
 
-        if on_ladder && !in_liquid {
-            self.my = self.my.max(-LADDER_SPEED);
+        if on_climbable && !in_liquid {
+            self.my = self.my.max(-CLIMB_SPEED);
         }
 
         let [sx, sy, sz] = stuck.unwrap_or([1.0; 3]);
@@ -605,7 +609,7 @@ impl Mob {
             self.fall += self.y - moved.y;
         }
 
-                if in_liquid || stuck.is_some() || climbing || on_ladder {
+                if in_liquid || stuck.is_some() || climbing || on_climbable {
                     self.fall = 0.0;
                 }
 
@@ -672,7 +676,7 @@ impl Mob {
 
         self.state = (self.state & !(ON_GROUND | CLIMBING)) | if moved.on_ground { ON_GROUND } else { 0 };
 
-        let ladder = if self.hit_wall { self.ladder_at_feet(view) } else { 0 };
+        let climbable = if self.hit_wall { self.climbable_at_feet(view) } else { 0 };
 
         if self.has(CLIMBER) && self.hit_wall {
             self.state |= CLIMBING;
@@ -687,13 +691,13 @@ impl Mob {
             self.mz *= drag;
             self.my -= if self.swimming { SWIM_SINK } else { 0.02 };
 
-            if self.hit_wall && ladder & blocks::LADDER == 0 && !(self.swimming && self.nav.swimming) && physics::is_free(view, self.x + self.mx, self.y + self.my + 0.6, self.z + self.mz, self.width, self.height) {
+            if self.hit_wall && climbable == 0 && !(self.swimming && self.nav.swimming) && physics::is_free(view, self.x + self.mx, self.y + self.my + 0.6, self.z + self.mz, self.width, self.height) {
                 self.my = 0.3;
             }
         } else {
             let drag = if on_ground { GROUND_DRAG } else { AIR_DRAG };
 
-            self.my = if ladder == blocks::LADDER { LADDER_SPEED } else { (self.my - physics::GRAVITY) * 0.98 };
+            self.my = if climbable == blocks::CLIMBABLE { CLIMB_SPEED } else { (self.my - physics::GRAVITY) * 0.98 };
             self.mx *= drag;
             self.mz *= drag;
         }

@@ -14,7 +14,7 @@ pub const HEIGHT: u16 = 0x001f;
 pub const KIND: u16 = 0x00e0;
 pub const WATER: u16 = 0x0100;
 pub const LAVA: u16 = 0x0200;
-pub const LADDER: u16 = 0x0400;
+pub const CLIMBABLE: u16 = 0x0400;
 pub const DAMAGE: u16 = 0x0800;
 pub const GRASS_BLOCK: u16 = 0x1000;
 pub const GRASS_PLANT: u16 = 0x2000;
@@ -29,6 +29,7 @@ pub const SLIME: u16 = 0x0080;
 pub const HONEY: u16 = 0x00a0;
 pub const SOUL_SAND: u16 = 0x00c0;
 pub const HAY: u16 = 0x00e0;
+const SCAFFOLDING: u16 = CLIMBABLE | (6 << 5);
 
 const FULL: u16 = 16;
 
@@ -149,7 +150,17 @@ pub fn height(flags: u16) -> f64 {
 
 #[inline]
 pub fn kind(flags: u16) -> u16 {
-    if flags & LADDER == 0 { flags & KIND } else { 0 }
+    if flags & CLIMBABLE == 0 { flags & KIND } else { 0 }
+}
+
+#[inline]
+pub fn is_scaffolding(flags: u16) -> bool {
+    flags & (CLIMBABLE | KIND) == SCAFFOLDING
+}
+
+#[inline]
+pub fn is_climbable(flags: u16) -> bool {
+    flags & CLIMBABLE != 0 && !is_scaffolding(flags)
 }
 
 pub fn stuck(flags: u16) -> Option<[f64; 3]> {

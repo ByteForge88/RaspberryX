@@ -21,14 +21,14 @@ class MobBlocks{
     public const int FULL = 16;
     public const int WATER = 0x0100;
     public const int LAVA = 0x0200;
-    public const int LADDER = 0x0400;
+    public const int CLIMBABLE = 0x0400;
     public const int DAMAGE = 0x0800;
     public const int GRASS_BLOCK = 0x1000;
     public const int GRASS_PLANT = 0x2000;
     public const int FIRE = 0x4000;
     public const int BED = 0x8000;
 
-    /** bits 5 to 7 hold the movement kind or, on a ladder, its facing */
+    /** bits 5 to 7 hold the movement kind or, for climbable blocks, their shape */
     public const int COBWEB = 0x20;
     public const int SWEET_BERRY_BUSH = 0x40;
     public const int POWDER_SNOW = 0x60;
@@ -36,6 +36,7 @@ class MobBlocks{
     public const int HONEY = 0xa0;
     public const int SOUL_SAND = 0xc0;
     public const int HAY = 0xe0;
+    public const int SCAFFOLDING = self::CLIMBABLE | (6 << 5);
 
     private const string FENCES = '/^minecraft:(\w+_)?(fence|wall)$|^minecraft:(\w+_)?fence_gate$/';
 
@@ -63,7 +64,11 @@ class MobBlocks{
         }
 
         if($name === BlockIds::LADDER){
-            return self::LADDER | ((int) $state->getProperty(BlockProperties::FACING_DIRECTION) << 5);
+            return self::CLIMBABLE | ((int) $state->getProperty(BlockProperties::FACING_DIRECTION) << 5);
+        }
+
+        if($name === BlockIds::SCAFFOLDING){
+            return self::SCAFFOLDING;
         }
 
         if(!BlockCollision::isSolid($state)){
@@ -73,6 +78,8 @@ class MobBlocks{
                 $name === "minecraft:wither_rose" => self::DAMAGE,
                 $name === "minecraft:web" => self::COBWEB,
                 $name === "minecraft:powder_snow" => self::POWDER_SNOW,
+                $name === BlockIds::VINE, $name === BlockIds::TWISTING_VINES, $name === BlockIds::WEEPING_VINES,
+                $name === BlockIds::CAVE_VINES, $name === BlockIds::CAVE_VINES_BODY_WITH_BERRIES, $name === BlockIds::CAVE_VINES_HEAD_WITH_BERRIES => self::CLIMBABLE,
                 $name === "minecraft:snow_layer" => 2 * (int) self::property($state, "height"),
                 preg_match(self::EATEN, $name) === 1 => self::GRASS_PLANT,
                 default => 0

@@ -12,6 +12,12 @@ const LADDER_THICKNESS: f64 = 3.0 / 16.0;
 
 type Box3 = [f64; 6];
 
+#[derive(Default)]
+struct CollisionBoxes {
+    solid: Vec<Box3>,
+    floors: Vec<Box3>,
+}
+
 fn clip(moving: &Box3, block: &Box3, axis: usize, mut delta: f64) -> f64 {
     let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
 
@@ -28,10 +34,16 @@ fn clip(moving: &Box3, block: &Box3, axis: usize, mut delta: f64) -> f64 {
     delta
 }
 
-fn slide(moving: &mut Box3, blocks: &[Box3], axis: usize, mut delta: f64) -> f64 {
+fn slide(moving: &mut Box3, blocks: &CollisionBoxes, axis: usize, mut delta: f64) -> f64 {
     if delta != 0.0 {
-        for block in blocks {
+        for block in &blocks.solid {
             delta = clip(moving, block, axis, delta);
+        }
+
+        if axis == 1 && delta < 0.0 {
+            for floor in &blocks.floors {
+                delta = clip(moving, floor, axis, delta);
+            }
         }
 
         moving[axis] += delta;
@@ -56,8 +68,8 @@ fn ladder_box(x: i32, y: i32, z: i32, flags: u16) -> Option<Box3> {
     Some(bounds)
 }
 
-fn boxes_around(view: &View, area: &Box3, include_liquids: bool) -> Vec<Box3> {
-    let mut boxes = Vec::new();
+fn boxes_around(view: &View, area: &Box3, include_liquids: bool) -> CollisionBoxes {
+    let mut boxes = CollisionBoxes::default();
 
     for x in area[0].floor() as i32..=area[3].floor() as i32 {
         for z in area[2].floor() as i32..=area[5].floor() as i32 {
@@ -70,9 +82,14 @@ fn boxes_around(view: &View, area: &Box3, include_liquids: bool) -> Vec<Box3> {
                 }
 
                 if height > 0.0 {
-                    boxes.push([x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + height, z as f64 + 1.0]);
-                } else if flags & blocks::LADDER != 0 {
-                    boxes.extend(ladder_box(x, y, z, flags));
+                    boxes.solid.push([x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + height, z as f64 + 1.0]);
+                } else if flags & blocks::CLIMBABLE != 0 {
+                    if blocks::is_scaffolding(flags) {
+                        let top = y as f64 + 1.0;
+                        boxes.floors.push([x as f64, top, z as f64, x as f64 + 1.0, top, z as f64 + 1.0]);
+                    } else {
+                        boxes.solid.extend(ladder_box(x, y, z, flags));
+                    }
                 }
             }
         }
@@ -148,7 +165,7 @@ pub fn is_clear(view: &View, [x, y, z]: [f64; 3], [tx, ty, tz]: [f64; 3], width:
 }
 
 fn clear_area(view: &View, area: &Box3, include_liquids: bool) -> bool {
-    boxes_around(view, area, include_liquids).iter().all(|block| {
+    boxes_around(view, area, include_liquids).solid.iter().all(|block| {
         area[3] <= block[0] || area[0] >= block[3] || area[4] <= block[1] || area[1] >= block[4] || area[5] <= block[2] || area[2] >= block[5]
     })
 }
