@@ -1023,6 +1023,10 @@ class NetworkSession{
         if($offhand !== null){
             $this->sendDataPacket(MobEquipmentPacket::create($mob->getId(), $this->toItemInstance($offhand), 0, InventoryContentPacket::WINDOW_OFFHAND));
         }
+
+        if($mob->getHeadItem() !== null){
+            $this->sendMobHeadItem($mob);
+        }
     }
 
     /**
@@ -1538,6 +1542,11 @@ class NetworkSession{
 
     public function sendOffHandItem(Player $holder) : void{
         $this->sendDataPacket(MobEquipmentPacket::create($holder->getId(), $this->toItemInstance($holder->getOffHandInventory()->getItem(0)), 0, InventoryContentPacket::WINDOW_OFFHAND));
+    }
+
+    public function sendMobHeadItem(Mob $mob) : void{
+        $empty = ItemInstance::empty();
+        $this->sendDataPacket(MobArmorEquipmentPacket::create($mob->getId(), $this->toItemInstance($mob->getHeadItem() ?? Item::air()), $empty, $empty, $empty));
     }
 
     public function sendArmor(Player $wearer) : void{

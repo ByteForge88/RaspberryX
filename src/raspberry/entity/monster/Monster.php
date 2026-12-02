@@ -19,7 +19,6 @@ use raspberry\world\Difficulty;
 
 use function floor;
 use function max;
-use function mt_getrandmax;
 use function mt_rand;
 
 abstract class Monster extends Mob{
@@ -124,10 +123,10 @@ abstract class Monster extends Mob{
     }
 
     /**
-     * In daylight, under the open sky and dry, a sunlit monster catches fire now and then.
+     * Direct sunlight ignites a dry monster with an empty head slot.
      */
     private function isSunBurnTick() : bool{
-        if(!$this->world->isDaytime() || $this->isInWater()){
+        if($this->headItem !== null || $this->isOnFire() || !$this->world->isDaytime() || $this->isInWater()){
             return false;
         }
 
@@ -139,9 +138,7 @@ abstract class Monster extends Mob{
             return false;
         }
 
-        $brightness = $this->getBrightness();
-
-        return $brightness > 0.5 && mt_rand() / mt_getrandmax() * 30.0 < ($brightness - 0.4) * 2.0 && $this->world->canSeeSky($x, $y, $z);
+        return $this->getBrightness() > 0.5 && $this->world->canSeeSky($x, $y, $z);
     }
 
     /**

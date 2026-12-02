@@ -18,9 +18,11 @@ use raspberry\entity\object\ExperienceOrb;
 
 use raspberry\item\enchantment\Enchantment;
 use raspberry\item\Item;
+use raspberry\item\ItemSerializer;
 
 use raspberry\math\Vector3;
 
+use raspberry\nbt\NbtException;
 use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\network\mcpe\protocol\ActorEventPacket;
@@ -105,6 +107,8 @@ abstract class Mob extends Living{
     protected int $state = 0;
 
     protected bool $baby = false;
+
+    protected ?Item $headItem = null;
 
     protected int $ticksLived = 0;
 
@@ -464,6 +468,18 @@ abstract class Mob extends Living{
         return null;
     }
 
+    public function getHeadItem() : ?Item{
+        return $this->headItem === null ? null : clone $this->headItem;
+    }
+
+    public function setHeadItem(?Item $item) : void{
+        $this->headItem = $item === null || $item->isNull() ? null : clone $item;
+
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendMobHeadItem($this);
+        }
+    }
+
     public function setMotion(Vector3 $motion) : void{
         parent::setMotion($motion);
         $this->world->getMobEngine()->setMotion($this, $motion);
@@ -640,6 +656,11 @@ abstract class Mob extends Living{
         $tag->setShort("Fire", $this->fireTicks);
         $tag->setShort("Air", $this->air);
         $tag->setByte("IsBaby", $this->baby ? 1 : 0);
+
+        if($this->headItem !== null){
+            $tag->setTag("HeadItem", ItemSerializer::serialize($this->headItem));
+        }
+
         return $tag;
     }
 
@@ -651,6 +672,14 @@ abstract class Mob extends Living{
         $this->fireTicks = $tag->getShort("Fire", 0);
         $this->air = $tag->getShort("Air", self::MAX_AIR);
         $this->baby = $tag->getByte("IsBaby", 0) === 1;
+
+        $head = $tag->getCompoundTag("HeadItem");
+
+        try{
+            $this->setHeadItem($head === null ? null : ItemSerializer::deserialize($head));
+        }catch(NbtException){
+            $this->setHeadItem(null);
+        }
     }
 
     public function close() : void{

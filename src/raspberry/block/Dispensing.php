@@ -11,6 +11,9 @@ use raspberry\block\entity\ShulkerBox;
 use raspberry\block\entity\BlockEntityFactory;
 use raspberry\block\redstone\RedstoneUpdater;
 
+use raspberry\entity\Mob;
+use raspberry\entity\monster\Skeleton;
+use raspberry\entity\monster\Zombie;
 use raspberry\entity\object\ThrownPotion;
 
 use raspberry\inventory\ArmorInventory;
@@ -138,7 +141,7 @@ class Dispensing{
     }
 
     /**
-     * Puts armor, a carved pumpkin or a head on a player standing in front, when that slot is free.
+     * Puts armor on a player or headgear on a zombie or skeleton standing in front with a free slot.
      */
     private static function equip(World $world, Item $item, int $x, int $y, int $z) : ?Item{
         $slot = ArmorInventory::getSlotFor($item->getId());
@@ -161,19 +164,33 @@ class Dispensing{
             return $item->setCount($item->getCount() - 1);
         }
 
+        if($slot === ArmorInventory::SLOT_HEAD){
+            foreach($world->getEntities() as $entity){
+                if((!$entity instanceof Zombie && !$entity instanceof Skeleton) || !self::isInBlock($entity, $x, $y, $z) || $entity->getHeadItem() !== null){
+                    continue;
+                }
+
+                $entity->setHeadItem((clone $item)->setCount(1));
+                $position = $entity->getPosition();
+                $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::ARMOR_EQUIP_GENERIC, $position->x, $position->y, $position->z));
+
+                return $item->setCount($item->getCount() - 1);
+            }
+        }
+
         return null;
     }
 
-    private static function isInBlock(Player $player, int $x, int $y, int $z) : bool{
-        if($player->isDead() || $player->getGameMode() === GameMode::SPECTATOR){
+    private static function isInBlock(Player|Mob $entity, int $x, int $y, int $z) : bool{
+        if($entity instanceof Player ? $entity->isDead() || $entity->getGameMode() === GameMode::SPECTATOR : !$entity->isAlive() || $entity->isClosed()){
             return false;
         }
 
-        $position = $player->getPosition();
-        $halfWidth = Player::WIDTH / 2;
+        $position = $entity->getPosition();
+        $halfWidth = $entity->getWidth() / 2;
 
         return $position->x + $halfWidth > $x && $position->x - $halfWidth < $x + 1 &&
-            $position->y + Player::HEIGHT > $y && $position->y < $y + 1 &&
+            $position->y + $entity->getHeight() > $y && $position->y < $y + 1 &&
             $position->z + $halfWidth > $z && $position->z - $halfWidth < $z + 1;
     }
 
