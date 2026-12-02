@@ -90,7 +90,7 @@ class Spider extends Monster{
     public function getBehaviors() : array{
         return [
             Behavior::float(1),
-            Behavior::hurtByTarget(1, self::FOLLOW_RANGE),
+            Behavior::hurtByTarget(1, self::FOLLOW_RANGE, mustSee: false),
             Behavior::nearestAttackableTarget(2, self::FOLLOW_RANGE, onlyInDark: true, alsoTarget: EntityIds::SNOW_GOLEM),
             Behavior::leapAtTarget(3, 0.4),
             Behavior::meleeAttack(4, 1.0, true, true),

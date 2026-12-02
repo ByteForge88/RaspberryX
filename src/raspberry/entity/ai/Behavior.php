@@ -119,8 +119,8 @@ class Behavior{
     }
 
     /** goes after whoever hurt it */
-    public static function hurtByTarget(int $priority, float $followRange) : self{
-        return new self(self::HURT_BY_TARGET, $priority, $followRange, 1.0);
+    public static function hurtByTarget(int $priority, float $followRange, bool $mustSee = true) : self{
+        return new self(self::HURT_BY_TARGET, $priority, $followRange, $mustSee ? 1.0 : 0.0);
     }
 
     /**

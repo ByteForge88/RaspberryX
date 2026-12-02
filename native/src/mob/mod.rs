@@ -680,7 +680,7 @@ impl Mob {
 
         if self.has(CLIMBER) && self.hit_wall {
             self.state |= CLIMBING;
-            self.my = 0.2;
+            self.my = CLIMB_SPEED;
         }
 
         if in_liquid {
@@ -697,7 +697,7 @@ impl Mob {
         } else {
             let drag = if on_ground { GROUND_DRAG } else { AIR_DRAG };
 
-            self.my = if climbable == blocks::CLIMBABLE { CLIMB_SPEED } else { (self.my - physics::GRAVITY) * 0.98 };
+            self.my = if self.is(CLIMBING) || climbable == blocks::CLIMBABLE { CLIMB_SPEED } else { (self.my - physics::GRAVITY) * 0.98 };
             self.mx *= drag;
             self.mz *= drag;
         }
