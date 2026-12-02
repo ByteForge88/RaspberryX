@@ -17,11 +17,11 @@ use raspberry\item\Potion;
 
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
+use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\TakeItemActorPacket;
-use raspberry\network\mcpe\protocol\LevelEventPacket;
-use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
@@ -123,7 +123,7 @@ class Arrow extends Projectile{
     }
 
     public function setPotion(int $potion, bool $allowWater = false) : void{
-        $this->potion = $potion > 0 || ($potion === 0 && $allowWater) ? $potion : null;
+        $this->potion = Potion::exists($potion) && ($potion > 0 || $allowWater) ? $potion : null;
     }
 
     public function isStuck() : bool{
@@ -132,8 +132,10 @@ class Arrow extends Projectile{
 
     public function createMetadata() : EntityMetadata{
         $metadata = parent::createMetadata();
+        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->stuckIn === null);
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->critical);
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->burning);
+        $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + 2);
         return $metadata;
     }
 
@@ -153,6 +155,7 @@ class Arrow extends Projectile{
         if(!$this->isSolidAt($x, $y, $z)){
             $this->stuckIn = null;
             $this->motion = new Vector3((mt_rand() / mt_getrandmax()) * 0.2, (mt_rand() / mt_getrandmax()) * 0.2, (mt_rand() / mt_getrandmax()) * 0.2);
+            $this->sendMetadata();
             return;
         }
 
@@ -189,13 +192,12 @@ class Arrow extends Projectile{
             }
         }
 
-        if($this->potion !== null){
+        if($this->potion !== null && $target->isAlive()){
             foreach(Potion::getEffects($this->potion, 8) as $effect){
                 $target->getEffects()->add($effect);
             }
         }
 
-        $this->showImpactParticles($point);
         $this->playSound(LevelSoundEvent::BOW_HIT);
         $this->close();
     }
@@ -210,7 +212,7 @@ class Arrow extends Projectile{
         $this->move($point->add(-$this->motion->x * $back, -$this->motion->y * $back, -$this->motion->z * $back), $this->yaw, $this->pitch);
         $this->motion = new Vector3(0.0, 0.0, 0.0);
 
-        $this->showImpactParticles($this->position);
+        $this->sendMetadata();
         $this->playSound(LevelSoundEvent::BOW_HIT);
 
         if($this->burning && $this->world->getGameRules()->getBool(GameRules::TNT_EXPLODES)){
@@ -218,9 +220,12 @@ class Arrow extends Projectile{
         }
 
         $packet = SetActorMotionPacket::create($this->id, 0.0, 0.0, 0.0, 0);
+        $shake = ActorEventPacket::create($this->id, ActorEventPacket::SHAKE, $this->shake);
 
         foreach($this->viewers as $viewer){
-            $viewer->getNetworkSession()->sendDataPacket($packet);
+            $session = $viewer->getNetworkSession();
+            $session->sendDataPacket($packet);
+            $session->sendDataPacket($shake);
         }
     }
 
@@ -263,17 +268,19 @@ class Arrow extends Projectile{
         }
     }
 
-    private function showImpactParticles(Vector3 $point) : void{
-        if($this->potion === null){
+    private function playSound(string $sound) : void{
+        $this->world->broadcastPacket($this->position->getFloorX(), $this->position->getFloorZ(), LevelSoundEventPacket::create($sound, $this->position->x, $this->position->y, $this->position->z));
+    }
+
+    private function sendMetadata() : void{
+        if($this->viewers === []){
             return;
         }
 
-        $color = -16777216 | Potion::getColor($this->potion);
-        $packet = LevelEventPacket::create(LevelEvent::PARTICLES_POTION_SPLASH, $point->x, $point->y, $point->z, $color);
-        $this->world->broadcastPacket($point->getFloorX(), $point->getFloorZ(), $packet);
-    }
+        $packet = SetActorDataPacket::create($this->id, $this->createMetadata(), $this->world->getCurrentTick());
 
-    private function playSound(string $sound) : void{
-        $this->world->broadcastPacket($this->position->getFloorX(), $this->position->getFloorZ(), LevelSoundEventPacket::create($sound, $this->position->x, $this->position->y, $this->position->z));
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
     }
 }

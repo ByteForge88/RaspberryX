@@ -12,6 +12,7 @@ use raspberry\block\growth\Farmland;
 
 use raspberry\entity\ai\Behavior;
 use raspberry\entity\effect\Effect;
+use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
 
@@ -24,6 +25,7 @@ use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
+use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
@@ -241,6 +243,7 @@ abstract class Mob extends Living{
         $metadata->setShort(EntityMetadata::KEY_AIR_SUPPLY_MAX, self::MAX_AIR);
         $metadata->setInt(EntityMetadata::KEY_VARIANT, 0);
         $metadata->setByte(EntityMetadata::KEY_COLOR_INDEX, 0);
+        $this->effects->writeMetadata($metadata);
         return $metadata;
     }
 
@@ -294,6 +297,10 @@ abstract class Mob extends Living{
         }
 
         parent::tick($currentTick);
+
+        if($this->isAlive()){
+            $this->effects->tick();
+        }
 
         if($this->ticksLived++ % self::VIEWER_UPDATE_TICKS === 0){
             $this->updateViewers();
@@ -486,6 +493,32 @@ abstract class Mob extends Living{
 
     protected function onAttributesChanged() : void{
         $this->world->getMobEngine()->update($this);
+    }
+
+    public function onEffectAdded(EffectInstance $effect, ?EffectInstance $old) : void{
+        parent::onEffectAdded($effect, $old);
+        $this->sendEffect($old === null ? MobEffectPacket::EVENT_ADD : MobEffectPacket::EVENT_UPDATE, $effect);
+    }
+
+    public function onEffectRemoved(EffectInstance $effect) : void{
+        parent::onEffectRemoved($effect);
+        $this->sendEffect(MobEffectPacket::EVENT_REMOVE, $effect);
+    }
+
+    private function sendEffect(int $event, EffectInstance $effect) : void{
+        if($this->viewers === []){
+            return;
+        }
+
+        $active = $event !== MobEffectPacket::EVENT_REMOVE;
+        $packet = MobEffectPacket::create($this->id, $event, $effect->getEffect()->value, $active ? $effect->getAmplifier() : 0,
+            $active && $effect->isVisible(), $active ? $effect->getDuration() : 0, $active && $effect->isAmbient(), 0);
+
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+
+        $this->sendMetadata();
     }
 
     protected function updateEffectAttributes() : void{

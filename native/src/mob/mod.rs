@@ -72,6 +72,7 @@ const SWIM_RISE: f64 = 0.1;
 const SWIM_SINK: f64 = 0.005;
 const SWIM_WAYPOINT_REACH: f64 = 0.3;
 const SWIM_STEERING: f64 = 0.45;
+const SHELTER_REACH: f64 = 0.15;
 
 const PATH_RANGE: f32 = 24.0;
 const PATH_BUDGET: usize = 320;
@@ -83,6 +84,7 @@ pub struct Nav {
     pub speed: f32,
     pub wanted: Option<[f64; 3]>,
     pub swimming: bool,
+    finish_at_center: bool,
     stuck: i32,
     last: [f64; 3],
 }
@@ -97,6 +99,7 @@ impl Nav {
         self.index = 0;
         self.wanted = None;
         self.swimming = false;
+        self.finish_at_center = false;
     }
 }
 
@@ -209,6 +212,7 @@ impl Mob {
         self.nav.speed = speed;
         self.nav.wanted = Some(spot);
         self.nav.swimming = false;
+        self.nav.finish_at_center = false;
         self.nav.stuck = 0;
         self.nav.last = [self.x, self.y, self.z];
 
@@ -288,6 +292,7 @@ impl Mob {
             let ty = if floor > 0.0 { node[1] as f64 - 1.0 + floor } else { node[1] as f64 };
             let (dx, dy, dz) = (tx - self.x, ty - self.y, tz - self.z);
             let flat = dx * dx + dz * dz;
+            let reach = if self.nav.finish_at_center && self.nav.index + 1 == self.nav.path.len() { SHELTER_REACH } else { reach };
 
             if flat < reach * reach && dy.abs() < 1.0 {
                 self.nav.index += 1;

@@ -11,6 +11,10 @@ use raspberry\entity\damage\DamageSource;
 use raspberry\event\entity\EntityEffectAddEvent;
 use raspberry\event\entity\EntityEffectRemoveEvent;
 
+use raspberry\item\Potion;
+
+use raspberry\network\mcpe\protocol\types\EntityMetadata;
+
 use function max;
 use function min;
 
@@ -45,6 +49,27 @@ class EffectManager{
 
     public function getLevel(Effect $effect) : int{
         return isset($this->effects[$effect->value]) ? $this->effects[$effect->value]->getLevel() : 0;
+    }
+
+    public function writeMetadata(EntityMetadata $metadata) : void{
+        $packed = 0;
+        $visible = [];
+        $ambient = true;
+
+        foreach($this->effects as $effect){
+            if(!$effect->isVisible()){
+                continue;
+            }
+
+            $packed = ($packed << 7) | ($effect->getEffect()->value << 1) | ($effect->isAmbient() ? 1 : 0);
+            $visible[] = $effect->getEffect();
+            $ambient = $ambient && $effect->isAmbient();
+        }
+
+        $metadata->setInt(EntityMetadata::KEY_EFFECT_COLOR, $visible === [] ? 0 : -16777216 | Potion::mixColors($visible));
+        $metadata->setByte(EntityMetadata::KEY_EFFECT_AMBIENCE, $visible !== [] && $ambient ? 1 : 0);
+        $metadata->setLong(EntityMetadata::KEY_VISIBLE_MOB_EFFECTS, $packed);
+        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->has(Effect::INVISIBILITY));
     }
 
     /**

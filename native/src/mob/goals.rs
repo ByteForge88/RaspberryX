@@ -742,6 +742,7 @@ impl Goal {
             FLEE_SUN => {
                 if let Some([x, y, z]) = route.last().copied() {
                     mob.follow_route(route, [x as f64 + 0.5, y as f64, z as f64 + 0.5], self.params[0]);
+                    mob.nav.finish_at_center = true;
                 }
             }
             EAT_BLOCK => {

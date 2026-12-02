@@ -92,10 +92,8 @@ use raspberry\entity\Entity;
 use raspberry\entity\CargoCarrier;
 use raspberry\entity\EntityProperties;
 use raspberry\entity\Human;
-use raspberry\entity\Living;
 use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
-use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\object\AreaEffectCloud;
 use raspberry\entity\object\Boat;
@@ -1283,29 +1281,8 @@ class NetworkSession{
             $metadata->setString(EntityMetadata::KEY_INTERACT_TEXT, $human->getInteractText());
         }
 
-        self::addEffectMetadata($metadata, $human);
+        $human->getEffects()->writeMetadata($metadata);
         return $metadata;
-    }
-
-    private static function addEffectMetadata(EntityMetadata $metadata, Living $entity) : void{
-        $packed = 0;
-        $visible = [];
-        $ambient = true;
-
-        foreach($entity->getEffects()->all() as $effect){
-            if(!$effect->isVisible()){
-                continue;
-            }
-
-            $packed = ($packed << 7) | ($effect->getEffect()->value << 1) | ($effect->isAmbient() ? 1 : 0);
-            $visible[] = $effect->getEffect();
-            $ambient = $ambient && $effect->isAmbient();
-        }
-
-        $metadata->setInt(EntityMetadata::KEY_EFFECT_COLOR, $visible === [] ? 0 : -16777216 | Potion::mixColors($visible));
-        $metadata->setByte(EntityMetadata::KEY_EFFECT_AMBIENCE, $visible !== [] && $ambient ? 1 : 0);
-        $metadata->setLong(EntityMetadata::KEY_VISIBLE_MOB_EFFECTS, $packed);
-        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $entity->getEffects()->has(Effect::INVISIBILITY));
     }
 
     private function handleMobEquipment(MobEquipmentPacket $packet) : void{
