@@ -131,6 +131,9 @@ pub struct Mob {
     pub jump: bool,
     pub strafe: Option<(f32, f32)>,
     pub swimming: bool,
+    avoids_sun: bool,
+    keep_shade: bool,
+    motion_changed: bool,
     sent: Option<([f64; 3], [f32; 3], u32)>,
 }
 
@@ -148,7 +151,13 @@ impl Mob {
     }
 
     pub fn walker(&self) -> Walker {
-        Walker::new(self.height, self.has(AVOID_WATER), self.has(AQUATIC))
+        let mut walker = Walker::new(self.height, self.has(AVOID_WATER), self.has(AQUATIC));
+
+        if self.keep_shade {
+            walker.shade_eye = Some(self.eye_height().floor() as i32);
+        }
+
+        walker
     }
 
     pub fn distance_sq(&self, x: f64, y: f64, z: f64) -> f64 {
@@ -269,6 +278,11 @@ impl Mob {
         let reach = if self.width > 0.75 { self.width / 2.0 } else { 0.75 - self.width / 2.0 };
 
         while let Some(node) = self.nav.path.get(self.nav.index).copied() {
+            if self.keep_shade && !self.walker().allows(view, node) {
+                self.nav.stop();
+                return 0.0;
+            }
+
             let (tx, tz) = (node[0] as f64 + 0.5, node[2] as f64 + 0.5);
             let floor = blocks::height(view.block(node[0], node[1] - 1, node[2])).min(1.0);
             let ty = if floor > 0.0 { node[1] as f64 - 1.0 + floor } else { node[1] as f64 };
@@ -444,7 +458,9 @@ impl Mob {
             let radians = (yaw as f64).to_radians();
             let (bx, bz) = ((self.x - radians.sin()).floor() as i32, (self.z + radians.cos()).floor() as i32);
 
-            if !blocks::is_solid(view.block(bx, (self.y - 0.5).floor() as i32, bz)) {
+            let eye = (self.y + self.eye_height()).floor() as i32;
+
+            if !blocks::is_solid(view.block(bx, (self.y - 0.5).floor() as i32, bz)) || (self.keep_shade && view.has_open_sky(bx, eye, bz)) {
                 self.travel(view, 0.0, events);
                 return;
             }
@@ -797,6 +813,7 @@ impl World {
                     }
 
                     goals.sort_by_key(|goal| goal.priority);
+                    let avoids_sun = goals.iter().any(|goal| goal.kind == goals::FLEE_SUN);
                     self.remove(id);
                     self.index.insert(id, self.mobs.len());
                     self.mobs.push(Mob {
@@ -830,6 +847,9 @@ impl World {
                         jump: false,
                         strafe: None,
                         swimming: false,
+                        avoids_sun,
+                        keep_shade: false,
+                        motion_changed: false,
                         sent: None,
                     });
                 }
@@ -856,6 +876,7 @@ impl World {
                         (mob.x, mob.y, mob.z) = (x, y, z);
                         (mob.yaw, mob.head_yaw) = (yaw, yaw);
                         (mob.mx, mob.my, mob.mz) = (0.0, 0.0, 0.0);
+                        mob.motion_changed = false;
                         mob.fall = 0.0;
                         mob.nav.stop();
                     }
@@ -866,6 +887,7 @@ impl World {
 
                     if let Some(mob) = self.mob(id) {
                         (mob.mx, mob.my, mob.mz) = (mx as f64, my as f64, mz as f64);
+                        mob.motion_changed = true;
                     }
                 }
                 COMMAND_HURT => {
@@ -956,12 +978,17 @@ impl World {
 
             mob.look = None;
             mob.jump = false;
+            mob.strafe = None;
+            mob.keep_shade = self.daylight && mob.avoids_sun && !view.has_open_sky(
+                mob.x.floor() as i32, (mob.y + mob.eye_height()).floor() as i32, mob.z.floor() as i32,
+            );
 
             if mob.hurt > 0 {
                 mob.hurt -= 1;
             }
 
             let mut forward = 0.0;
+            let external_motion = std::mem::take(&mut mob.motion_changed);
 
             if !mob.has(NO_AI) {
                 let mut context = goals::Context { view, infos: &infos, index: &self.index, grid: &grid, players: &self.players, random: &mut self.random, events: &mut events, out_of_love: &mut out_of_love, daylight: self.daylight };
@@ -969,12 +996,17 @@ impl World {
                 goals::tick(mob, &mut context);
                 mob.swimming = mob.wants_to_swim(view);
 
-                forward = match mob.nav.wanted {
-                    Some(_) if mob.swimming && mob.nav.swimming => mob.follow_swim_path(view),
-                    Some(spot) if mob.swimming => mob.swim(spot),
-                    _ if mob.has(JUMPER) => mob.hop(&mut self.random),
-                    _ => mob.follow_path(view),
-                };
+                if external_motion {
+                    mob.jump = false;
+                    mob.strafe = None;
+                } else {
+                    forward = match mob.nav.wanted {
+                        Some(_) if mob.swimming && mob.nav.swimming => mob.follow_swim_path(view),
+                        Some(spot) if mob.swimming => mob.swim(spot),
+                        _ if mob.has(JUMPER) => mob.hop(&mut self.random),
+                        _ => mob.follow_path(view),
+                    };
+                }
 
                 mob.turn_head(forward > 0.0 || mob.strafe.is_some());
             }

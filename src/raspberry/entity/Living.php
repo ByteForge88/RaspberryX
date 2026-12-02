@@ -329,7 +329,11 @@ abstract class Living extends Entity{
             $taken = $amount - $this->lastDamage;
             $this->lastDamage = $amount;
             $amount = $taken;
-            $fresh = false;
+            // A burn tick uses the damage window, but it did not knock the mob back.
+            $previous = $this->lastDamageSource?->getCause();
+            $cause = $source->getCause();
+            $fresh = $this instanceof Mob && ($previous === DamageSource::CAUSE_FIRE_TICK || $previous === DamageSource::CAUSE_FIRE) &&
+                ($cause === DamageSource::CAUSE_ENTITY_ATTACK || $cause === DamageSource::CAUSE_PROJECTILE);
         }else{
             $this->lastDamage = $amount;
             $this->invulnerableTicks = self::INVULNERABLE_TICKS;

@@ -100,6 +100,9 @@ class Skeleton extends Monster{
     public function createMetadata() : EntityMetadata{
         $metadata = parent::createMetadata();
         $metadata->setFlag(EntityMetadata::FLAG_USING_ITEM, $this->drawing);
+        $target = $this->drawing ? ($this->getTarget()?->getId() ?? 0) : 0;
+        $metadata->setLong(EntityMetadata::KEY_TARGET, $target);
+        $metadata->setFlag(EntityMetadata::FLAG_FACING_TARGET_TO_RANGE_ATTACK, $target !== 0);
         return $metadata;
     }
 
@@ -121,6 +124,10 @@ class Skeleton extends Monster{
         }
 
         parent::onEngineEvent($kind, $value, $x, $y, $z, $other);
+
+        if($kind === self::EVENT_TARGET && $this->drawing){
+            $this->sendMetadata();
+        }
     }
 
     private function shootAt(Vector3 $target, float $height, float $power) : void{

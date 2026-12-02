@@ -20,11 +20,12 @@ pub struct Walker {
     pub tall: i32,
     pub avoid_water: bool,
     pub aquatic: bool,
+    pub shade_eye: Option<i32>,
 }
 
 impl Walker {
     pub fn new(height: f64, avoid_water: bool, aquatic: bool) -> Self {
-        Walker { tall: (height.ceil() as i32).max(1), avoid_water, aquatic }
+        Walker { tall: (height.ceil() as i32).max(1), avoid_water, aquatic, shade_eye: None }
     }
 
     pub fn fits(&self, view: &View, x: i32, y: i32, z: i32) -> bool {
@@ -99,11 +100,15 @@ impl Walker {
         view.block(x, y, z) & blocks::WATER != 0 && self.fits(view, x, y, z)
     }
 
+    pub fn allows(&self, view: &View, [x, y, z]: Node) -> bool {
+        self.shade_eye.map_or(true, |eye| !view.has_open_sky(x, y + eye, z))
+    }
+
     fn steps(&self, view: &View, node: Node, next: &mut Vec<(Node, f32)>) {
         let mut sides = [None; 4];
 
         for (index, (dx, dz)) in [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().enumerate() {
-            sides[index] = self.step(view, node, node[0] + dx, node[2] + dz, true);
+            sides[index] = self.step(view, node, node[0] + dx, node[2] + dz, true).filter(|side| self.allows(view, *side));
 
             if let Some(side) = sides[index] {
                 next.push((side, 1.0));
@@ -114,7 +119,7 @@ impl Walker {
             let level = |side: Option<Node>| side.is_some_and(|side| side[1] <= node[1]);
 
             if level(sides[index]) && level(sides[(index + 1) % 4]) {
-                if let Some(corner) = self.step(view, node, node[0] + dx, node[2] + dz, false) {
+                if let Some(corner) = self.step(view, node, node[0] + dx, node[2] + dz, false).filter(|corner| self.allows(view, *corner)) {
                     next.push((corner, 1.414));
                 }
             }

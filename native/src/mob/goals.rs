@@ -260,7 +260,7 @@ impl Context<'_> {
                 y -= 1;
             }
 
-            if !walker.can_stand(self.view, x, y, z) || (!mob.has(AQUATIC) && self.view.block(x, y, z) & blocks::WATER != 0) {
+            if !walker.can_stand(self.view, x, y, z) || !walker.allows(self.view, [x, y, z]) || (!mob.has(AQUATIC) && self.view.block(x, y, z) & blocks::WATER != 0) {
                 continue;
             }
 
@@ -414,7 +414,7 @@ impl Goal {
         if self.charge >= 0 {
             self.charge += 1;
 
-            if !seen && self.count < -60 {
+            if (!seen && self.count < -60) || distance > radius {
                 self.charge = -1;
                 context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });
             } else if seen && self.charge >= 20 {
@@ -429,7 +429,7 @@ impl Goal {
         } else {
             self.timer -= 1;
 
-            if self.timer <= 0 && self.count >= -60 {
+            if self.timer <= 0 && seen && distance <= radius {
                 self.charge = 0;
                 context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 1.0, block: [0; 3], other: 0 });
             }
@@ -581,20 +581,13 @@ impl Goal {
                 self.pick_spot(spot)
             }
             FLEE_SUN => {
-                if !context.daylight || !mob.has(ON_FIRE) || mob.is(IN_WATER | IN_LAVA) {
+                if !context.daylight || mob.keep_shade || !mob.has(ON_FIRE) || mob.is(IN_WATER | IN_LAVA) {
+                    self.delay = 0;
                     return false;
                 }
 
                 if self.delay > 0 {
                     self.delay -= 1;
-                    return false;
-                }
-
-                self.delay = SHELTER_RETRY;
-                let eye = (mob.y + mob.eye_height()).floor() as i32;
-                let (x, z) = (mob.x.floor() as i32, mob.z.floor() as i32);
-
-                if !context.view.has_open_sky(x, eye, z) {
                     return false;
                 }
 
@@ -607,7 +600,12 @@ impl Goal {
                     node != start && (context.view.block(x, y, z) & blocks::WATER != 0 || !context.view.has_open_sky(x, y + eye_offset, z))
                 });
 
-                !route.is_empty()
+                if route.is_empty() {
+                    self.delay = SHELTER_RETRY;
+                    return false;
+                }
+
+                true
             }
             BREED => {
                 if !mob.has(IN_LOVE) || mob.has(BABY) {
@@ -770,7 +768,7 @@ impl Goal {
             SLIME_ATTACK => context.target(mob.target).is_some(),
             SLIME_RANDOM_DIRECTION => mob.target == 0,
             LEAP_AT_TARGET => !mob.is(ON_GROUND),
-            RANGED_BOW_ATTACK => context.target(mob.target).is_some() || !mob.nav.is_done(),
+            RANGED_BOW_ATTACK => context.target(mob.target).is_some(),
             SWELL => self.count > 0 || context.target(mob.target).is_some_and(|target| mob.distance_sq(target.x, target.y, target.z) < 9.0),
             FLOAT => mob.is(IN_WATER | IN_LAVA),
             FLEE_SUN => context.daylight && !mob.is(IN_WATER) && !mob.nav.is_done(),
@@ -802,6 +800,7 @@ impl Goal {
                 context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });
             }
             RANGED_BOW_ATTACK => {
+                mob.nav.stop();
                 self.count = 0;
                 self.timer = -1;
 

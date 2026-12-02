@@ -94,6 +94,7 @@ class EntityMetadata{
     public const int FLAG_SHAKING = 40;
     public const int FLAG_HAS_COLLISION = 48;
     public const int FLAG_HAS_GRAVITY = 49;
+    public const int FLAG_FACING_TARGET_TO_RANGE_ATTACK = 88;
     public const int FLAG_COLLIDABLE = 121;
 
     private array $values = [];
