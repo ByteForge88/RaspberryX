@@ -1012,6 +1012,12 @@ class NetworkSession{
 
         $this->sendDataPacket($packet);
 
+        $vehicle = $mob->getVehicle();
+
+        if($vehicle !== null && $this->player !== null && isset($vehicle->getViewers()[$this->player->getId()])){
+            $vehicle->sendLinksTo($this->player);
+        }
+
         $held = $mob->getHeldItem();
 
         if($held !== null){

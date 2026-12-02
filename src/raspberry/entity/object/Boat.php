@@ -8,8 +8,12 @@ use raspberry\block\BlockCollision;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
 
+use raspberry\entity\EntityFactory;
 use raspberry\entity\EntityIds;
+use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
+use raspberry\entity\monster\Skeleton;
+use raspberry\entity\monster\Zombie;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -17,6 +21,7 @@ use raspberry\item\ItemIds;
 use raspberry\math\Vector3;
 
 use raspberry\nbt\tag\CompoundTag;
+use raspberry\nbt\tag\ListTag;
 
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
@@ -60,6 +65,10 @@ class Boat extends Vehicle{
     public const float NETWORK_OFFSET = 0.375;
 
     public const int MAX_PASSENGERS = 2;
+
+    private const float MAX_PASSENGER_WIDTH = 1.375;
+
+    private const float PICKUP_MARGIN = 0.1;
 
     private const string BUOYANCY = '{"apply_gravity":true,"base_buoyancy":1.0,"big_wave_probability":0.03,"big_wave_speed":10.0,"drag_down_on_buoyancy_removed":0.0,"liquid_blocks":["minecraft:water","minecraft:flowing_water"],"movement_type":"waves","simulate_waves":true}';
 
@@ -120,7 +129,19 @@ class Boat extends Vehicle{
             return null;
         }
 
-        return new static($world, new Vector3($x, $y, $z), $tag->getFloat("Yaw", 0.0) ?? 0.0, $variant);
+        $boat = new static($world, new Vector3($x, $y, $z), $tag->getFloat("Yaw", 0.0) ?? 0.0, $variant);
+
+        foreach($tag->getListTag("Passengers")?->getValue() ?? [] as $passenger){
+            if($passenger instanceof CompoundTag && EntityFactory::isRegistered($passenger->getString("identifier", ""))){
+                $mob = EntityFactory::load($world, $passenger);
+
+                if($mob instanceof Mob){
+                    $boat->addMobPassenger($mob);
+                }
+            }
+        }
+
+        return $boat;
     }
 
     public function save() : ?CompoundTag{
@@ -135,6 +156,19 @@ class Boat extends Vehicle{
         $tag->setDouble("Z", $this->position->z);
         $tag->setFloat("Yaw", $this->yaw);
         $tag->setInt("Variant", $this->variant);
+
+        $passengers = new ListTag();
+
+        foreach($this->passengers as $passenger){
+            if($passenger instanceof Mob && ($saved = $passenger->save()) !== null){
+                $passengers->push($saved);
+            }
+        }
+
+        if($passengers->count() > 0){
+            $tag->setTag("Passengers", $passengers);
+        }
+
         return $tag;
     }
 
@@ -204,6 +238,14 @@ class Boat extends Vehicle{
     }
 
     public function getSeat(Player $rider) : Vector3{
+        return $this->getBoatSeat($rider);
+    }
+
+    public function getMobSeat(Mob $rider) : Vector3{
+        return $this->getBoatSeat($rider);
+    }
+
+    protected function getBoatSeat(Player|Mob $rider) : Vector3{
         $y = $this->variant === self::BAMBOO ? 0.1 : -0.2;
 
         if(count($this->passengers) < 2){
@@ -211,6 +253,22 @@ class Boat extends Vehicle{
         }
 
         return new Vector3($this->passengers[0] === $rider ? 0.2 : -0.6, $y, 0.0);
+    }
+
+    public function getMobSeatRotationOffset(Mob $rider) : float{
+        if(count($this->passengers) === 1 && $this->getMaxPassengers() === 2){
+            return self::RIDER_ROTATION_OFFSET;
+        }
+
+        return match($rider->getNetworkTypeId()){
+            EntityIds::CREEPER, EntityIds::ENDERMAN, EntityIds::SLIME, EntityIds::WITCH,
+            EntityIds::ZOMBIE, EntityIds::HUSK, EntityIds::DROWNED, EntityIds::SKELETON, EntityIds::STRAY => self::RIDER_ROTATION_OFFSET,
+            default => 0.0
+        };
+    }
+
+    protected function getMobRidingYOffset(Mob $rider) : float{
+        return $rider instanceof Zombie || $rider instanceof Skeleton ? -0.5 : 0.0;
     }
 
     public function canBoard(Player $player) : bool{
@@ -319,6 +377,29 @@ class Boat extends Vehicle{
         if($this->getDriver() === null){
             $this->float();
             $this->updatePassengers();
+        }
+
+        if($this->underwaterTicks === 0 && count($this->passengers) < $this->getMaxPassengers()){
+            $this->pickUpMobs();
+        }
+    }
+
+    private function pickUpMobs() : void{
+        $reach = self::WIDTH / 2 + self::PICKUP_MARGIN;
+
+        foreach($this->world->getMobsInNearbyChunks($this->position, $reach + self::MAX_PASSENGER_WIDTH / 2) as $mob){
+            $width = $mob->getWidth();
+            $position = $mob->getPosition();
+            $range = $reach + $width / 2;
+
+            if($width > self::MAX_PASSENGER_WIDTH || abs($position->x - $this->position->x) >= $range || abs($position->z - $this->position->z) >= $range ||
+                $position->y >= $this->position->y + self::HEIGHT || $position->y + $mob->getHeight() <= $this->position->y){
+                continue;
+            }
+
+            if($this->addMobPassenger($mob) && count($this->passengers) === $this->getMaxPassengers()){
+                return;
+            }
         }
     }
 

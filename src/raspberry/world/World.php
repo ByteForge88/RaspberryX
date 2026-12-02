@@ -28,7 +28,9 @@ use raspberry\world\liquid\LiquidEngine;
 
 use raspberry\entity\Entity;
 use raspberry\entity\EntityFactory;
+use raspberry\entity\Mob;
 use raspberry\entity\ai\MobEngine;
+use raspberry\entity\object\Boat;
 use raspberry\entity\object\ItemEntity;
 
 use raspberry\event\entity\EntitySpawnEvent;
@@ -117,6 +119,9 @@ class World{
 
     /** @var array<int, Entity> keyed by runtime ID */
     private array $entities = [];
+
+    /** @var array<string, list<Mob>>|null */
+    private ?array $mobsByChunk = null;
 
     /** @var array<int, Player> keyed by runtime ID */
     private array $players = [];
@@ -613,6 +618,10 @@ class World{
         $saved = [];
 
         foreach($this->entities as $entity){
+            if($entity instanceof Mob && $entity->getVehicle() instanceof Boat){
+                continue;
+            }
+
             $tag = $entity->isClosed() ? null : $entity->save();
 
             if($tag !== null){
@@ -760,7 +769,8 @@ class World{
         foreach($this->entities as $entity){
             $position = $entity->getPosition();
 
-            if($entity instanceof Player || $entity->isClosed() || $position->getChunkX() !== $chunkX || $position->getChunkZ() !== $chunkZ){
+            if($entity instanceof Player || $entity->isClosed() || $position->getChunkX() !== $chunkX || $position->getChunkZ() !== $chunkZ ||
+                ($entity instanceof Mob && $entity->getVehicle() instanceof Boat)){
                 continue;
             }
 
@@ -768,6 +778,14 @@ class World{
 
             if($tag !== null){
                 $saved[] = $tag;
+            }
+
+            if($entity instanceof Boat){
+                foreach($entity->getPassengers() as $passenger){
+                    if($passenger instanceof Mob){
+                        $passenger->close();
+                    }
+                }
             }
 
             $entity->close();
@@ -1020,6 +1038,34 @@ class World{
     }
 
     /**
+     * Shares one chunk index across the boats looking for riders this tick.
+     *
+     * @return iterable<Mob>
+     * @internal
+     */
+    public function getMobsInNearbyChunks(Vector3 $position, float $radius) : iterable{
+        if($this->mobsByChunk === null){
+            $this->mobsByChunk = [];
+
+            foreach($this->entities as $entity){
+                if($entity instanceof Mob && !$entity->isClosed() && $entity->isAlive()){
+                    $at = $entity->getPosition();
+                    $this->mobsByChunk[self::chunkKey($at->getChunkX(), $at->getChunkZ())][] = $entity;
+                }
+            }
+        }
+
+        $min = $position->add(-$radius, 0, -$radius);
+        $max = $position->add($radius, 0, $radius);
+
+        for($x = $min->getChunkX(); $x <= $max->getChunkX(); ++$x){
+            for($z = $min->getChunkZ(); $z <= $max->getChunkZ(); ++$z){
+                yield from $this->mobsByChunk[self::chunkKey($x, $z)] ?? [];
+            }
+        }
+    }
+
+    /**
      * @return array<int, Player>
      */
     public function getPlayers() : array{
@@ -1033,6 +1079,7 @@ class World{
      */
     public function tick(int $currentTick) : void{
         $this->currentTick = $currentTick;
+        $this->mobsByChunk = null;
         $this->updateTickingChunks();
 
         if($this->overworld === null){

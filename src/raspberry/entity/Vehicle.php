@@ -17,6 +17,7 @@ use raspberry\player\Player;
 use raspberry\world\World;
 
 use function array_search;
+use function array_unshift;
 use function array_values;
 use function cos;
 use function count;
@@ -33,7 +34,7 @@ abstract class Vehicle extends Entity{
 
     public const int HURT_TICKS = 10;
 
-    /** @var list<Player> */
+    /** @var list<Player|Mob> */
     protected array $passengers = [];
 
     protected float $damage = 0.0;
@@ -47,6 +48,18 @@ abstract class Vehicle extends Entity{
     abstract public function getMotion() : Vector3;
 
     abstract public function getSeat(Player $rider) : Vector3;
+
+    public function getMobSeat(Mob $rider) : Vector3{
+        return Vector3::zero();
+    }
+
+    public function getMobSeatRotationOffset(Mob $rider) : float{
+        return $this->getRiderRotationOffset();
+    }
+
+    protected function getMobRidingYOffset(Mob $rider) : float{
+        return 0.0;
+    }
 
     abstract public function destroy(bool $drop) : void;
 
@@ -67,14 +80,15 @@ abstract class Vehicle extends Entity{
     }
 
     /**
-     * @return list<Player>
+     * @return list<Player|Mob>
      */
     public function getPassengers() : array{
         return $this->passengers;
     }
 
     public function getDriver() : ?Player{
-        return $this->passengers[0] ?? null;
+        $rider = $this->passengers[0] ?? null;
+        return $rider instanceof Player ? $rider : null;
     }
 
     public function canBoard(Player $player) : bool{
@@ -86,39 +100,91 @@ abstract class Vehicle extends Entity{
             return false;
         }
 
-        $this->passengers[] = $player;
+        if(($this->passengers[0] ?? null) instanceof Mob){
+            array_unshift($this->passengers, $player);
+        }else{
+            $this->passengers[] = $player;
+        }
+
         $player->setVehicle($this);
-        $this->sendLink($player, count($this->passengers) === 1 ? SetActorLinkPacket::TYPE_RIDER : SetActorLinkPacket::TYPE_PASSENGER);
-        $this->updatePassengers();
+        $this->refreshPassengerSeats();
         return true;
     }
 
     public function removePassenger(Player $player, ?Vector3 $at = null, bool $immediate = false) : void{
-        $index = array_search($player, $this->passengers, true);
-
-        if($index === false){
+        if(!$this->detachPassenger($player, $immediate)){
             return;
         }
-
-        unset($this->passengers[$index]);
-        $this->passengers = array_values($this->passengers);
-        $player->setVehicle(null);
-        $this->sendLink($player, SetActorLinkPacket::TYPE_REMOVE, $immediate);
-
-        foreach($this->passengers as $seat => $rider){
-            $this->sendLink($rider, $seat === 0 ? SetActorLinkPacket::TYPE_RIDER : SetActorLinkPacket::TYPE_PASSENGER);
-        }
-
-        $this->updatePassengers();
 
         if(!$player->isClosed() && $player->isAlive()){
             $player->teleport($this->findDismountSpot($at));
         }
     }
 
+    protected function addMobPassenger(Mob $mob) : bool{
+        if($this->closed || count($this->passengers) >= $this->getMaxPassengers() || $mob->isClosed() || !$mob->isAlive() || $mob->getVehicle() !== null || $mob->getWorld() !== $this->world){
+            return false;
+        }
+
+        $this->passengers[] = $mob;
+        $mob->setVehicle($this);
+        $this->refreshPassengerSeats();
+        return true;
+    }
+
+    public function removeMobPassenger(Mob $mob, bool $immediate = false) : void{
+        $this->detachPassenger($mob, $immediate);
+    }
+
+    private function detachPassenger(Player|Mob $rider, bool $immediate) : bool{
+        $index = array_search($rider, $this->passengers, true);
+
+        if($index === false){
+            return false;
+        }
+
+        unset($this->passengers[$index]);
+        $this->passengers = array_values($this->passengers);
+
+        if($rider instanceof Mob && !$rider->isClosed() && $rider->isAlive() && $rider->getWorld() === $this->world){
+            $offset = $this->getMobRidingYOffset($rider);
+
+            if($offset !== 0.0){
+                $rider->setPosition($rider->getPosition()->add(0, -$offset, 0));
+            }
+        }
+
+        $rider->setVehicle(null);
+        $this->sendPassengerLink($rider, SetActorLinkPacket::TYPE_REMOVE, $immediate);
+        $this->refreshPassengerSeats();
+        return true;
+    }
+
+    private function refreshPassengerSeats() : void{
+        $this->updatePassengers();
+
+        foreach($this->passengers as $seat => $rider){
+            if($rider instanceof Mob){
+                $rider->sendMetadata();
+            }else{
+                $rider->getNetworkSession()->sendOwnMetadata();
+
+                foreach($rider->getViewers() as $viewer){
+                    $viewer->getNetworkSession()->sendHumanMetadata($rider);
+                }
+            }
+
+            $this->sendPassengerLink($rider, $seat === 0 ? SetActorLinkPacket::TYPE_RIDER : SetActorLinkPacket::TYPE_PASSENGER);
+        }
+    }
+
     public function removePassengers(bool $immediate = false) : void{
         foreach($this->passengers as $passenger){
-            $this->removePassenger($passenger, null, $immediate);
+            if($passenger instanceof Player){
+                $this->removePassenger($passenger, null, $immediate);
+            }else{
+                $this->removeMobPassenger($passenger, $immediate);
+            }
         }
     }
 
@@ -187,7 +253,7 @@ abstract class Vehicle extends Entity{
     protected function dropLostPassengers() : void{
         foreach($this->passengers as $passenger){
             if($passenger->isClosed() || !$passenger->isAlive() || $passenger->getWorld() !== $this->world){
-                $this->removePassenger($passenger, null, true);
+                $this->detachPassenger($passenger, true);
             }
         }
     }
@@ -196,13 +262,20 @@ abstract class Vehicle extends Entity{
         $yaw = deg2rad($this->yaw);
 
         foreach($this->passengers as $passenger){
-            $seat = $this->getSeat($passenger);
+            if($passenger->isClosed() || !$passenger->isAlive() || $passenger->getWorld() !== $this->world){
+                continue;
+            }
+
+            $seat = $passenger instanceof Player ? $this->getSeat($passenger) : $this->getMobSeat($passenger);
+            $offset = $passenger instanceof Mob ? $this->getMobRidingYOffset($passenger) : 0.0;
             $passenger->setPosition(new Vector3(
                 $this->position->x + $seat->x * cos($yaw),
-                $this->position->y + $seat->y + $this->getNetworkOffset(),
+                $this->position->y + $seat->y + $this->getNetworkOffset() + $offset,
                 $this->position->z + $seat->x * sin($yaw)
             ));
-            $passenger->onVehicleMoved();
+            if($passenger instanceof Player){
+                $passenger->onVehicleMoved();
+            }
         }
     }
 
@@ -227,7 +300,19 @@ abstract class Vehicle extends Entity{
     protected function sendLink(Player $rider, int $type, bool $immediate = false) : void{
         $packet = SetActorLinkPacket::create($this->id, $rider->getId(), $type, $immediate, true);
         $rider->getNetworkSession()->sendDataPacket($packet);
+        $this->sendLinkToViewers($rider, $packet);
+    }
 
+    private function sendPassengerLink(Player|Mob $rider, int $type, bool $immediate = false) : void{
+        if($rider instanceof Player){
+            $this->sendLink($rider, $type, $immediate);
+            return;
+        }
+
+        $this->sendLinkToViewers($rider, SetActorLinkPacket::create($this->id, $rider->getId(), $type, $immediate, true));
+    }
+
+    private function sendLinkToViewers(Player|Mob $rider, SetActorLinkPacket $packet) : void{
         foreach($this->viewers as $viewer){
             if($viewer !== $rider && isset($rider->getViewers()[$viewer->getId()])){
                 $viewer->getNetworkSession()->sendDataPacket($packet);

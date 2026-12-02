@@ -7,6 +7,7 @@ namespace raspberry\entity\object;
 use raspberry\block\entity\ContainerBlockEntity;
 
 use raspberry\entity\EntityIds;
+use raspberry\entity\Mob;
 
 use raspberry\inventory\Inventory;
 
@@ -76,7 +77,7 @@ class ChestBoat extends Boat{
         return $this->cargo;
     }
 
-    public function getSeat(Player $rider) : Vector3{
+    protected function getBoatSeat(Player|Mob $rider) : Vector3{
         return new Vector3(0.2, $this->getVariant() === self::BAMBOO ? 0.1 : -0.2, 0.0);
     }
 

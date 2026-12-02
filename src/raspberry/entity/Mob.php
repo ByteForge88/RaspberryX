@@ -125,6 +125,8 @@ abstract class Mob extends Living{
 
     private ?Vector3 $lastSurroundingsPosition = null;
 
+    private ?Vehicle $vehicle = null;
+
     public function __construct(World $world, Vector3 $position, float $yaw = 0.0){
         parent::__construct($world, $position);
 
@@ -228,6 +230,28 @@ abstract class Mob extends Living{
         return ($this->state & self::STATE_HEAD_IN_WATER) !== 0;
     }
 
+    public function getVehicle() : ?Vehicle{
+        return $this->vehicle;
+    }
+
+    /** @internal */
+    public function setVehicle(?Vehicle $vehicle) : void{
+        $this->vehicle = $vehicle;
+        $engine = $this->world->getMobEngine();
+
+        if($vehicle !== null){
+            $engine->remove($this);
+            $this->state = 0;
+            $this->target = null;
+        }elseif(!$this->closed && $this->isAlive()){
+            $engine->add($this);
+        }
+
+        if($vehicle === null){
+            $this->sendMetadata();
+        }
+    }
+
     /**
      * @return array<string, string|int|float|bool>
      */
@@ -251,6 +275,16 @@ abstract class Mob extends Living{
         $metadata->setShort(EntityMetadata::KEY_AIR_SUPPLY_MAX, self::MAX_AIR);
         $metadata->setInt(EntityMetadata::KEY_VARIANT, 0);
         $metadata->setByte(EntityMetadata::KEY_COLOR_INDEX, 0);
+        $metadata->setByte(EntityMetadata::KEY_RIDER_ROTATION_LOCKED, $this->vehicle === null ? 0 : 1);
+
+        if($this->vehicle !== null){
+            $seat = $this->vehicle->getMobSeat($this);
+            $metadata->setVector3(EntityMetadata::KEY_RIDER_SEAT_POSITION, $seat->x, $seat->y, $seat->z);
+            $metadata->setFloat(EntityMetadata::KEY_RIDER_MAX_ROTATION, $this->vehicle->getRiderRotationLock() ?? 0.0);
+            $metadata->setFloat(EntityMetadata::KEY_RIDER_MIN_ROTATION, 1.0);
+            $metadata->setFloat(EntityMetadata::KEY_RIDER_SEAT_ROTATION_OFFSET, $this->vehicle->getMobSeatRotationOffset($this));
+        }
+
         $this->effects->writeMetadata($metadata);
         return $metadata;
     }
@@ -486,6 +520,7 @@ abstract class Mob extends Living{
     }
 
     protected function doTeleport(Vector3 $position, ?float $yaw, ?float $pitch, ?World $world) : void{
+        $this->vehicle?->removeMobPassenger($this, true);
         $moving = $world !== null && $world !== $this->world;
 
         if($moving){
@@ -572,6 +607,7 @@ abstract class Mob extends Living{
     }
 
     protected function onDeath() : void{
+        $this->vehicle?->removeMobPassenger($this, true);
         $this->broadcastEvent(ActorEventPacket::DEATH);
         $this->world->getMobEngine()->remove($this);
 
@@ -684,6 +720,7 @@ abstract class Mob extends Living{
 
     public function close() : void{
         if(!$this->closed){
+            $this->vehicle?->removeMobPassenger($this, true);
             $this->world->getMobEngine()->remove($this);
         }
 

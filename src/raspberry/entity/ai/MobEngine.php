@@ -58,6 +58,9 @@ class MobEngine{
     /** @var array<int, Mob> */
     private array $added = [];
 
+    /** @var array<int, true> */
+    private array $removed = [];
+
     /** @var array<int, Mob> */
     private array $updated = [];
 
@@ -97,7 +100,7 @@ class MobEngine{
         }
 
         if(!isset($this->added[$id])){
-            $this->commands .= pack("CP", self::COMMAND_REMOVE, $id);
+            $this->removed[$id] = true;
         }
 
         unset($this->mobs[$id], $this->added[$id], $this->updated[$id]);
@@ -143,7 +146,7 @@ class MobEngine{
     }
 
     public function tick() : void{
-        if($this->closed || $this->ticking || ($this->mobs === [] && $this->commands === "")){
+        if($this->closed || $this->ticking || ($this->mobs === [] && $this->removed === [] && $this->commands === "")){
             return;
         }
 
@@ -160,6 +163,13 @@ class MobEngine{
             }
         }
         $input .= $this->commands;
+
+        foreach($this->removed as $id => $_){
+            // An add after dismount already replaces the previous worker state.
+            if(!isset($this->added[$id])){
+                $input .= pack("CP", self::COMMAND_REMOVE, $id);
+            }
+        }
 
         foreach($this->updated as $id => $mob){
             if(!isset($this->added[$id])){
@@ -204,6 +214,7 @@ class MobEngine{
         }
 
         $this->added = [];
+        $this->removed = [];
         $this->updated = [];
         $this->commands = "";
         $this->ticking = true;
@@ -223,7 +234,9 @@ class MobEngine{
         for($left = unpack("V", $result)[1]; $left > 0; --$left, $offset += self::MOVE_SIZE){
             $move = unpack("Pid/ex/ey/ez/gyaw/ghead/gpitch/Vstate", $result, $offset);
 
-            ($this->mobs[$move["id"]] ?? null)?->onEngineMove($move["x"], $move["y"], $move["z"], $move["yaw"], $move["head"], $move["pitch"], $move["state"]);
+            if(!isset($this->added[$move["id"]])){
+                ($this->mobs[$move["id"]] ?? null)?->onEngineMove($move["x"], $move["y"], $move["z"], $move["yaw"], $move["head"], $move["pitch"], $move["state"]);
+            }
         }
 
         $left = unpack("V", $result, $offset)[1];
@@ -232,7 +245,7 @@ class MobEngine{
             $event = unpack("Pid/Vkind/gvalue/lx/ly/lz/Pother", $result, $offset);
             $mob = $this->mobs[$event["id"]] ?? null;
 
-            if($mob !== null && $mob->isAlive()){
+            if($mob !== null && $mob->isAlive() && !isset($this->added[$event["id"]])){
                 $mob->onEngineEvent($event["kind"], $event["value"], $event["x"], $event["y"], $event["z"], $event["other"]);
             }
         }
