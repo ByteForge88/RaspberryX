@@ -30,6 +30,10 @@ abstract class Monster extends Mob{
     private const int DESPAWN_IDLE = 600;
     private const int DESPAWN_CHANCE = 800;
 
+    /** First ticks where direct daylight can start a burn and where it stops doing so. */
+    private const int SUN_BURN_DAWN = 23460;
+    private const int SUN_BURN_DUSK = 12542;
+
     protected bool $persistent = true;
 
     protected int $idleTicks = 0;
@@ -126,7 +130,13 @@ abstract class Monster extends Mob{
      * Direct sunlight ignites a dry monster with an empty head slot.
      */
     private function isSunBurnTick() : bool{
-        if($this->headItem !== null || $this->isOnFire() || !$this->world->isDaytime() || $this->isInWater()){
+        if($this->headItem !== null || $this->isOnFire() || $this->isInWater()){
+            return false;
+        }
+
+        $time = $this->world->getTimeOfDay();
+
+        if($time >= self::SUN_BURN_DUSK && $time < self::SUN_BURN_DAWN){
             return false;
         }
 
@@ -138,7 +148,7 @@ abstract class Monster extends Mob{
             return false;
         }
 
-        return $this->getBrightness() > 0.5 && $this->world->canSeeSky($x, $y, $z);
+        return $this->world->canSeeSky($x, $y, $z);
     }
 
     /**
