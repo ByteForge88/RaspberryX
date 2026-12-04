@@ -9,6 +9,8 @@ use raspberry\Server;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
+use raspberry\block\FenceConnections;
+use raspberry\block\growth\Crops;
 use raspberry\block\NetherPortals;
 use raspberry\block\entity\BlockEntity;
 use raspberry\block\entity\BlockEntityFactory;
@@ -607,6 +609,7 @@ class World{
         $this->mobEngine->setChunk($chunk->getX(), $chunk->getZ(), $chunk);
         $this->redstoneUpdater->findDaylightDetectors($chunk);
         $this->redstoneUpdater->getLightningRods()->findIn($chunk);
+        FenceConnections::onChunkLoaded($this, $chunk);
 
         foreach($chunk->getSavedEntities() as $tag){
             EntityFactory::load($this, $tag);
@@ -916,6 +919,8 @@ class World{
             $this->liquids->onBlockChanged($x, $y, $z);
             $this->blockTicker->onBlockChanged($x, $y, $z, $oldState, $block);
             BlockSupport::onBlockChanged($this, $x, $y, $z, $oldState, $block);
+            FenceConnections::onBlockChanged($this, $x, $y, $z, $oldState, $block);
+            Crops::onBlockChanged($this, $x, $y, $z, $oldState, $block);
             $this->portals->onBlockChanged($x, $y, $z, $oldState, $block);
             NetherPortals::onBlockChanged($this, $x, $y, $z, $oldState, $block);
         }

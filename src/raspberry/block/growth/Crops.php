@@ -56,6 +56,26 @@ class Crops implements RandomTickBehavior{
         "minecraft:pale_moss_block"
     ];
 
+    public static function onBlockChanged(World $world, int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
+        $stem = match($old->getName()){
+            BlockIds::PUMPKIN => BlockIds::PUMPKIN_STEM,
+            BlockIds::MELON_BLOCK => BlockIds::MELON_STEM,
+            default => null
+        };
+
+        if($stem === null || $old->getName() === $new->getName()){
+            return;
+        }
+
+        foreach(self::STEM_SIDES as $facing => [$dx, $dz]){
+            $neighbor = Nearby::block($world, $x - $dx, $y, $z - $dz);
+
+            if($neighbor?->getName() === $stem && $neighbor->getProperty(BlockProperties::FACING_DIRECTION) === $facing){
+                BlockGrowEvent::set($world, $x - $dx, $y, $z - $dz, $neighbor->withProperty(BlockProperties::FACING_DIRECTION, self::UNATTACHED));
+            }
+        }
+    }
+
     public function getBlockNames() : array{
         return self::NAMES;
     }
@@ -175,8 +195,13 @@ class Crops implements RandomTickBehavior{
             return;
         }
 
-        BlockGrowEvent::set($world, $x + $dx, $y, $z + $dz, Server::getInstance()->getBlockStateRegistry()->getDefaultState(self::fruitOf($stem->getName())));
-        BlockGrowEvent::set($world, $x, $y, $z, $stem->withProperty(BlockProperties::FACING_DIRECTION, $facing));
+        $fruit = self::fruitOf($stem->getName());
+
+        if(BlockGrowEvent::set($world, $x + $dx, $y, $z + $dz, Server::getInstance()->getBlockStateRegistry()->getDefaultState($fruit)) &&
+            Nearby::name($world, $x + $dx, $y, $z + $dz) === $fruit &&
+            Nearby::block($world, $x, $y, $z)?->equals($stem)){
+            BlockGrowEvent::set($world, $x, $y, $z, $stem->withProperty(BlockProperties::FACING_DIRECTION, $facing));
+        }
     }
 
     private static function fruitOf(string $stem) : string{

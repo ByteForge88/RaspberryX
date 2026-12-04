@@ -147,12 +147,16 @@ abstract class Projectile extends Entity{
         return $metadata;
     }
 
+    protected function getMaxAge() : int{
+        return self::MAX_AGE;
+    }
+
     public function tick(int $currentTick) : void{
         if($this->closed){
             return;
         }
 
-        if(++$this->age >= self::MAX_AGE || $this->position->y < $this->world->getMinY() - self::VOID_DEPTH){
+        if(++$this->age >= $this->getMaxAge() || $this->position->y < $this->world->getMinY() - self::VOID_DEPTH){
             $this->close();
             return;
         }

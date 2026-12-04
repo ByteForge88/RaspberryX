@@ -16,6 +16,7 @@ use raspberry\entity\projectile\FishingHook;
 use raspberry\entity\projectile\Projectile;
 use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
+use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\player\PlayerItemUseEvent;
 use raspberry\event\player\PlayerItemConsumeEvent;
@@ -60,6 +61,9 @@ class ItemUser{
     /** a bow is held drawn for as long as the player likes */
     private const int BOW_TICKS = 72000;
 
+    private const int TRIDENT_CHARGE_TICKS = 10;
+    private const int RIPTIDE_TICKS = 20;
+
     /** an ominous bottle gives bad omen for 100 minutes */
     private const int BAD_OMEN_TICKS = 120000;
 
@@ -91,6 +95,10 @@ class ItemUser{
     /** @var array{int, string, int, int}|null */
     private ?array $using = null;
 
+    private ?Item $chargedTrident = null;
+
+    private int $riptideTicks = 0;
+
     /** @var array<string, int> */
     private array $cooldowns = [];
 
@@ -100,6 +108,16 @@ class ItemUser{
 
     public function isUsing() : bool{
         return $this->using !== null;
+    }
+
+    public function isRiptiding() : bool{
+        return $this->riptideTicks > 0;
+    }
+
+    public function tick() : void{
+        if($this->riptideTicks > 0 && --$this->riptideTicks === 0){
+            $this->player->onUsingItemChanged();
+        }
     }
 
     public function useInAir() : void{
@@ -134,6 +152,18 @@ class ItemUser{
             return;
         }
 
+        if($id === ItemIds::TRIDENT){
+            if($held->getDamage() < $held->getMaxDurability() - 1 &&
+                ($held->getEnchantmentLevel(Enchantment::RIPTIDE) === 0 || $this->canRiptide()) &&
+                ($this->chargedTrident === null || !$this->chargedTrident->equals($held) || $this->using === null || $this->using[0] !== $player->getInventory()->getHeldSlot())){
+                $this->using = [$player->getInventory()->getHeldSlot(), $id, $this->getTick(), self::TRIDENT_CHARGE_TICKS];
+                $this->chargedTrident = clone $held;
+                $player->onUsingItemChanged();
+            }
+
+            return;
+        }
+
         if($id === ItemIds::BOW){
             if($player->getGameMode()->hasInstantBuild() || $this->findArrow() !== null){
                 $this->using = [$player->getInventory()->getHeldSlot(), $id, $this->getTick(), self::BOW_TICKS];
@@ -156,7 +186,9 @@ class ItemUser{
      */
     public function release(int $action) : void{
         $using = $this->using;
+        $chargedTrident = $this->chargedTrident;
         $this->using = null;
+        $this->chargedTrident = null;
         $player = $this->player;
 
         if($using !== null){
@@ -165,6 +197,27 @@ class ItemUser{
 
         if($action === self::RELEASE && $using !== null && $using[1] === ItemIds::BOW && $player->getInventory()->getHeldSlot() === $using[0]){
             $this->shootBow($this->getTick() - $using[2]);
+            return;
+        }
+
+        if($action === self::RELEASE && $using !== null && $using[1] === ItemIds::TRIDENT){
+            $held = $player->getInventory()->getItemInHand();
+
+            if(!$player->isDead() && $player->getGameMode()->allowsInteraction() && $player->getInventory()->getHeldSlot() === $using[0] &&
+                $chargedTrident?->equals($held) && $this->getTick() - $using[2] >= self::TRIDENT_CHARGE_TICKS){
+                $riptide = $held->getEnchantmentLevel(Enchantment::RIPTIDE);
+
+                if($riptide === 0){
+                    $this->throwTrident($held);
+                }elseif($this->canRiptide()){
+                    $this->launchRiptide($riptide);
+                }else{
+                    $player->getNetworkSession()->resendHeldItem();
+                }
+            }else{
+                $player->getNetworkSession()->resendHeldItem();
+            }
+
             return;
         }
 
@@ -432,6 +485,43 @@ class ItemUser{
         }
 
         $player->wearHeld(1);
+    }
+
+    private function canRiptide() : bool{
+        $position = $this->player->getPosition();
+
+        return $this->player->isInWater() ||
+            $this->player->getWorld()->isRainingAt($position->getFloorX(), $position->getFloorY(), $position->getFloorZ());
+    }
+
+    private function launchRiptide(int $level) : void{
+        $level = min(3, $level);
+        $player = $this->player;
+        $direction = Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), 0.75 * ($level + 1), 0.0);
+        $player->setMotion($direction);
+        $this->riptideTicks = self::RIPTIDE_TICKS;
+        $player->onUsingItemChanged();
+        $this->playSound(match($level){
+            1 => LevelSoundEvent::ITEM_TRIDENT_RIPTIDE_1,
+            2 => LevelSoundEvent::ITEM_TRIDENT_RIPTIDE_2,
+            default => LevelSoundEvent::ITEM_TRIDENT_RIPTIDE_3
+        });
+    }
+
+    private function throwTrident(Item $held) : void{
+        $player = $this->player;
+        $creative = $player->getGameMode()->hasInstantBuild();
+        $trident = $creative ? clone $held : $player->wearItem($held, 1);
+        $eyes = $player->getEyePosition()->add(0.0, -0.1, 0.0);
+        $motion = Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), 4.0, 1.0);
+
+        new ThrownTrident($player->getWorld(), $eyes, $motion, $player, $trident, $creative);
+
+        if(!$creative){
+            $player->getInventory()->setItemInHand(Item::air());
+        }
+
+        $this->playSound(LevelSoundEvent::ITEM_TRIDENT_THROW);
     }
 
     /**

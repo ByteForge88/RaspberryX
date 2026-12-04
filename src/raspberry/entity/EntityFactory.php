@@ -25,6 +25,7 @@ use raspberry\entity\monster\Creeper;
 use raspberry\entity\monster\Spider;
 use raspberry\entity\monster\CaveSpider;
 use raspberry\entity\object\ItemEntity;
+use raspberry\entity\projectile\ThrownTrident;
 use raspberry\entity\object\Boat;
 use raspberry\entity\object\ChestBoat;
 use raspberry\entity\object\Minecart;
@@ -115,6 +116,10 @@ class EntityFactory{
 
         if($name === ItemEntity::NETWORK_ID){
             return ItemEntity::fromSave($world, $tag);
+        }
+
+        if($name === EntityIds::THROWN_TRIDENT){
+            return ThrownTrident::fromSave($world, $tag);
         }
 
         if($name === EntityIds::XP_ORB){

@@ -1325,6 +1325,7 @@ class NetworkSession{
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $human->isOnFire());
         $metadata->setFlag(EntityMetadata::FLAG_BREATHING, $human->isBreathing());
         $metadata->setFlag(EntityMetadata::FLAG_USING_ITEM, $human->isUsingItem());
+        $metadata->setFlag(EntityMetadata::FLAG_DAMAGE_NEARBY_MOBS, $human instanceof Player && $human->getItemUser()->isRiptiding());
         $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);
         $bed = $human instanceof Player ? $human->getSleepingPosition() : null;
 

@@ -17,6 +17,7 @@ use raspberry\entity\object\Painting;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\projectile\FishingHook;
+use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\player\PlayerBedEnterEvent;
 use raspberry\event\player\PlayerBedLeaveEvent;
@@ -1199,6 +1200,7 @@ class Player extends Human implements CommandSender{
         }
 
         $this->recipeBook->tick($currentTick);
+        $this->itemUser->tick();
 
         if($this->sleepingAt !== null){
             ++$this->sleepTicks;
@@ -1588,7 +1590,7 @@ class Player extends Human implements CommandSender{
             $bonus += self::SMITE_DAMAGE * $weapon->getEnchantmentLevel(Enchantment::BANE_OF_ARTHROPODS);
         }
 
-        return $bonus;
+        return $bonus + ThrownTrident::getImpalingDamage($weapon, $target);
     }
 
     protected function getArmorValues() : array{
@@ -1736,24 +1738,30 @@ class Player extends Human implements CommandSender{
      */
     public function wearHeld(int $amount) : void{
         $item = $this->inventory->getItemInHand();
+        $worn = $this->wearItem($item, $amount);
 
+        if($worn !== $item){
+            $this->inventory->setItemInHand($worn);
+        }
+    }
+
+    public function wearItem(Item $item, int $amount) : Item{
         if(!$item->hasDurability()){
-            return;
+            return $item;
         }
 
         $unbreaking = $item->getEnchantmentLevel(Enchantment::UNBREAKING);
 
         if($unbreaking > 0 && mt_rand(0, $unbreaking) !== 0){
-            return;
+            return $item;
         }
 
         if($item->getDamage() + $amount >= $item->getMaxDurability()){
-            $this->inventory->setItemInHand(Item::air());
             $this->session->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::BREAK, $this->position->x, $this->position->y, $this->position->z));
-            return;
+            return Item::air();
         }
 
-        $this->inventory->setItemInHand($item->setDamage($item->getDamage() + $amount));
+        return (clone $item)->setDamage($item->getDamage() + $amount);
     }
 
     private function updateFallDistance(float $dy, bool $onGround) : void{
