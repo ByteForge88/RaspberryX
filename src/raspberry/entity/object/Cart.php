@@ -566,7 +566,7 @@ abstract class Cart extends Vehicle{
                 continue;
             }
 
-            $pickup = $pullInMobs && $this->passengers === [] && $entity instanceof Mob;
+            $pickup = $pullInMobs && $this->passengers === [] && $entity instanceof Mob && !$entity->hasTautLeash();
 
             if($entity instanceof self){
                 $reach = $half + self::PUSH_REACH + self::WIDTH / 2;

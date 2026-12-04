@@ -18,6 +18,7 @@ use raspberry\entity\object\ExperienceOrb;
 
 use raspberry\item\enchantment\Enchantment;
 use raspberry\item\Item;
+use raspberry\item\ItemIds;
 use raspberry\item\ItemSerializer;
 
 use raspberry\math\Vector3;
@@ -102,6 +103,10 @@ abstract class Mob extends Living{
 
     private const float SAFE_FALL = 3.0;
 
+    private const float LEASH_DISMOUNT_DISTANCE_SQUARED = 49.0;
+
+    private const float LEASH_BREAK_DISTANCE_SQUARED = 144.0;
+
     protected float $headYaw;
 
     protected int $state = 0;
@@ -126,6 +131,10 @@ abstract class Mob extends Living{
     private ?Vector3 $lastSurroundingsPosition = null;
 
     private ?Vehicle $vehicle = null;
+
+    private ?Player $leashHolder = null;
+
+    private bool $paidLead = false;
 
     public function __construct(World $world, Vector3 $position, float $yaw = 0.0){
         parent::__construct($world, $position);
@@ -234,6 +243,72 @@ abstract class Mob extends Living{
         return $this->vehicle;
     }
 
+    public function getLeashHolder() : ?Player{
+        return $this->leashHolder;
+    }
+
+    public function hasTautLeash() : bool{
+        return $this->leashHolder !== null && $this->leashHolder->getPosition()->distanceSquared($this->position) > self::LEASH_DISMOUNT_DISTANCE_SQUARED;
+    }
+
+    public function getLeashInteractText(Player $player) : ?string{
+        $held = $player->getInventory()->getItemInHand()->getId();
+
+        if($this->leashHolder !== null){
+            return $this->leashHolder === $player || $held === ItemIds::SHEARS ? "action.interact.unleash" : null;
+        }
+
+        return $held === ItemIds::LEAD && match($this->getNetworkTypeId()){
+            EntityIds::CHICKEN, EntityIds::COW, EntityIds::MOOSHROOM, EntityIds::PIG, EntityIds::SHEEP, EntityIds::SNOW_GOLEM => true,
+            default => false
+        } ? "action.interact.leash" : null;
+    }
+
+    /** @internal */
+    public function onLeashInteract(Player $player) : bool{
+        if($this->closed || !$this->isAlive() || $player->getWorld() !== $this->world || $this->getLeashInteractText($player) === null){
+            return false;
+        }
+
+        if($this->leashHolder !== null){
+            if($player->getInventory()->getItemInHand()->getId() === ItemIds::SHEARS){
+                $player->wearHeld(1);
+            }
+
+            $this->releaseLeash();
+            return true;
+        }
+
+        $this->leashHolder = $player;
+        $this->paidLead = !$player->getGameMode()->hasInstantBuild();
+        self::useUpHeld($player);
+        $this->world->getMobEngine()->updateLeash($this);
+        $this->sendMetadata();
+        $this->playSound(LevelSoundEvent::LEAD_LEASH);
+        return true;
+    }
+
+    /** @internal */
+    public function releaseLeash(bool $drop = true, bool $snapped = false) : void{
+        if($this->leashHolder === null){
+            return;
+        }
+
+        $paid = $this->paidLead;
+        $this->leashHolder = null;
+        $this->paidLead = false;
+        $this->world->getMobEngine()->updateLeash($this);
+
+        if($drop){
+            $this->sendMetadata();
+            $this->playSound($snapped ? LevelSoundEvent::LEAD_BREAK : LevelSoundEvent::LEAD_UNLEASH);
+
+            if($paid){
+                $this->world->dropItem($this->position, new Item(ItemIds::LEAD));
+            }
+        }
+    }
+
     /** @internal */
     public function setVehicle(?Vehicle $vehicle) : void{
         $this->vehicle = $vehicle;
@@ -267,6 +342,8 @@ abstract class Mob extends Living{
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->isOnFire());
         $metadata->setFlag(EntityMetadata::FLAG_BREATHING, $this->isBreathing());
         $metadata->setFlag(EntityMetadata::FLAG_BABY, $this->baby);
+        $metadata->setFlag(EntityMetadata::FLAG_LEASHED, $this->leashHolder !== null);
+        $metadata->setLong(EntityMetadata::KEY_LEASH_HOLDER, $this->leashHolder?->getId() ?? -1);
         $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);
         $metadata->setFloat(EntityMetadata::KEY_SCALE, $this->getScale());
         $metadata->setFloat(EntityMetadata::KEY_WIDTH, $this->getWidth());
@@ -350,6 +427,18 @@ abstract class Mob extends Living{
 
         if($this->ticksLived++ % self::VIEWER_UPDATE_TICKS === 0){
             $this->updateViewers();
+        }
+
+        if($this->leashHolder !== null){
+            $holder = $this->leashHolder;
+            $distance = $holder->getPosition()->distanceSquared($this->position);
+
+            if(!$holder->isOnline() || $holder->isDead() || !$holder->getGameMode()->allowsInteraction() ||
+                $holder->getWorld() !== $this->world || $distance > self::LEASH_BREAK_DISTANCE_SQUARED){
+                $this->releaseLeash(true, true);
+            }elseif($distance > self::LEASH_DISMOUNT_DISTANCE_SQUARED){
+                $this->vehicle?->removeMobPassenger($this, true);
+            }
         }
 
         $this->tickSurroundings();
@@ -528,6 +617,7 @@ abstract class Mob extends Living{
         $moving = $world !== null && $world !== $this->world;
 
         if($moving){
+            $this->releaseLeash();
             $this->world->getMobEngine()->remove($this);
         }
 
@@ -611,6 +701,7 @@ abstract class Mob extends Living{
     }
 
     protected function onDeath() : void{
+        $this->releaseLeash();
         $this->vehicle?->removeMobPassenger($this, true);
         $this->broadcastEvent(ActorEventPacket::DEATH);
         $this->world->getMobEngine()->remove($this);
@@ -697,6 +788,10 @@ abstract class Mob extends Living{
         $tag->setShort("Air", $this->air);
         $tag->setByte("IsBaby", $this->baby ? 1 : 0);
 
+        if($this->paidLead){
+            $tag->setByte("DropLead", 1);
+        }
+
         if($this->headItem !== null){
             $tag->setTag("HeadItem", ItemSerializer::serialize($this->headItem));
         }
@@ -713,6 +808,10 @@ abstract class Mob extends Living{
         $this->air = $tag->getShort("Air", self::MAX_AIR);
         $this->baby = $tag->getByte("IsBaby", 0) === 1;
 
+        if($tag->getByte("DropLead", 0) === 1){
+            $this->world->dropItem($this->position, new Item(ItemIds::LEAD));
+        }
+
         $head = $tag->getCompoundTag("HeadItem");
 
         try{
@@ -724,6 +823,7 @@ abstract class Mob extends Living{
 
     public function close() : void{
         if(!$this->closed){
+            $this->releaseLeash();
             $this->vehicle?->removeMobPassenger($this, true);
             $this->world->getMobEngine()->remove($this);
         }

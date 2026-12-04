@@ -1337,7 +1337,7 @@ class NetworkSession{
         if($packet->action === InteractPacket::ACTION_MOUSE_OVER_ENTITY){
             $target = $player->getWorld()->getEntity($packet->targetActorRuntimeId);
             $player->setInteractText(match(true){
-                $target instanceof Mob && $this->canInteractWith($player, $target) => $target->getInteractText($player),
+                $target instanceof Mob && $this->canInteractWith($player, $target) => $target->getLeashInteractText($player) ?? $target->getInteractText($player),
                 $target instanceof Vehicle => $target->getInteractText($player),
                 default => ""
             });
@@ -1472,9 +1472,9 @@ class NetworkSession{
                 return;
             }
 
-            if($target->onInteract($player)){
+            if($target->onLeashInteract($player) || $target->onInteract($player)){
                 $player->swingArm(AnimatePacket::SWING_INTERACT);
-                $player->setInteractText($target->getInteractText($player));
+                $player->setInteractText($target->getLeashInteractText($player) ?? $target->getInteractText($player));
             }
         }
     }

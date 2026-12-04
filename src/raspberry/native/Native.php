@@ -20,7 +20,7 @@ use const PHP_OS_FAMILY;
 class Native{
 
     /** the library has to speak this version of the functions below */
-    public const int ABI_VERSION = 1;
+    public const int ABI_VERSION = 2;
 
     private const string HEADER = <<<'C'
         uint32_t rx_version(void);

@@ -37,6 +37,7 @@ class MobEngine{
     private const int COMMAND_PLAYERS = 7;
     private const int COMMAND_TICKING = 8;
     private const int COMMAND_DAYLIGHT = 9;
+    private const int COMMAND_LEASHES = 10;
 
     private const int PLAYER_SPECTATOR = 1;
     private const int PLAYER_NO_TARGET = 2;
@@ -64,6 +65,9 @@ class MobEngine{
     /** @var array<int, Mob> */
     private array $updated = [];
 
+    /** @var array<int, Mob> */
+    private array $leashed = [];
+
     private string $commands = "";
 
     private bool $ticking = false;
@@ -90,6 +94,7 @@ class MobEngine{
     public function add(Mob $mob) : void{
         $this->mobs[$mob->getId()] = $mob;
         $this->added[$mob->getId()] = $mob;
+        $this->updateLeash($mob);
     }
 
     public function remove(Mob $mob) : void{
@@ -103,7 +108,17 @@ class MobEngine{
             $this->removed[$id] = true;
         }
 
-        unset($this->mobs[$id], $this->added[$id], $this->updated[$id]);
+        unset($this->mobs[$id], $this->added[$id], $this->updated[$id], $this->leashed[$id]);
+    }
+
+    public function updateLeash(Mob $mob) : void{
+        $id = $mob->getId();
+
+        if(isset($this->mobs[$id]) && $mob->getLeashHolder() !== null){
+            $this->leashed[$id] = $mob;
+        }else{
+            unset($this->leashed[$id]);
+        }
     }
 
     /**
@@ -206,6 +221,12 @@ class MobEngine{
 
         $input .= pack("CV", self::COMMAND_PLAYERS, $playerCount) . $players;
         $input .= pack("CC", self::COMMAND_DAYLIGHT, $this->world->getDimension()->hasSkyLight() && $this->world->isDaytime() ? 1 : 0);
+        $input .= pack("CV", self::COMMAND_LEASHES, count($this->leashed));
+
+        foreach($this->leashed as $id => $mob){
+            $holder = $mob->getLeashHolder()->getPosition();
+            $input .= pack("Peee", $id, $holder->x, $holder->y, $holder->z);
+        }
 
         $work = $this->ffi->rx_mobs_tick($this->handle, $input, strlen($input));
 

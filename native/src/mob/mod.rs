@@ -78,6 +78,11 @@ const SWIM_STEERING: f64 = 0.45;
 const SHELTER_REACH: f64 = 0.15;
 const FLIGHT_REACH: f64 = 0.75;
 
+const LEASH_SOFT_DISTANCE: f64 = 4.0;
+const LEASH_HARD_DISTANCE: f64 = 7.0;
+const LEASH_SPRING: f64 = 0.24;
+const LEASH_REPATH_TICKS: u64 = 10;
+
 const PATH_RANGE: f32 = 24.0;
 const PATH_BUDGET: usize = 320;
 
@@ -141,6 +146,7 @@ pub struct Mob {
     avoids_sun: bool,
     keep_shade: bool,
     motion_changed: bool,
+    following_leash: bool,
     sent: Option<([f64; 3], [f32; 3], u32)>,
 }
 
@@ -169,6 +175,41 @@ impl Mob {
 
     pub fn distance_sq(&self, x: f64, y: f64, z: f64) -> f64 {
         (self.x - x) * (self.x - x) + (self.y - y) * (self.y - y) + (self.z - z) * (self.z - z)
+    }
+
+    fn follow_leash(&mut self, view: &View, holder: Option<[f64; 3]>, tick: u64) -> bool {
+        let Some([x, y, z]) = holder.filter(|&[x, y, z]| self.distance_sq(x, y, z) > LEASH_SOFT_DISTANCE * LEASH_SOFT_DISTANCE) else {
+            if self.following_leash {
+                self.nav.stop();
+                self.following_leash = false;
+            }
+
+            return false;
+        };
+
+        if !self.following_leash {
+            self.following_leash = true;
+            self.nav.stop();
+        }
+
+        self.look = Some([x, y + self.eye_height(), z]);
+        let distance = self.distance_sq(x, y, z).sqrt();
+
+        if distance > LEASH_HARD_DISTANCE {
+            self.nav.stop();
+            let pull = (distance - LEASH_HARD_DISTANCE) * LEASH_SPRING / distance;
+            self.mx += (x - self.x) * pull;
+            self.my += (y - self.y) * pull;
+            self.mz += (z - self.z) * pull;
+
+            if y > self.y {
+                self.fall = self.fall.min(1.0);
+            }
+        } else if !self.has(NO_AI) && (self.nav.wanted.is_none() || tick % LEASH_REPATH_TICKS == self.id % LEASH_REPATH_TICKS) {
+            self.move_to(view, x, y, z, 1.0);
+        }
+
+        true
     }
 
     pub fn move_to(&mut self, view: &View, x: f64, y: f64, z: f64, speed: f32) -> bool {
@@ -792,6 +833,7 @@ pub struct World {
     mobs: Vec<Mob>,
     index: HashMap<u64, usize>,
     players: Vec<Player>,
+    leashes: HashMap<u64, [f64; 3]>,
     random: JavaRandom,
     tick: u64,
     ticking: Option<HashSet<(i32, i32)>>,
@@ -840,10 +882,11 @@ const COMMAND_HURT: u8 = 6;
 const COMMAND_PLAYERS: u8 = 7;
 const COMMAND_TICKING: u8 = 8;
 const COMMAND_DAYLIGHT: u8 = 9;
+const COMMAND_LEASHES: u8 = 10;
 
 impl World {
     pub fn new(seed: i64) -> Self {
-        World { mobs: Vec::new(), index: HashMap::new(), players: Vec::new(), random: JavaRandom::new(seed), tick: 0, ticking: None, daylight: false }
+        World { mobs: Vec::new(), index: HashMap::new(), players: Vec::new(), leashes: HashMap::new(), random: JavaRandom::new(seed), tick: 0, ticking: None, daylight: false }
     }
 
     fn is_ticking(&self, mob: &Mob) -> bool {
@@ -922,6 +965,7 @@ impl World {
                         avoids_sun,
                         keep_shade: false,
                         motion_changed: false,
+                        following_leash: false,
                         sent: None,
                     });
                 }
@@ -999,6 +1043,13 @@ impl World {
                     self.ticking = Some(ticking);
                 }
                 COMMAND_DAYLIGHT => self.daylight = reader.u8()? != 0,
+                COMMAND_LEASHES => {
+                    self.leashes.clear();
+
+                    for _ in 0..reader.u32()? {
+                        self.leashes.insert(reader.u64()?, [reader.f64()?, reader.f64()?, reader.f64()?]);
+                    }
+                }
                 _ => return None,
             }
         }
@@ -1061,11 +1112,14 @@ impl World {
 
             let mut forward = 0.0;
             let external_motion = std::mem::take(&mut mob.motion_changed);
+            let following_leash = mob.follow_leash(view, self.leashes.get(&mob.id).copied(), self.tick);
 
             if !mob.has(NO_AI) {
-                let mut context = goals::Context { view, infos: &infos, index: &self.index, grid: &grid, players: &self.players, random: &mut self.random, events: &mut events, out_of_love: &mut out_of_love, daylight: self.daylight };
+                if !following_leash {
+                    let mut context = goals::Context { view, infos: &infos, index: &self.index, grid: &grid, players: &self.players, random: &mut self.random, events: &mut events, out_of_love: &mut out_of_love, daylight: self.daylight };
 
-                goals::tick(mob, &mut context);
+                    goals::tick(mob, &mut context);
+                }
                 mob.swimming = mob.wants_to_swim(view);
 
                 if external_motion {

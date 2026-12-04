@@ -783,9 +783,12 @@ class World{
             if($entity instanceof Vehicle){
                 foreach($entity->getPassengers() as $passenger){
                     if($passenger instanceof Mob){
+                        $passenger->releaseLeash(false);
                         $passenger->close();
                     }
                 }
+            }elseif($entity instanceof Mob){
+                $entity->releaseLeash(false);
             }
 
             $entity->close();

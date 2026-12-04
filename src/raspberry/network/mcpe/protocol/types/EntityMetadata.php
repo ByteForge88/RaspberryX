@@ -31,6 +31,7 @@ class EntityMetadata{
     public const int KEY_PLAYER_FLAGS = 26;
     public const int KEY_PLAYER_BED_POSITION = 28;
     public const int KEY_AUX_VALUE_DATA = 36;
+    public const int KEY_LEASH_HOLDER = 37;
     public const int KEY_SCALE = 38;
     public const int KEY_AIR_SUPPLY_MAX = 42;
     public const int KEY_CONTAINER_TYPE = 44;
@@ -90,6 +91,7 @@ class EntityMetadata{
     public const int FLAG_FLY = 21;
     public const int FLAG_WALK = 22;
     public const int FLAG_ANGRY = 25;
+    public const int FLAG_LEASHED = 30;
     public const int FLAG_SHEARED = 31;
     public const int FLAG_BREATHING = 35;
     public const int FLAG_STACKABLE = 37;

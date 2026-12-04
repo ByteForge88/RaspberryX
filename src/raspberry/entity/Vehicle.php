@@ -128,7 +128,8 @@ abstract class Vehicle extends Entity{
     }
 
     protected function addMobPassenger(Mob $mob) : bool{
-        if($this->closed || count($this->passengers) >= $this->getMaxPassengers() || $mob->isClosed() || !$mob->isAlive() || $mob->getVehicle() !== null || $mob->getWorld() !== $this->world){
+        if($this->closed || count($this->passengers) >= $this->getMaxPassengers() || $mob->isClosed() || !$mob->isAlive() || $mob->getVehicle() !== null ||
+            $mob->getWorld() !== $this->world || $mob->hasTautLeash()){
             return false;
         }
 
