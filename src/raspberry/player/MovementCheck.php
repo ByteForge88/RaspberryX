@@ -32,6 +32,8 @@ class MovementCheck{
 
     private const float BURST = 2.0;
 
+    private const float RIPTIDE_BURST = 4.0;
+
     private const float JUMP_HEIGHT = 1.25;
     private const float RISE_LEEWAY = 0.5;
 
@@ -161,7 +163,8 @@ class MovementCheck{
             $limit *= 1 + 0.4 * $player->getArmorInventory()->getBoots()->getEnchantmentLevel(Enchantment::SOUL_SPEED);
         }
 
-        $this->allowance = min(self::BURST, $this->allowance + $limit * $ticks + $this->extraSpeed) - $moved;
+        $burst = $player->getItemUser()->isRiptiding() ? self::RIPTIDE_BURST : self::BURST;
+        $this->allowance = min($burst, $this->allowance + $limit * $ticks + $this->extraSpeed) - $moved;
         $this->extraSpeed *= 0.8;
 
         if($this->allowance < 0){

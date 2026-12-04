@@ -21,6 +21,7 @@ class ActorEventPacket implements Packet{
     public const int EATING_ITEM = 57;
     public const int BABY_ANIMAL_FEED = 60;
     public const int DEATH_SMOKE_CLOUD = 61;
+    public const int TOTEM_ACTIVATE = 65;
 
     public int $actorRuntimeId = 0;
 

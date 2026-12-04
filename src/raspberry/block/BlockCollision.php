@@ -11,7 +11,9 @@ use function str_ends_with;
 
 class BlockCollision{
 
-    /** collision boxes use thirty-seconds of a block */
+    /**
+     * collision boxes use thirty-seconds of a block
+     */
     public const int BOX_SCALE = 32;
 
     //since we aren't using objects for blocks/items, but it still faster than pocketmine
@@ -26,7 +28,9 @@ class BlockCollision{
     'redstone_wire|lever|tripwire_hook|ladder|snow_layer' .
     ')$/D';
 
-    /** solid blocks that are not full, see-through cubes: a head inside them does not suffocate, and they do not block a chest lid */
+    /**
+     * solid blocks that are not full, see-through cubes: a head inside them does not suffocate, and they do not block a chest lid
+     */
     private const string NOT_FULL = '/^minecraft:(' .
     '\w*glass(_pane)?|\w*leaves(_flowered)?|\w+_slab|\w*stairs|\w*fence(_gate)?|\w*_wall|\w*door|\w*trapdoor|\w*bars|\w*chain|' .
     '\w*chest|\w*shulker_box|\w*bed|\w*cake|\w*anvil|\w*lantern|cauldron|hopper|brewing_stand|enchanting_table|end_rod|\w*lightning_rod|' .
@@ -48,7 +52,6 @@ class BlockCollision{
 
     public static function isSolid(BlockState $block) : bool{
         $name = $block->getName();
-
         return self::$cache[$name] ??= preg_match(self::PASSABLE, $name) !== 1;
     }
 
@@ -58,7 +61,6 @@ class BlockCollision{
      */
     public static function isFullCube(BlockState $block) : bool{
         $name = $block->getName();
-
         return self::$fullCache[$name] ??= self::isSolid($block) && preg_match(self::NOT_FULL, $name) !== 1;
     }
 

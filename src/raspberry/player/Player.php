@@ -870,6 +870,7 @@ class Player extends Human implements CommandSender{
 
     protected function doTeleport(Vector3 $position, ?float $yaw, ?float $pitch, ?World $world) : void{
         $this->dismountVehicle();
+        $this->itemUser->stopRiptide();
         $changesWorld = $world !== null && $world !== $this->world;
 
         if($changesWorld){
@@ -1095,6 +1096,39 @@ class Player extends Human implements CommandSender{
         }
     }
 
+    protected function tryPreventDeath(DamageSource $source) : bool{
+        if($source->bypassesGameMode()){
+            return false;
+        }
+
+        $totem = $this->offHandInventory->getItem(0);
+
+        if($totem->getId() === ItemIds::TOTEM_OF_UNDYING){
+            $totem->pop();
+            $this->offHandInventory->setItem(0, $totem);
+        }else{
+            $totem = $this->inventory->getItemInHand();
+
+            if($totem->getId() !== ItemIds::TOTEM_OF_UNDYING){
+                return false;
+            }
+
+            $totem->pop();
+            $this->inventory->setItemInHand($totem);
+        }
+
+        $this->setHealth(1.0);
+        $this->effects->clear();
+        $this->extinguish();
+        $this->effects->add(new EffectInstance(Effect::REGENERATION, 900, 1));
+        $this->effects->add(new EffectInstance(Effect::FIRE_RESISTANCE, 800, 0));
+        $this->effects->add(new EffectInstance(Effect::ABSORPTION, 100, 1));
+        $this->broadcastNear($this, ActorEventPacket::create($this->id, ActorEventPacket::TOTEM_ACTIVATE));
+        $this->broadcastNear($this, LevelEventPacket::create(LevelEvent::SOUND_TOTEM_USED, $this->position->x, $this->position->y, $this->position->z));
+
+        return true;
+    }
+
     /**
      * Creative and spectator players never get hungry.
      */
@@ -1118,6 +1152,7 @@ class Player extends Human implements CommandSender{
     }
 
     protected function onDeath() : void{
+        $this->itemUser->stopRiptide();
         $source = $this->lastDamageSource;
         $cause = $this->deathCause ?? $source?->getDeathMessageKey() ?? "death.attack.generic";
         $parameters = [$this->getName()];
@@ -1381,6 +1416,7 @@ class Player extends Human implements CommandSender{
 
         $this->onGround = $onGround;
         $this->updateFallDistance($this->position->y - $from->y, $onGround);
+        $this->itemUser->onRiptideMove($from);
 
         if($onGround && $this->gameMode->hasCollision()){
             BigDripleaf::onStandingAt($this->world, $this->position);

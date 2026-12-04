@@ -27,6 +27,7 @@ use raspberry\item\Food;
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\Potion;
+use raspberry\item\ToolInfo;
 use raspberry\item\enchantment\Enchantment;
 
 use raspberry\math\Vector3;
@@ -99,6 +100,8 @@ class ItemUser{
 
     private int $riptideTicks = 0;
 
+    private ?Vector3 $riptideMotion = null;
+
     /** @var array<string, int> */
     private array $cooldowns = [];
 
@@ -116,7 +119,68 @@ class ItemUser{
 
     public function tick() : void{
         if($this->riptideTicks > 0 && --$this->riptideTicks === 0){
+            $this->stopRiptide();
+        }
+    }
+
+    public function stopRiptide() : void{
+        if($this->riptideMotion !== null){
+            $this->riptideTicks = 0;
+            $this->riptideMotion = null;
             $this->player->onUsingItemChanged();
+        }
+    }
+
+    public function onRiptideMove(Vector3 $from) : void{
+        $motion = $this->riptideMotion;
+        $player = $this->player;
+
+        if($motion === null || $player->isDead() || !$player->getGameMode()->allowsInteraction()){
+            return;
+        }
+
+        $inventory = $player->getInventory();
+        $slot = $inventory->getHeldSlot();
+        $weapon = $inventory->getItemInHand();
+        $hits = Riptide::strike($player, $weapon, $from);
+
+        if($this->riptideMotion !== $motion){
+            return;
+        }
+
+        if($hits === 0){
+            $position = $player->getPosition();
+
+            if(!$position->equals($from)){
+                $drag = $player->isInWater() ? 0.8 : 0.91;
+                $this->riptideMotion = new Vector3(($position->x - $from->x) * $drag, ($position->y - $from->y) * $drag, ($position->z - $from->z) * $drag);
+            }
+
+            return;
+        }
+
+        $this->stopRiptide();
+
+        if($player->isDead()){
+            return;
+        }
+
+        $recoil = (-0.2) ** $hits;
+        $player->setMotion(new Vector3($motion->x * $recoil, $motion->y * $recoil, $motion->z * $recoil));
+
+        if($player->getGameMode()->hasInstantBuild() || !$weapon->equals($inventory->getItem($slot))){
+            return;
+        }
+
+        $wear = ToolInfo::getAttackWear($weapon->getId());
+        $worn = $weapon;
+
+        for($hit = 0; $hit < $hits && !$worn->isNull(); ++$hit){
+            $worn = $player->wearItem($worn, $wear);
+        }
+
+        if($worn !== $weapon){
+            $inventory->setItem($slot, $worn);
         }
     }
 
@@ -500,6 +564,7 @@ class ItemUser{
         $direction = Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), 0.75 * ($level + 1), 0.0);
         $player->setMotion($direction);
         $this->riptideTicks = self::RIPTIDE_TICKS;
+        $this->riptideMotion = $direction;
         $player->onUsingItemChanged();
         $this->playSound(match($level){
             1 => LevelSoundEvent::ITEM_TRIDENT_RIPTIDE_1,

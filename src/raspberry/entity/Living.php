@@ -351,9 +351,17 @@ abstract class Living extends Entity{
             $this->onDamaged($source);
         }
 
-        $this->setHealth($this->health - ($amount - $absorbed));
+        $health = $this->health - ($amount - $absorbed);
+
+        if($health > 0 || !$this->isAlive() || !$this->tryPreventDeath($source)){
+            $this->setHealth($health);
+        }
 
         return true;
+    }
+
+    protected function tryPreventDeath(DamageSource $source) : bool{
+        return false;
     }
 
     /**
