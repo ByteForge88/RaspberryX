@@ -43,6 +43,7 @@ use raspberry\entity\object\Cart;
 use raspberry\entity\object\ChestBoat;
 use raspberry\entity\object\ChestMinecart;
 use raspberry\entity\object\HopperMinecart;
+use raspberry\entity\object\LeashKnot;
 use raspberry\entity\object\Minecart;
 use raspberry\entity\object\Painting;
 use raspberry\entity\object\TNTMinecart;
@@ -145,6 +146,11 @@ class BlockPlacer{
 
         if($event->isCancelled()){
             $this->resend($x, $y, $z, $face);
+            return;
+        }
+
+        if(LeashKnot::isFence($clicked->getName()) && (!$player->isSneaking() || $held->isNull()) && LeashKnot::attachHeld($player, $x, $y, $z)){
+            $player->swingArm(AnimatePacket::SWING_INTERACT);
             return;
         }
 

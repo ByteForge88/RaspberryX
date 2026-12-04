@@ -32,6 +32,7 @@ use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
 use raspberry\entity\ai\MobEngine;
 use raspberry\entity\object\ItemEntity;
+use raspberry\entity\object\LeashKnot;
 
 use raspberry\event\entity\EntitySpawnEvent;
 use raspberry\event\entity\ItemSpawnEvent;
@@ -119,6 +120,9 @@ class World{
 
     /** @var array<int, Entity> keyed by runtime ID */
     private array $entities = [];
+
+    /** @var array<string, LeashKnot> */
+    private array $leashKnots = [];
 
     /** @var array<string, list<Mob>>|null */
     private ?array $mobsByChunk = null;
@@ -774,6 +778,11 @@ class World{
                 continue;
             }
 
+            if($entity instanceof LeashKnot){
+                $entity->despawnFromAll();
+                continue;
+            }
+
             $tag = $entity->save();
 
             if($tag !== null){
@@ -884,6 +893,10 @@ class World{
         }
 
         $chunk->setBlock($x & 15, $y, $z & 15, $block);
+
+        if(LeashKnot::isFence($old) && !LeashKnot::isFence($block->getName())){
+            $this->getLeashKnot($x, $y, $z)?->destroy();
+        }
 
         if(!$oldState->equals($block)){
             $this->light->update($x, $y, $z);
@@ -1014,6 +1027,11 @@ class World{
     public function addEntity(Entity $entity) : void{
         $this->entities[$entity->getId()] = $entity;
 
+        if($entity instanceof LeashKnot){
+            [$x, $y, $z] = $entity->getFence();
+            $this->leashKnots["$x:$y:$z"] = $entity;
+        }
+
         if($entity instanceof Player){
             $this->players[$entity->getId()] = $entity;
         }else{
@@ -1025,12 +1043,21 @@ class World{
      * @internal
      */
     public function removeEntity(Entity $entity) : void{
+        if($entity instanceof LeashKnot){
+            [$x, $y, $z] = $entity->getFence();
+            unset($this->leashKnots["$x:$y:$z"]);
+        }
+
         unset($this->entities[$entity->getId()], $this->players[$entity->getId()]);
         unset($this->entities[$entity->getId()], $this->players[$entity->getId()], $this->spawning[$entity->getId()]);
     }
 
     public function getEntity(int $runtimeId) : ?Entity{
         return $this->entities[$runtimeId] ?? null;
+    }
+
+    public function getLeashKnot(int $x, int $y, int $z) : ?LeashKnot{
+        return $this->leashKnots["$x:$y:$z"] ?? null;
     }
 
     /**

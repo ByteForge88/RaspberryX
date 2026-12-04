@@ -12,6 +12,7 @@ use raspberry\entity\Vehicle;
 use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\ItemEntity;
+use raspberry\entity\object\LeashKnot;
 use raspberry\entity\object\Painting;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
@@ -1408,6 +1409,19 @@ class Player extends Human implements CommandSender{
     public function attackEntity(Entity $target) : bool{
         if($target instanceof Painting){
             return $this->breakPainting($target);
+        }
+
+        if($target instanceof LeashKnot){
+            $reach = ($this->gameMode === GameMode::CREATIVE ? self::CREATIVE_ATTACK_REACH : self::ATTACK_REACH) + self::REACH_LEEWAY;
+
+            if($this->dead || !$this->gameMode->allowsInteraction() || $target->isClosed() || $target->getWorld() !== $this->world ||
+                $target->distanceToBox($this->getEyePosition()) > $reach){
+                return false;
+            }
+
+            $this->swingArm(AnimatePacket::SWING_ATTACK);
+            $target->destroy();
+            return true;
         }
 
         if($target instanceof Vehicle){

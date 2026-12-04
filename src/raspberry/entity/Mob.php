@@ -15,6 +15,7 @@ use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
+use raspberry\entity\object\LeashKnot;
 
 use raspberry\item\enchantment\Enchantment;
 use raspberry\item\Item;
@@ -132,7 +133,7 @@ abstract class Mob extends Living{
 
     private ?Vehicle $vehicle = null;
 
-    private ?Player $leashHolder = null;
+    private Player|LeashKnot|null $leashHolder = null;
 
     private bool $paidLead = false;
 
@@ -243,8 +244,12 @@ abstract class Mob extends Living{
         return $this->vehicle;
     }
 
-    public function getLeashHolder() : ?Player{
+    public function getLeashHolder() : Player|LeashKnot|null{
         return $this->leashHolder;
+    }
+
+    public function canLeashTo(Vector3 $position) : bool{
+        return $this->position->distanceSquared($position) <= self::LEASH_BREAK_DISTANCE_SQUARED;
     }
 
     public function hasTautLeash() : bool{
@@ -279,13 +284,28 @@ abstract class Mob extends Living{
             return true;
         }
 
-        $this->leashHolder = $player;
         $this->paidLead = !$player->getGameMode()->hasInstantBuild();
         self::useUpHeld($player);
-        $this->world->getMobEngine()->updateLeash($this);
-        $this->sendMetadata();
+        $this->setLeashHolder($player);
         $this->playSound(LevelSoundEvent::LEAD_LEASH);
         return true;
+    }
+
+    /** @internal */
+    public function setLeashHolder(Player|LeashKnot $holder) : void{
+        $previous = $this->leashHolder;
+        $this->leashHolder = $holder;
+
+        if($previous instanceof LeashKnot && $previous !== $holder){
+            $previous->removeMob($this);
+        }
+
+        if($holder instanceof LeashKnot){
+            $holder->addMob($this);
+        }
+
+        $this->world->getMobEngine()->updateLeash($this);
+        $this->sendMetadata();
     }
 
     /** @internal */
@@ -294,9 +314,15 @@ abstract class Mob extends Living{
             return;
         }
 
+        $holder = $this->leashHolder;
         $paid = $this->paidLead;
         $this->leashHolder = null;
         $this->paidLead = false;
+
+        if($holder instanceof LeashKnot){
+            $holder->removeMob($this);
+        }
+
         $this->world->getMobEngine()->updateLeash($this);
 
         if($drop){
@@ -433,8 +459,8 @@ abstract class Mob extends Living{
             $holder = $this->leashHolder;
             $distance = $holder->getPosition()->distanceSquared($this->position);
 
-            if(!$holder->isOnline() || $holder->isDead() || !$holder->getGameMode()->allowsInteraction() ||
-                $holder->getWorld() !== $this->world || $distance > self::LEASH_BREAK_DISTANCE_SQUARED){
+            if($holder->isClosed() || $holder->getWorld() !== $this->world || $distance > self::LEASH_BREAK_DISTANCE_SQUARED ||
+                ($holder instanceof Player && (!$holder->isOnline() || $holder->isDead() || !$holder->getGameMode()->allowsInteraction()))){
                 $this->releaseLeash(true, true);
             }elseif($distance > self::LEASH_DISMOUNT_DISTANCE_SQUARED){
                 $this->vehicle?->removeMobPassenger($this, true);
@@ -792,6 +818,15 @@ abstract class Mob extends Living{
             $tag->setByte("DropLead", 1);
         }
 
+        if($this->leashHolder instanceof LeashKnot){
+            [$x, $y, $z] = $this->leashHolder->getFence();
+            $fence = new CompoundTag();
+            $fence->setInt("X", $x);
+            $fence->setInt("Y", $y);
+            $fence->setInt("Z", $z);
+            $tag->setTag("LeashFence", $fence);
+        }
+
         if($this->headItem !== null){
             $tag->setTag("HeadItem", ItemSerializer::serialize($this->headItem));
         }
@@ -808,7 +843,15 @@ abstract class Mob extends Living{
         $this->air = $tag->getShort("Air", self::MAX_AIR);
         $this->baby = $tag->getByte("IsBaby", 0) === 1;
 
-        if($tag->getByte("DropLead", 0) === 1){
+        $fence = $tag->getCompoundTag("LeashFence");
+        [$x, $y, $z] = [$fence?->getInt("X"), $fence?->getInt("Y"), $fence?->getInt("Z")];
+        $paidLead = $tag->getByte("DropLead", 0) === 1;
+
+        if($x !== null && $y !== null && $z !== null && $this->canLeashTo(new Vector3($x + 0.5, $y + 0.5, $z + 0.5)) &&
+            ($knot = LeashKnot::at($this->world, $x, $y, $z)) !== null){
+            $this->paidLead = $paidLead;
+            $this->setLeashHolder($knot);
+        }elseif($paidLead){
             $this->world->dropItem($this->position, new Item(ItemIds::LEAD));
         }
 

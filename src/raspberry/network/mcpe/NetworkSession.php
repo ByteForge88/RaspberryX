@@ -98,6 +98,7 @@ use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\object\AreaEffectCloud;
 use raspberry\entity\object\Boat;
 use raspberry\entity\object\ItemEntity;
+use raspberry\entity\object\LeashKnot;
 use raspberry\entity\object\Minecart;
 use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\object\FallingBlock;
@@ -841,6 +842,30 @@ class NetworkSession{
             return;
         }
 
+        if($entity instanceof LeashKnot){
+            $position = $entity->getPosition();
+            $packet = new AddActorPacket();
+            $packet->actorRuntimeId = $entity->getId();
+            $packet->type = $entity->getNetworkTypeId();
+            $packet->x = $position->x;
+            $packet->y = $position->y;
+            $packet->z = $position->z;
+            $packet->metadata->setFloat(EntityMetadata::KEY_SCALE, 1.0);
+            $packet->metadata->setFloat(EntityMetadata::KEY_WIDTH, $entity->getWidth());
+            $packet->metadata->setFloat(EntityMetadata::KEY_HEIGHT, $entity->getHeight());
+            $this->sendDataPacket($packet);
+
+            if($this->player !== null){
+                foreach($entity->getLeashedMobs() as $mob){
+                    if(isset($mob->getViewers()[$this->player->getId()])){
+                        $this->sendDataPacket(SetActorDataPacket::create($mob->getId(), $mob->createMetadata(), $entity->getWorld()->getCurrentTick()));
+                    }
+                }
+            }
+
+            return;
+        }
+
         if($entity instanceof Painting){
             $position = $entity->getPosition();
             $this->sendDataPacket(AddPaintingPacket::create($entity->getId(), $position->x, $position->y, $position->z, Facing::toLegacyDirection($entity->getFacing()), $entity->getMotive()->value));
@@ -1338,6 +1363,7 @@ class NetworkSession{
             $target = $player->getWorld()->getEntity($packet->targetActorRuntimeId);
             $player->setInteractText(match(true){
                 $target instanceof Mob && $this->canInteractWith($player, $target) => $target->getLeashInteractText($player) ?? $target->getInteractText($player),
+                $target instanceof LeashKnot && $this->canInteractWith($player, $target) => "action.interact.unleash",
                 $target instanceof Vehicle => $target->getInteractText($player),
                 default => ""
             });
@@ -1463,7 +1489,7 @@ class NetworkSession{
             if($player->getVehicle() === $target){
                 $player->setInteractText("");
             }
-        }elseif($data->action === UseItemOnEntityData::ACTION_INTERACT && $target instanceof Mob && $this->canInteractWith($player, $target)){
+        }elseif($data->action === UseItemOnEntityData::ACTION_INTERACT && ($target instanceof Mob || $target instanceof LeashKnot) && $this->canInteractWith($player, $target)){
             $event = new PlayerInteractEntityEvent($player, $target, $player->getInventory()->getItemInHand());
             $event->call();
 
@@ -1472,15 +1498,18 @@ class NetworkSession{
                 return;
             }
 
-            if($target->onLeashInteract($player) || $target->onInteract($player)){
+            $handled = $target instanceof LeashKnot ? $target->interact($player) : ($target->onLeashInteract($player) || $target->onInteract($player));
+
+            if($handled){
                 $player->swingArm(AnimatePacket::SWING_INTERACT);
-                $player->setInteractText($target->getLeashInteractText($player) ?? $target->getInteractText($player));
+                $player->setInteractText($target instanceof Mob ? ($target->getLeashInteractText($player) ?? $target->getInteractText($player)) : "");
             }
         }
     }
 
-    private function canInteractWith(Player $player, Mob $mob) : bool{
-        return !$player->isDead() && $mob->isAlive() && $player->getGameMode()->allowsInteraction() && $mob->distanceToBox($player->getEyePosition()) <= Mob::INTERACT_REACH;
+    private function canInteractWith(Player $player, Mob|LeashKnot $target) : bool{
+        return !$player->isDead() && !$target->isClosed() && ($target instanceof LeashKnot || $target->isAlive()) &&
+            $player->getGameMode()->allowsInteraction() && $target->distanceToBox($player->getEyePosition()) <= Mob::INTERACT_REACH;
     }
 
     /**
