@@ -33,23 +33,35 @@ const SCAFFOLDING: u16 = CLIMBABLE | (6 << 5);
 
 const FULL: u16 = 16;
 
-static FLAGS: RwLock<Option<Arc<HashMap<u32, u16>>>> = RwLock::new(None);
+pub const BOX_SCALE: f64 = 32.0;
+pub type Shape = [[u8; 6]; 3];
 
-pub fn table() -> Arc<HashMap<u32, u16>> {
-    let guard = FLAGS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+#[derive(Clone)]
+pub struct Block {
+    flags: u16,
+    shape: Shape,
+}
+
+const AIR_BLOCK: Block = Block { flags: 0, shape: [[0; 6]; 3] };
+const FULL_BLOCK: Block = Block { flags: FULL, ..AIR_BLOCK };
+const WATER_BLOCK: Block = Block { flags: WATER, ..AIR_BLOCK };
+
+static BLOCKS: RwLock<Option<Arc<HashMap<u32, Block>>>> = RwLock::new(None);
+
+pub fn table() -> Arc<HashMap<u32, Block>> {
+    let guard = BLOCKS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     guard.clone().unwrap_or_default()
 }
 
-pub fn learn(entries: impl Iterator<Item = (u32, u16)>) {
-    let mut guard = FLAGS.write().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut table = guard.as_deref().cloned().unwrap_or_default();
-    table.extend(entries);
-    *guard = Some(Arc::new(table));
+pub fn learn(entries: impl Iterator<Item = (u32, u16, Shape)>) {
+    let mut guard = BLOCKS.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let table = guard.get_or_insert_with(Arc::default);
+    Arc::make_mut(table).extend(entries.map(|(state, flags, shape)| (state, Block { flags, shape })));
 }
 
 pub struct View {
     chunks: HashMap<(i32, i32), Chunk>,
-    flags: Arc<HashMap<u32, u16>>,
+    blocks: Arc<HashMap<u32, Block>>,
     light: Arc<HashMap<u32, light::Props>>,
     liquids: Arc<liquid::Table>,
     unknown: RefCell<Vec<u32>>,
@@ -59,8 +71,8 @@ pub struct View {
 unsafe impl Send for View {}
 
 impl View {
-    pub fn new(chunks: HashMap<(i32, i32), Chunk>, flags: Arc<HashMap<u32, u16>>) -> Self {
-        View { chunks, flags, light: light::table(), liquids: liquid::table(), unknown: RefCell::new(Vec::new()), last: Cell::new(None) }
+    pub fn new(chunks: HashMap<(i32, i32), Chunk>, blocks: Arc<HashMap<u32, Block>>) -> Self {
+        View { chunks, blocks, light: light::table(), liquids: liquid::table(), unknown: RefCell::new(Vec::new()), last: Cell::new(None) }
     }
 
     pub fn is_loaded(&self, x: i32, z: i32) -> bool {
@@ -83,12 +95,12 @@ impl View {
         Some(chunk)
     }
 
-    fn lookup(&self, state: u32) -> u16 {
-        match self.flags.get(&state) {
-            Some(flags) => *flags,
+    fn lookup(&self, state: u32) -> &Block {
+        match self.blocks.get(&state) {
+            Some(block) => block,
             None => {
                 if matches!(self.liquids.kind(state), liquid::WATER | liquid::FLOWING_WATER | liquid::WATERY | liquid::BUBBLE_COLUMN) {
-                    return WATER;
+                    return &WATER_BLOCK;
                 }
 
                 let mut unknown = self.unknown.borrow_mut();
@@ -96,31 +108,35 @@ impl View {
                 if unknown.len() < 4096 && !unknown.contains(&state) {
                     unknown.push(state);
                 }
-                FULL
+                &FULL_BLOCK
             }
         }
     }
 
     pub fn block(&self, x: i32, y: i32, z: i32) -> u16 {
+        self.block_shape(x, y, z).0
+    }
+
+    pub fn block_shape(&self, x: i32, y: i32, z: i32) -> (u16, &Shape) {
         if !(MIN_Y..=MAX_Y).contains(&y) {
-            return 0;
+            return (AIR_BLOCK.flags, &AIR_BLOCK.shape);
         }
 
         let Some(chunk) = self.chunk(x >> 4, z >> 4) else {
-            return FULL;
+            return (FULL_BLOCK.flags, &FULL_BLOCK.shape);
         };
 
         let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
         let state = chunk.get_block(lx, y, lz, 0);
-        let mut flags = if state == chunk.air { 0 } else { self.lookup(state) };
-
+        let block = if state == chunk.air { &AIR_BLOCK } else { self.lookup(state) };
         let water = chunk.get_block(lx, y, lz, 1);
+        let mut flags = block.flags;
 
         if water != chunk.air {
-            flags |= self.lookup(water) & WATER;
+            flags |= self.lookup(water).flags & WATER;
         }
 
-        flags
+        (flags, &block.shape)
     }
 
     pub fn take_unknown(&self) -> Vec<u32> {

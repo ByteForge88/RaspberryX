@@ -44,7 +44,7 @@ use FFI\CData;
  * @method int rx_mobs_new(int $seed)
  * @method void rx_mobs_free(int $world)
  * @method void rx_mobs_chunk(int $world, int $chunk_x, int $chunk_z, int $chunk)
- * @method void rx_mobs_blocks(?CData $states, ?CData $flags, int $count)
+ * @method void rx_mobs_blocks(?CData $states, ?CData $flags, ?CData $shapes, int $count)
  * @method int rx_mobs_tick(int $world, string|CData|null $input, int $length)
  * @method void rx_random_tick_blocks(?CData $states, int $count)
  * @method int rx_random_tick(?CData $chunks, int $count, int $per_subchunk, int $seed, ?CData $out, ?CData $out_length)

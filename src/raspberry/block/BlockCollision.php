@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace raspberry\block;
 
+use raspberry\math\Facing;
+
 use function preg_match;
+use function str_ends_with;
 
 class BlockCollision{
+
+    /** collision boxes use thirty-seconds of a block */
+    public const int BOX_SCALE = 32;
 
     //since we aren't using objects for blocks/items, but it still faster than pocketmine
     private const string PASSABLE = '/^minecraft:(' .
@@ -25,7 +31,7 @@ class BlockCollision{
     '\w*glass(_pane)?|\w*leaves(_flowered)?|\w+_slab|\w*stairs|\w*fence(_gate)?|\w*_wall|\w*door|\w*trapdoor|\w*bars|\w*chain|' .
     '\w*chest|\w*shulker_box|\w*bed|\w*cake|\w*anvil|\w*lantern|cauldron|hopper|brewing_stand|enchanting_table|end_rod|\w*lightning_rod|' .
     'flower_pot|\w+_skull|\w+_head|bell|\w*campfire|daylight_detector(_inverted)?|conduit|beacon|ice|frosted_ice|slime|honey_block|scaffolding|' .
-    'cactus|chorus_\w+|grindstone|stonecutter_block|lectern|composter|\w*amethyst_(bud|cluster)|pointed_dripstone|\w*azalea|big_dripleaf|' .
+    'cactus|chorus_\w+|grindstone|stonecutter_block|lectern|composter|\w*amethyst_(bud|cluster)|pointed_dripstone|\w*azalea|big_dripleaf|waterlily|' .
     'bamboo|sea_pickle|turtle_egg|sniffer_egg|(glow_)?frame|heavy_core|decorated_pot|mob_spawner|trial_spawner|vault|\w*copper_grate|' .
     'piston_arm_collision|sticky_piston_arm_collision|moving_block|end_portal_frame|dragon_egg|\w*candle|\w+_shelf|crafter|' .
     '(powered|unpowered)_(repeater|comparator)|\w*_hanging_sign|frog_spawn|mangrove_roots|\w*copper_golem_statue|creaking_heart' .
@@ -54,5 +60,47 @@ class BlockCollision{
         $name = $block->getName();
 
         return self::$fullCache[$name] ??= self::isSolid($block) && preg_match(self::NOT_FULL, $name) !== 1;
+    }
+
+    /**
+     * Collision boxes in local coordinates. Null uses the caller's usual block shape.
+     *
+     * @return list<array{int, int, int, int, int, int}>|null
+     */
+    public static function getBoxes(BlockState $block) : ?array{
+        $name = $block->getName();
+
+        if($name === BlockIds::WATERLILY){
+            return [[2, 0, 2, 30, 3, 30]];
+        }
+
+        if(str_ends_with($name, "fence_gate") && $block->hasProperty(BlockProperties::OPEN_BIT) && $block->hasProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION)){
+            if($block->getProperty(BlockProperties::OPEN_BIT) === true){
+                return [];
+            }
+
+            $facing = Facing::fromName($block->getProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION));
+            return Facing::axis($facing) === "z" ? [[0, 0, 12, 32, 48, 20]] : [[12, 0, 0, 20, 48, 32]];
+        }
+
+        if(!str_ends_with($name, "_fence") || !$block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH)){
+            return null;
+        }
+
+        $boxes = [[12, 0, 12, 20, 48, 20]];
+        $north = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH);
+        $south = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_SOUTH);
+        $west = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_WEST);
+        $east = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_EAST);
+
+        if($north || $south){
+            $boxes[] = [12, 0, $north ? 0 : 12, 20, 48, $south ? 32 : 20];
+        }
+
+        if($west || $east){
+            $boxes[] = [$west ? 0 : 12, 0, 12, $east ? 32 : 20, 48, 20];
+        }
+
+        return $boxes;
     }
 }

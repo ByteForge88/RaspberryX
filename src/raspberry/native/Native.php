@@ -20,7 +20,7 @@ use const PHP_OS_FAMILY;
 class Native{
 
     /** the library has to speak this version of the functions below */
-    public const int ABI_VERSION = 2;
+    public const int ABI_VERSION = 3;
 
     private const string HEADER = <<<'C'
         uint32_t rx_version(void);
@@ -65,7 +65,7 @@ class Native{
         uint64_t rx_mobs_new(int64_t seed);
         void rx_mobs_free(uint64_t world);
         void rx_mobs_chunk(uint64_t world, int32_t chunk_x, int32_t chunk_z, uint64_t chunk);
-        void rx_mobs_blocks(const uint32_t* states, const uint16_t* flags, size_t count);
+        void rx_mobs_blocks(const uint32_t* states, const uint16_t* flags, const uint8_t (*shapes)[3][6], size_t count);
         uint64_t rx_mobs_tick(uint64_t world, const char* input, size_t length);
         
         void rx_random_tick_blocks(const uint32_t* states, size_t count);

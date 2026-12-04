@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chunk::{Chunk, Storage, SubChunk, MAX_LAYERS, SIZE, SUBCHUNKS};
 
 /// Bumped whenever a function below changes, PHP refuses a library it does not know.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 struct Entry {
     chunk: Chunk,
@@ -488,14 +488,15 @@ pub extern "C" fn rx_mobs_chunk(world: u64, chunk_x: i32, chunk_z: i32, chunk: u
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_mobs_blocks(states: *const u32, flags: *const u16, count: usize) {
-    if states.is_null() || flags.is_null() || count == 0 {
+pub unsafe extern "C" fn rx_mobs_blocks(states: *const u32, flags: *const u16, shapes: *const mob::blocks::Shape, count: usize) {
+    if states.is_null() || flags.is_null() || shapes.is_null() || count == 0 {
         return;
     }
 
     let states = std::slice::from_raw_parts(states, count);
     let flags = std::slice::from_raw_parts(flags, count);
-    let _ = catch_unwind(|| mob::blocks::learn(states.iter().copied().zip(flags.iter().copied())));
+    let shapes = std::slice::from_raw_parts(shapes, count);
+    let _ = catch_unwind(|| mob::blocks::learn((0..count).map(|i| (states[i], flags[i], shapes[i]))));
 }
 
 #[no_mangle]

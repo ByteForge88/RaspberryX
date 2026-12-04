@@ -37,6 +37,8 @@ class MovementCheck{
 
     private const int FLOAT_TICKS = 80;
 
+    private const float COLLISION_MARGIN = 0.001;
+
     public const int GRACE_TICKS = 5;
 
     private Player $player;
@@ -222,45 +224,60 @@ class MovementCheck{
     }
 
     private function standsNear(Vector3 $position) : bool{
-        $world = $this->player->getWorld();
-        $y = (int) floor($position->y - 0.6);
-
-        if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y){
-            return false;
-        }
-
-        foreach([-0.4, 0.4] as $ox){
-            foreach([-0.4, 0.4] as $oz){
-                $x = (int) floor($position->x + $ox);
-                $z = (int) floor($position->z + $oz);
-
-                if($world->isChunkLoaded($x >> 4, $z >> 4) && BlockCollision::isSolid($world->getBlock($x, $y, $z))){
-                    return true;
-                }
-
-                if($world->isChunkLoaded($x >> 4, $z >> 4) && BlockCollision::isSolid($world->getBlock($x, (int) floor($position->y - 0.05), $z))){
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return $this->touchesBlock($position, 0.4, $position->y - 0.6, $position->y + self::COLLISION_MARGIN, true);
     }
 
     private function collides(Vector3 $position) : bool{
         $player = $this->player;
-        $world = $player->getWorld();
         $height = $player->isSwimming() ? 0.6 : ($player->isSneaking() ? 1.5 : 1.8);
-        $half = 0.3 - 0.1;
 
-        for($x = (int) floor($position->x - $half); $x <= (int) floor($position->x + $half); ++$x){
-            for($z = (int) floor($position->z - $half); $z <= (int) floor($position->z + $half); ++$z){
-                if(!$world->isChunkLoaded($x >> 4, $z >> 4)){
+        return $this->touchesBlock($position, $player->getWidth() / 2 - self::COLLISION_MARGIN, $position->y + self::COLLISION_MARGIN, $position->y + $height - self::COLLISION_MARGIN, false);
+    }
+
+    private function touchesBlock(Vector3 $position, float $half, float $bottom, float $top, bool $support) : bool{
+        $world = $this->player->getWorld();
+        $minX = $position->x - $half;
+        $maxX = $position->x + $half;
+        $minZ = $position->z - $half;
+        $maxZ = $position->z + $half;
+        $minY = max(Chunk::MIN_Y, (int) floor($bottom) - 1);
+        $maxY = min(Chunk::MAX_Y, (int) floor($top));
+        $lo = (int) floor($support ? $bottom : $position->y + 0.1);
+        $hi = (int) floor($support ? $position->y - 0.05 : $top - 0.1 + self::COLLISION_MARGIN);
+
+        for($x = (int) floor($minX); $x <= (int) floor($maxX); ++$x){
+            for($z = (int) floor($minZ); $z <= (int) floor($maxZ); ++$z){
+                $chunk = $world->getChunk($x >> 4, $z >> 4);
+
+                if($chunk === null){
                     continue;
                 }
 
-                for($y = (int) floor($position->y + 0.1); $y <= (int) floor($position->y + $height - 0.1); ++$y){
-                    if($y >= Chunk::MIN_Y && $y <= Chunk::MAX_Y && BlockCollision::isFullCube($world->getBlock($x, $y, $z))){
+                for($y = $minY; $y <= $maxY; ++$y){
+                    $block = $chunk->getBlock($x & 15, $y, $z & 15);
+                    $boxes = BlockCollision::getBoxes($block);
+
+                    if($boxes !== null){
+                        $scale = BlockCollision::BOX_SCALE;
+
+                        foreach($boxes as [$bx, $by, $bz, $ex, $ey, $ez]){
+                            if($maxX > $x + $bx / $scale && $minX < $x + $ex / $scale &&
+                                $top > $y + $by / $scale && $bottom < $y + $ey / $scale &&
+                                $maxZ > $z + $bz / $scale && $minZ < $z + $ez / $scale){
+                                return true;
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if($support && ($y === $lo || $y === $hi) && BlockCollision::isSolid($block)){
+                        return true;
+                    }
+
+                    // Keep the usual validation margin for the full blocks the client already clips against.
+                    if(!$support && $y >= $lo && $y <= $hi && $minX + 0.1 < $x + 1 && $maxX - 0.1 >= $x &&
+                        $minZ + 0.1 < $z + 1 && $maxZ - 0.1 >= $z && BlockCollision::isFullCube($block)){
                         return true;
                     }
                 }

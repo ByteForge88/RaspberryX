@@ -92,6 +92,7 @@ class MobBlocks{
             $name === "minecraft:grass_block" => self::FULL | self::GRASS_BLOCK,
             $name === "minecraft:cactus" || $name === "minecraft:magma" => self::FULL | self::DAMAGE,
             $name === "minecraft:campfire" || $name === "minecraft:soul_campfire" => 7 | (self::property($state, "extinguished") === false ? self::DAMAGE : 0),
+            $name === BlockIds::WATERLILY => 2,
             preg_match(self::FENCES, $name) === 1 => $open ? 0 : 24,
             preg_match(self::DOORS, $name) === 1 => $open ? 0 : (self::property($state, "upside_down_bit") === false ? 3 : self::FULL),
             preg_match(self::SLABS, $name) === 1 && preg_match('/double/', $name) !== 1 => self::property($state, "minecraft:vertical_half") === "top" ? self::FULL : 8,
@@ -124,12 +125,20 @@ class MobBlocks{
         $ffi = Native::get();
         $states = $ffi->new("uint32_t[{$count}]");
         $flags = $ffi->new("uint16_t[{$count}]");
+        $shapes = $ffi->new("uint8_t[{$count}][3][6]");
 
         foreach($stateIds as $index => $id){
+            $state = BlockStateIds::fromId($id);
             $states[$index] = $id;
-            $flags[$index] = self::describe(BlockStateIds::fromId($id));
+            $flags[$index] = self::describe($state);
+
+            foreach(BlockCollision::getBoxes($state) ?? [] as $box => $bounds){
+                foreach($bounds as $coordinate => $value){
+                    $shapes[$index][$box][$coordinate] = $value;
+                }
+            }
         }
 
-        $ffi->rx_mobs_blocks($states, $flags, $count);
+        $ffi->rx_mobs_blocks($states, $flags, $shapes, $count);
     }
 }

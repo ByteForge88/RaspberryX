@@ -74,14 +74,22 @@ fn boxes_around(view: &View, area: &Box3, include_liquids: bool) -> CollisionBox
     for x in area[0].floor() as i32..=area[3].floor() as i32 {
         for z in area[2].floor() as i32..=area[5].floor() as i32 {
             for y in area[1].floor() as i32 - 1..=area[4].floor() as i32 {
-                let flags = view.block(x, y, z);
-                let mut height = blocks::height(flags);
+                let (flags, shape) = view.block_shape(x, y, z);
+                let liquid = include_liquids && flags & (blocks::WATER | blocks::LAVA) != 0;
+                let height = blocks::height(flags);
 
-                if include_liquids && flags & (blocks::WATER | blocks::LAVA) != 0 {
-                    height = height.max(1.0);
-                }
+                if shape[0][4] != 0 {
+                    let origin = [x as f64, y as f64, z as f64];
 
-                if height > 0.0 {
+                    for bounds in shape.iter().take_while(|bounds| bounds[4] != 0) {
+                        boxes.solid.push(std::array::from_fn(|axis| origin[axis % 3] + f64::from(bounds[axis]) / blocks::BOX_SCALE));
+                    }
+
+                    if liquid {
+                        boxes.solid.push([origin[0], origin[1], origin[2], origin[0] + 1.0, origin[1] + 1.0, origin[2] + 1.0]);
+                    }
+                } else if height > 0.0 || liquid {
+                    let height = if liquid { height.max(1.0) } else { height };
                     boxes.solid.push([x as f64, y as f64, z as f64, x as f64 + 1.0, y as f64 + height, z as f64 + 1.0]);
                 } else if flags & blocks::CLIMBABLE != 0 {
                     if blocks::is_scaffolding(flags) {
