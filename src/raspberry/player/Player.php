@@ -1022,6 +1022,13 @@ class Player extends Human implements CommandSender{
         return $this->dead;
     }
 
+    public function kill() : void{
+        if($this->isAlive() && !$this->dead){
+            $this->lastDamageSource = new DamageSource(DamageSource::CAUSE_SUICIDE, $this->getHealth());
+            parent::kill();
+        }
+    }
+
     public function killWithCause(string $cause) : void{
         if(!$this->dead && $this->isAlive()){
             $this->deathCause = $cause;
@@ -1101,21 +1108,24 @@ class Player extends Human implements CommandSender{
             return false;
         }
 
-        $totem = $this->offHandInventory->getItem(0);
+        $inventory = $this->offHandInventory;
+        $slot = 0;
+        $totem = $inventory->getItem($slot);
 
-        if($totem->getId() === ItemIds::TOTEM_OF_UNDYING){
-            $totem->pop();
-            $this->offHandInventory->setItem(0, $totem);
-        }else{
-            $totem = $this->inventory->getItemInHand();
-
-            if($totem->getId() !== ItemIds::TOTEM_OF_UNDYING){
-                return false;
-            }
-
-            $totem->pop();
-            $this->inventory->setItemInHand($totem);
+        if($totem->getId() !== ItemIds::TOTEM_OF_UNDYING){
+            $inventory = $this->inventory;
+            $slot = $this->inventory->getHeldSlot();
+            $totem = $inventory->getItem($slot);
         }
+
+        if($totem->getId() !== ItemIds::TOTEM_OF_UNDYING){
+            return false;
+        }
+
+        // Let the activation animation start while the client can still see the held totem.
+        $this->broadcastNear($this, ActorEventPacket::create($this->id, ActorEventPacket::TOTEM_ACTIVATE));
+        $totem->pop();
+        $inventory->setItem($slot, $totem);
 
         $this->setHealth(1.0);
         $this->effects->clear();
@@ -1123,7 +1133,6 @@ class Player extends Human implements CommandSender{
         $this->effects->add(new EffectInstance(Effect::REGENERATION, 900, 1));
         $this->effects->add(new EffectInstance(Effect::FIRE_RESISTANCE, 800, 0));
         $this->effects->add(new EffectInstance(Effect::ABSORPTION, 100, 1));
-        $this->broadcastNear($this, ActorEventPacket::create($this->id, ActorEventPacket::TOTEM_ACTIVATE));
         $this->broadcastNear($this, LevelEventPacket::create(LevelEvent::SOUND_TOTEM_USED, $this->position->x, $this->position->y, $this->position->z));
 
         return true;

@@ -92,7 +92,7 @@ class InventoryManager implements InventoryListener{
         $key = spl_object_id($inventory);
 
         if(isset($this->windows[$key])){
-            $this->session->sendDataPacket(InventorySlotPacket::create($this->windows[$key], $slot + $this->offsets[$key], $this->toInstance($inventory, $slot, $inventory->getItem($slot))));
+            $this->sendSlotUpdate($this->windows[$key], $slot + $this->offsets[$key], $this->toInstance($inventory, $slot, $inventory->getItem($slot)));
         }
     }
 
@@ -196,7 +196,7 @@ class InventoryManager implements InventoryListener{
             return;
         }
 
-        $this->session->sendDataPacket(InventorySlotPacket::create($this->windows[$key], $slot + $this->offsets[$key], $this->toInstance($inventory, $slot, $item)));
+        $this->sendSlotUpdate($this->windows[$key], $slot + $this->offsets[$key], $this->toInstance($inventory, $slot, $item));
         $this->onVisibleChange($inventory, $slot);
     }
 
@@ -248,6 +248,16 @@ class InventoryManager implements InventoryListener{
         $instance = $this->session->toItemInstance($item);
         $instance->stackNetworkId = $instance->stack->isEmpty() ? 0 : $this->getStackId($inventory, $slot);
         return $instance;
+    }
+
+    private function sendSlotUpdate(int $windowId, int $slot, ItemInstance $item) : void{
+        if($windowId === InventoryContentPacket::WINDOW_OFFHAND){
+            // Bedrock can ignore a single-slot update for the offhand.
+            $this->session->sendDataPacket(InventoryContentPacket::create($windowId, [$item]));
+            return;
+        }
+
+        $this->session->sendDataPacket(InventorySlotPacket::create($windowId, $slot, $item));
     }
 
     /**
