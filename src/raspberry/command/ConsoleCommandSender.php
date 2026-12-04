@@ -14,6 +14,8 @@ use raspberry\permission\PermissionManager;
 use raspberry\utils\Logger;
 use raspberry\utils\TextFormat;
 
+use raspberry\Server;
+
 class ConsoleCommandSender implements CommandSender{
     use PermissibleTrait;
 
@@ -27,6 +29,10 @@ class ConsoleCommandSender implements CommandSender{
         $this->logger = $logger;
         $this->permissionManager = $permissionManager;
         $this->language = $language;
+    }
+
+    public function getServer() : Server{
+        return Server::getInstance();
     }
 
     public function getName() : string{

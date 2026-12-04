@@ -26,6 +26,7 @@ use raspberry\event\player\PlayerExperienceChangeEvent;
 use raspberry\event\player\PlayerGameModeChangeEvent;
 use raspberry\event\player\PlayerJumpEvent;
 use raspberry\event\player\PlayerKickEvent;
+use raspberry\event\player\PlayerTransferEvent;
 use raspberry\event\player\PlayerRespawnEvent;
 use raspberry\event\player\PlayerToggleFlightEvent;
 use raspberry\event\player\PlayerToggleSneakEvent;
@@ -90,6 +91,8 @@ use raspberry\utils\UUID;
 use raspberry\world\Chunk;
 use raspberry\world\Dimension;
 use raspberry\world\World;
+
+use raspberry\Server;
 use raspberry\world\Difficulty;
 use raspberry\world\WorldManager;
 
@@ -756,6 +759,10 @@ class Player extends Human implements CommandSender{
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->sendArmor($this);
         }
+    }
+
+    public function getServer() : Server{
+        return $this->session->getServer();
     }
 
     public function getNetworkSession() : NetworkSession{
@@ -2024,6 +2031,17 @@ class Player extends Human implements CommandSender{
     /**
      * Disconnects the player and shows $reason on their screen. False when a plugin stopped it.
      */
+    public function transfer(string $address, int $port = 19132, ?string $message = null) : bool{
+        if(!$this->session->isConnected()){
+            return false;
+        }
+
+        $event = new PlayerTransferEvent($this, $address, $port, $message ?? "Transferred to another server");
+        $event->call();
+
+        return !$event->isCancelled() && $this->session->transfer($event->getAddress(), $event->getPort(), $event->getMessage());
+    }
+
     public function kick(string $reason) : bool{
         $event = new PlayerKickEvent($this, $reason);
         $event->call();
@@ -2181,6 +2199,12 @@ class Player extends Human implements CommandSender{
         return $this->isOp() ? PermissionLevel::OPERATOR : PermissionLevel::PUBLIC;
     }
 
+    protected function onPermissionsChanged() : void{
+        if($this->session->getState() === NetworkSession::STATE_IN_GAME){
+            $this->session->sendAvailableCommands();
+        }
+    }
+
     protected function getPermissionManager() : PermissionManager{
         return $this->session->getServer()->getPermissionManager();
     }
@@ -2190,6 +2214,7 @@ class Player extends Human implements CommandSender{
             return;
         }
 
+        $this->clearPermissionAttachments();
         $this->wake();
         $this->vehicle?->removePassenger($this, null, true);
 

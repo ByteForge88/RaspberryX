@@ -529,6 +529,10 @@ class World{
         return $this->metadata->name;
     }
 
+    public function getSeed() : int{
+        return $this->metadata->seed;
+    }
+
     public function getMetadata() : WorldMetadata{
         return $this->metadata;
     }
@@ -966,7 +970,7 @@ class World{
      * Shows a named particle effect (a ParticleEffect constant) to the players nearby.
      */
     public function addParticle(float $x, float $y, float $z, string $particle) : void{
-        $this->broadcastPacket((int) floor($x), (int) floor($z), SpawnParticleEffectPacket::create($particle, $x, $y, $z));
+        $this->broadcastPacket((int) floor($x), (int) floor($z), SpawnParticleEffectPacket::create($particle, $x, $y, $z, $this->getDimension()->value));
     }
 
     /**

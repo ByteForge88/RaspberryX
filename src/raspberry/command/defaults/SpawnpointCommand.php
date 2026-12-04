@@ -24,7 +24,7 @@ class SpawnpointCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("spawnpoint");
         $this->setDescription("commands.spawnpoint.description");
-        $this->setPermission("raspberry.command.spawnpoint");
+        $this->setPermissions(["raspberry.command.spawnpoint.self", "raspberry.command.spawnpoint.other"]);
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new TargetArgument("player", true));
@@ -33,7 +33,7 @@ class SpawnpointCommand extends CommandBuilder{
     }
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
-        $players = $this->targetsOrSelf($sender, $args, "player");
+        $players = $this->filterPermittedTargets($sender, $this->targetsOrSelf($sender, $args, "player"));
 
         foreach($players as $player){
             $position = $args["spawnPos"] ?? $player->getPosition();

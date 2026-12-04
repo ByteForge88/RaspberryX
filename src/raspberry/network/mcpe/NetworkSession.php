@@ -61,6 +61,9 @@ use raspberry\network\mcpe\protocol\DeathInfoPacket;
 use raspberry\network\mcpe\protocol\MovePlayerPacket;
 use raspberry\network\mcpe\protocol\RespawnPacket;
 use raspberry\network\mcpe\protocol\SetSpawnPositionPacket;
+use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
+use raspberry\network\mcpe\protocol\SetDifficultyPacket;
+use raspberry\network\mcpe\protocol\TransferPacket;
 use raspberry\network\mcpe\protocol\UpdateAbilitiesPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
 use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
@@ -132,6 +135,7 @@ use InvalidArgumentException;
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
+use raspberry\player\GameMode;
 use raspberry\player\Player;
 use raspberry\player\MovementCheck;
 
@@ -140,6 +144,7 @@ use raspberry\Server;
 use raspberry\nbt\NbtException;
 
 use raspberry\world\Chunk;
+use raspberry\world\Difficulty;
 use raspberry\world\Dimension;
 use raspberry\world\World;
 use raspberry\world\generator\GeneratorFactory;
@@ -628,6 +633,19 @@ class NetworkSession{
         $this->disconnectAtTick = $this->server->getCurrentTick() + self::DISCONNECT_DELAY_TICKS;
     }
 
+    public function transfer(string $address, int $port = 19132, ?string $reason = null) : bool{
+        if($this->state !== self::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->sendDataPacket(TransferPacket::create($address, $port), true);
+        $this->closeReason = $reason ?? "Transferred to another server";
+        $this->state = self::STATE_DISCONNECTING;
+        $this->disconnectAtTick = $this->server->getCurrentTick() + self::DISCONNECT_DELAY_TICKS;
+
+        return true;
+    }
+
     /**
      * Called every server tick.
      */
@@ -689,6 +707,14 @@ class NetworkSession{
         $this->player?->close();
         $this->resourcePacks = null;
         $this->forgetChunks();
+    }
+
+    public function syncWorldDifficulty(int $difficulty) : void{
+        $this->sendDataPacket(SetDifficultyPacket::create(Difficulty::from($difficulty)->value));
+    }
+
+    public function syncDefaultGameMode(GameMode $mode) : void{
+        $this->sendDataPacket(SetDefaultGameTypePacket::create($mode->value));
     }
 
     public function sendGameMode() : void{

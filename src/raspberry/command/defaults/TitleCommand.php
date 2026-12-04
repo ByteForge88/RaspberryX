@@ -24,7 +24,7 @@ class TitleCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("title");
         $this->setDescription("commands.title.description");
-        $this->setPermission("raspberry.command.title");
+        $this->setPermissions(["raspberry.command.title.self", "raspberry.command.title.other"]);
 
         $player = new TargetArgument("player");
 
@@ -55,7 +55,7 @@ class TitleCommand extends CommandBuilder{
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         /** @var list<Player> $players */
-        $players = $args["player"];
+        $players = $this->filterPermittedTargets($sender, $args["player"]);
 
         foreach($players as $player){
             match(true){

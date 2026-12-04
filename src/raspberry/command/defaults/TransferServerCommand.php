@@ -12,12 +12,9 @@ use raspberry\command\ParameterBuilder;
 use raspberry\command\argument\IntArgument;
 use raspberry\command\argument\StringArgument;
 
-use raspberry\network\mcpe\protocol\TransferPacket;
-
-use raspberry\player\AccessControl;
 use raspberry\player\Player;
 
-use function preg_match;
+use InvalidArgumentException;
 
 class TransferServerCommand extends CommandBuilder{
 
@@ -37,14 +34,10 @@ class TransferServerCommand extends CommandBuilder{
             throw new CommandException("command.manage.transfer.player");
         }
 
-        $address = $args["address"];
-        $port = $args["port"] ?? 19132;
-
-        if($port < 1 || $port > 65535 || (AccessControl::normalizeIp($address) === null &&
-            preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.?$/iD', $address) !== 1)){
+        try{
+            $sender->transfer($args["address"], $args["port"] ?? 19132);
+        }catch(InvalidArgumentException){
             throw new CommandException("command.manage.transfer.invalid");
         }
-
-        $sender->getNetworkSession()->sendDataPacket(TransferPacket::create($address, $port));
     }
 }

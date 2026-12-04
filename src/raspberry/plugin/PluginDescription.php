@@ -49,7 +49,7 @@ class PluginDescription{
 
     private string $srcNamespacePrefix;
 
-    /** @var array<string, array{description: string, usage: string, permission: ?string, aliases: list<string>}> */
+    /** @var array<string, array{description: string, usage: string, permission: ?string, permissionMessage: ?string, aliases: list<string>}> */
     private array $commands = [];
 
     /** @var array<string, mixed> */
@@ -117,6 +117,7 @@ class PluginDescription{
                 "description" => self::optionalString($properties, "description"),
                 "usage" => self::optionalString($properties, "usage"),
                 "permission" => isset($properties["permission"]) ? self::optionalString($properties, "permission") : null,
+                "permissionMessage" => isset($properties["permission-message"]) ? self::optionalString($properties, "permission-message") : null,
                 "aliases" => self::stringList($properties, "aliases")
             ];
         }
@@ -214,7 +215,7 @@ class PluginDescription{
     }
 
     /**
-     * @return array<string, array{description: string, usage: string, permission: ?string, aliases: list<string>}>
+     * @return array<string, array{description: string, usage: string, permission: ?string, permissionMessage: ?string, aliases: list<string>}>
      */
     public function getCommands() : array{
         return $this->commands;

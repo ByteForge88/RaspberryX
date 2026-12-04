@@ -21,19 +21,23 @@ enum PermissionLevel : string{
     /** only the server console ("default: console") */
     case CONSOLE = "console";
 
+    case NOT_OPERATOR = "notop";
+
+    case DENIED = "false";
+
     /**
      * Reads a "default:" value. YAML turns an unquoted true into a boolean, so that is accepted too.
      */
     public static function fromValue(mixed $value) : self{
-        if($value === true){
-            return self::PUBLIC;
-        }
-
-        $level = is_string($value) ? self::tryFrom(strtolower($value)) : null;
+        $name = is_bool($value) ? ($value ? "true" : "false") : (is_string($value) ? strtolower($value) : "");
+        $level = match($name){
+            "operator", "admin", "isop", "isoperator", "isadmin" => self::OPERATOR,
+            "!op", "!operator", "!admin", "notoperator", "notadmin" => self::NOT_OPERATOR,
+            default => self::tryFrom($name)
+        };
 
         if($level === null){
-            $shown = is_bool($value) ? "false" : (is_string($value) ? "\"{$value}\"" : "this value");
-            throw new InvalidArgumentException("A permission default must be true, op or console, not {$shown}");
+            throw new InvalidArgumentException("A permission default must be true, false, op, notop or console");
         }
 
         return $level;
@@ -43,14 +47,12 @@ enum PermissionLevel : string{
      * True when a sender at this level gets a permission whose default is $required.
      */
     public function includes(self $required) : bool{
-        return $this->rank() >= $required->rank();
-    }
-
-    private function rank() : int{
-        return match($this){
-            self::PUBLIC => 0,
-            self::OPERATOR => 1,
-            self::CONSOLE => 2
+        return match($required){
+            self::PUBLIC => true,
+            self::OPERATOR => $this === self::OPERATOR || $this === self::CONSOLE,
+            self::CONSOLE => $this === self::CONSOLE,
+            self::NOT_OPERATOR => $this === self::PUBLIC,
+            self::DENIED => false
         };
     }
 }

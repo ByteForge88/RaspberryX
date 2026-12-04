@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\network\mcpe\convert;
 
-use raspberry\command\CommandBuilder;
+use raspberry\command\Command;
 use raspberry\command\CommandMap;
 use raspberry\command\CommandSender;
 
@@ -16,9 +16,7 @@ use raspberry\network\mcpe\protocol\types\command\CommandEnumData;
 use raspberry\network\mcpe\protocol\types\command\CommandOverloadData;
 use raspberry\network\mcpe\protocol\types\command\CommandParameterData;
 
-use raspberry\permission\PermissionLevel;
-
-use raspberry\player\Player;
+use raspberry\plugin\PluginOwned;
 
 use function array_unique;
 use function array_values;
@@ -33,12 +31,15 @@ class CommandDataAdapter{
         $names = [];
 
         foreach($commandMap->getCommands() as $command){
-            if($command->canUse($sender)){
-                $commands[] = $command;
+            if($command->getLabel() === "help" || !$command->canUse($sender) ||
+                ($command instanceof PluginOwned && !$command->getOwningPlugin()->isEnabled())){
+                continue;
+            }
 
-                foreach(self::getNames($commandMap, $command) as $name){
-                    $names[] = $name;
-                }
+            $commands[] = $command;
+
+            foreach(self::getNames($commandMap, $command) as $name){
+                $names[] = $name;
             }
         }
 
@@ -54,12 +55,6 @@ class CommandDataAdapter{
 
         foreach($commands as $command){
             $data = new CommandData($command->getLabel(), $command->getDescription());
-            $permission = $command->getPermission();
-
-            if($sender instanceof Player && $sender->isOp() && $permission !== null &&
-                $sender->getNetworkSession()->getServer()->getPermissionManager()->getDefault($permission) === PermissionLevel::OPERATOR){
-                $data->permission = CommandData::PERMISSION_GAME_DIRECTORS;
-            }
 
             $aliases = self::getNames($commandMap, $command);
 
@@ -72,11 +67,13 @@ class CommandDataAdapter{
                 $parameters = [];
 
                 foreach($overload as $argument){
-                    $parameters[] = new CommandParameterData(
+                    $parameter = new CommandParameterData(
                         $argument->getName(),
                         self::getParameterType($packet, $argument, $names, $enumIndices, $softEnumIndices, $postfixIndices),
                         $argument->isOptional()
                     );
+                    $parameter->options = $argument->getNetworkOptions();
+                    $parameters[] = $parameter;
                 }
 
                 $data->overloads[] = new CommandOverloadData($parameters);
@@ -91,7 +88,7 @@ class CommandDataAdapter{
     /**
      * @return list<string>
      */
-    private static function getNames(CommandMap $commandMap, CommandBuilder $command) : array{
+    private static function getNames(CommandMap $commandMap, Command $command) : array{
         $names = [$command->getLabel()];
 
         foreach($command->getAliases() as $alias){

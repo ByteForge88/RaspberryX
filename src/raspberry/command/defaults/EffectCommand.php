@@ -33,7 +33,7 @@ class EffectCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("effect");
         $this->setDescription("commands.effect.description");
-        $this->setPermission("raspberry.command.effect");
+        $this->setPermissions(["raspberry.command.effect.self", "raspberry.command.effect.other"]);
 
         $clear = new ParameterBuilder(0);
         $clear->addArgument(0, new TargetArgument("player"));
@@ -60,7 +60,7 @@ class EffectCommand extends CommandBuilder{
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         /** @var list<Player> $players */
-        $players = $args["player"];
+        $players = $this->filterPermittedTargets($sender, $args["player"]);
         /** @var Effect|null $effect */
         $effect = $args["effect"] ?? null;
 

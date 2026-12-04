@@ -75,6 +75,10 @@ abstract class Argument{
         return $this->getWordCount() === PHP_INT_MAX;
     }
 
+    public function getNetworkOptions() : int{
+        return 0;
+    }
+
     public function getEnum() : ?CommandEnum{
         return null;
     }

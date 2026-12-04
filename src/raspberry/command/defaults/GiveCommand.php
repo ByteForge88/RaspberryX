@@ -35,7 +35,7 @@ class GiveCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("give");
         $this->setDescription("commands.give.description");
-        $this->setPermission("raspberry.command.give");
+        $this->setPermissions(["raspberry.command.give.self", "raspberry.command.give.other"]);
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new TargetArgument("player"));
@@ -48,7 +48,7 @@ class GiveCommand extends CommandBuilder{
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         /** @var list<Player> $players */
-        $players = $args["player"];
+        $players = $this->filterPermittedTargets($sender, $args["player"]);
         $id = $args["itemName"];
         $amount = $args["amount"] ?? 1;
         $data = $args["data"] ?? 0;

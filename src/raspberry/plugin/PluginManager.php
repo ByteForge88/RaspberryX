@@ -12,7 +12,7 @@ use raspberry\event\RegisteredListener;
 use raspberry\event\plugin\PluginDisableEvent;
 use raspberry\event\plugin\PluginEnableEvent;
 
-use raspberry\command\CommandBuilder;
+use raspberry\command\Command;
 
 use raspberry\Server;
 use raspberry\ServerInfo;
@@ -292,15 +292,13 @@ class PluginManager{
         foreach($plugin->getDescription()->getCommands() as $name => $properties){
             $command = new PluginCommand($name, $plugin, $properties["description"], $properties["permission"], $properties["aliases"], $properties["usage"]);
 
+            $command->setPermissionMessage($properties["permissionMessage"]);
+
             try{
                 $this->addCommand($plugin, $command, $name);
             }catch(Throwable $exception){
                 $this->error($plugin->getName(), "could not register /{$name}: " . $exception->getMessage());
             }
-        }
-
-        if($plugin->getDescription()->getCommands() !== []){
-            $this->resendCommands();
         }
     }
 
@@ -309,21 +307,19 @@ class PluginManager{
      * name in front, like /urplugin:heal. It is removed when the plugin is disabled.
      *
      * @param PluginBase $plugin
-     * @param CommandBuilder $command
+     * @param Command $command
      * @param string|null $label
      * @return string
      */
-    public function registerCommand(PluginBase $plugin, CommandBuilder $command, ?string $label = null) : string{
+    public function registerCommand(PluginBase $plugin, Command $command, ?string $label = null) : string{
         if($command instanceof PluginOwned && $command->getOwningPlugin() !== $plugin){
             throw new PluginException("/{$command->getName()} belongs to {$command->getOwningPlugin()->getName()}, not {$plugin->getName()}");
         }
 
-        $label = $this->addCommand($plugin, $command, $label);
-        $this->resendCommands();
-        return $label;
+        return $this->addCommand($plugin, $command, $label);
     }
 
-    private function addCommand(PluginBase $plugin, CommandBuilder $command, ?string $label) : string{
+    private function addCommand(PluginBase $plugin, Command $command, ?string $label) : string{
         $taken = strtolower($label ?? $command->getName());
 
         if(!$this->server->getCommandMap()->register($plugin->getName(), $command, $label)){
@@ -334,22 +330,11 @@ class PluginManager{
         return $command->getLabel();
     }
 
-    /**
-     * Players online get the new list of commands for their suggestions.
-     */
-    private function resendCommands() : void{
-        foreach($this->server->getInGamePlayers() as $player){
-            $player->getNetworkSession()->sendAvailableCommands();
-        }
-    }
-
     private function unregisterCommands(PluginBase $plugin) : void{
         $commandMap = $this->server->getCommandMap();
-        $removed = false;
 
         foreach($this->registeredCommands[strtolower($plugin->getName())] ?? [] as $command){
             $commandMap->unregister($command);
-            $removed = true;
         }
 
         unset($this->registeredCommands[strtolower($plugin->getName())]);
@@ -357,12 +342,7 @@ class PluginManager{
         foreach($commandMap->getCommands() as $command){
             if($command instanceof PluginOwned && $command->getOwningPlugin() === $plugin){
                 $commandMap->unregister($command);
-                $removed = true;
             }
-        }
-
-        if($removed){
-            $this->resendCommands();
         }
     }
 

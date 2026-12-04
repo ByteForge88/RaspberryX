@@ -24,7 +24,8 @@ class GamemodeCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("gamemode");
         $this->setDescription("commands.gamemode.description");
-        $this->setPermission("raspberry.command.gamemode");
+        $this->setAliases(["gm"]);
+        $this->setPermissions(["raspberry.command.gamemode.self", "raspberry.command.gamemode.other"]);
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new GameModeArgument("gameMode"));
@@ -37,7 +38,7 @@ class GamemodeCommand extends CommandBuilder{
         $mode = $args["gameMode"] instanceof GameMode ? $args["gameMode"] : self::fromNumber($args["gameMode"]);
         $name = new Translation("createWorldScreen.gameMode." . $mode->getName());
 
-        foreach($this->targetsOrSelf($sender, $args, "player") as $player){
+        foreach($this->filterPermittedTargets($sender, $this->targetsOrSelf($sender, $args, "player")) as $player){
             $player->setGameMode($mode);
 
             if($player === $sender){

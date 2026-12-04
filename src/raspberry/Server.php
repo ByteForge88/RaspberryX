@@ -107,6 +107,7 @@ use raspberry\network\nethernet\NetherNetTransport;
 
 use raspberry\command\CommandEnum;
 use raspberry\command\CommandMap;
+use raspberry\command\SimpleCommandMap;
 use raspberry\command\CommandFeedback;
 use raspberry\command\CommandSender;
 use raspberry\command\ConsoleCommandSender;
@@ -176,6 +177,7 @@ use raspberry\player\PlayerDataStorage;
 
 use raspberry\plugin\PluginLoadOrder;
 use raspberry\plugin\PluginManager;
+use raspberry\plugin\PluginCommand;
 
 use raspberry\crafting\CraftingManager;
 use raspberry\inventory\CreativeInventory;
@@ -405,13 +407,13 @@ class Server{
 
         $this->registerPackets();
 
-        $this->permissionManager = new PermissionManager();
+        $this->permissionManager = new PermissionManager($this->updateCommands(...));
         $this->operatorList = new OperatorList(Path::join($this->dataPath, "ops.json"));
         $this->accessControl = new AccessControl(Path::join($this->dataPath, "access.json"));
         $this->playerDataStorage = new PlayerDataStorage(Path::join($this->dataPath, "players"));
         $this->registerPermissions();
 
-        $this->commandMap = new CommandMap($this);
+        $this->commandMap = new SimpleCommandMap($this);
         $this->playerNameSuggestions = new CommandEnum("RaspberryXPlayerName", [], true);
         $this->consoleSender = new ConsoleCommandSender($this->logger, $this->permissionManager, $this->language);
         $this->registerCommands();
@@ -487,12 +489,24 @@ class Server{
         return count($players);
     }
 
+    public function saveAll() : int{
+        $saved = $this->worldManager->saveAll();
+        $this->savePlayers();
+
+        return $saved;
+    }
+
     public function getOperatorList() : OperatorList{
         return $this->operatorList;
     }
 
     public function getCommandMap() : CommandMap{
         return $this->commandMap;
+    }
+
+    public function getPluginCommand(string $name) : ?PluginCommand{
+        $command = $this->commandMap->getCommand($name);
+        return $command instanceof PluginCommand ? $command : null;
     }
 
     public function getPluginManager() : PluginManager{
@@ -689,7 +703,7 @@ class Server{
         $this->transport?->setGameType($mode->value);
 
         foreach($this->getInGamePlayers() as $player){
-            $player->getNetworkSession()->sendDataPacket(SetDefaultGameTypePacket::create($mode->value));
+            $player->getNetworkSession()->syncDefaultGameMode($mode);
         }
     }
 
@@ -697,12 +711,13 @@ class Server{
         return $this->difficulty;
     }
 
-    public function setDifficulty(Difficulty $difficulty) : void{
+    public function setDifficulty(Difficulty|int $difficulty) : void{
+        $difficulty = $difficulty instanceof Difficulty ? $difficulty : Difficulty::from($difficulty);
         $this->saveProperty("difficulty", $difficulty->getName());
         $this->difficulty = $difficulty;
 
         foreach($this->getInGamePlayers() as $player){
-            $player->getNetworkSession()->sendDataPacket(SetDifficultyPacket::create($difficulty->value));
+            $player->getNetworkSession()->syncWorldDifficulty($difficulty->value);
         }
     }
 
@@ -716,6 +731,10 @@ class Server{
             $this->properties->set($name, $previous);
             throw $error;
         }
+    }
+
+    public function getAutoSave() : bool{
+        return $this->autoSaveEnabled;
     }
 
     public function setAutoSave(bool $enabled) : void{
@@ -1166,6 +1185,36 @@ class Server{
                 "description" => $this->language->translate("permission.command", ["command" => $command]),
                 "default" => $default
             ];
+        }
+
+        $targetCommands = ["clear", "effect", "enchant", "gamemode", "give", "spawnpoint", "teleport", "title", "xp"];
+
+        foreach($targetCommands as $command){
+            $base = "raspberry.command." . $command;
+            $permissions[$base]["children"] = [$base . ".self" => true, $base . ".other" => true];
+            $permissions[$base . ".self"] = ["default" => false];
+            $permissions[$base . ".other"] = ["default" => false];
+        }
+
+        foreach(["whitelist" => ["add", "disable", "enable", "list", "reload", "remove"], "time" => ["add", "query", "set", "start", "stop"]] as $command => $actions){
+            $base = "raspberry.command." . $command;
+
+            foreach($actions as $action){
+                $permissions[$base]["children"][$base . "." . $action] = true;
+                $permissions[$base . "." . $action] = ["default" => false];
+            }
+        }
+
+        foreach(["user" => true, "operator" => "op", "console" => "console"] as $group => $default){
+            $children = [];
+
+            foreach($permissions as $permission => $properties){
+                if($properties["default"] === $default){
+                    $children[$permission] = true;
+                }
+            }
+
+            $permissions["pocketmine.group.{$group}"] = ["default" => $default, "children" => $children];
         }
 
         $this->permissionManager->registerAll($permissions);

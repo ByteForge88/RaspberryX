@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace raspberry\plugin;
 
-use raspberry\command\CommandBuilder;
+use raspberry\command\Command;
 use raspberry\command\CommandSender;
+
+use raspberry\permission\PermissionAttachment;
 
 use raspberry\scheduler\TaskScheduler;
 
@@ -32,6 +34,8 @@ use function mkdir;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
+use function strtolower;
+use function spl_object_id;
 use function substr;
 use function trim;
 
@@ -52,6 +56,9 @@ abstract class PluginBase implements CommandExecutor{
     private bool $enabled = false;
 
     private ?Config $config = null;
+
+    /** @var array<int, PermissionAttachment> */
+    private array $permissionAttachments = [];
 
     public function __construct(Server $server, PluginDescription $description, string $folder, string $dataFolder){
         $this->server = $server;
@@ -113,8 +120,36 @@ abstract class PluginBase implements CommandExecutor{
             $this->onEnable();
         }else{
             $this->enabled = false;
-            $this->onDisable();
+
+            try{
+                $this->onDisable();
+            }finally{
+                foreach($this->permissionAttachments as $attachment){
+                    $attachment->remove();
+                }
+            }
         }
+    }
+
+    /** @internal */
+    public function trackPermissionAttachment(PermissionAttachment $attachment) : void{
+        $this->permissionAttachments[spl_object_id($attachment)] = $attachment;
+    }
+
+    /** @internal */
+    public function forgetPermissionAttachment(PermissionAttachment $attachment) : void{
+        unset($this->permissionAttachments[spl_object_id($attachment)]);
+    }
+
+    public function getCommand(string $name) : ?PluginCommand{
+        $command = $this->server->getPluginCommand($name);
+
+        if($command?->getOwningPlugin() !== $this){
+            $prefix = str_replace(" ", "_", strtolower($this->getName()));
+            $command = $this->server->getPluginCommand($prefix . ":" . $name);
+        }
+
+        return $command?->getOwningPlugin() === $this ? $command : null;
     }
 
     public function isEnabled() : bool{
@@ -159,12 +194,12 @@ abstract class PluginBase implements CommandExecutor{
     /**
      * @return string
      */
-    public function registerCommand(string $label, CommandBuilder $command) : string{
+    public function registerCommand(string $label, Command $command) : string{
         return $this->server->getPluginManager()->registerCommand($this, $command, $label);
     }
 
     /**
-     * @param array<int|string, CommandBuilder> $commands
+     * @param array<int|string, Command> $commands
      */
     public function registerCommands(array $commands) : void{
         foreach($commands as $label => $command){

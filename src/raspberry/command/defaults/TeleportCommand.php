@@ -40,7 +40,7 @@ class TeleportCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("teleport");
         $this->setDescription("commands.tp.description");
-        $this->setPermission("raspberry.command.teleport");
+        $this->setPermissions(["raspberry.command.teleport.self", "raspberry.command.teleport.other"]);
         $this->setAliases(["tp"]);
 
         $victim = new TargetArgument("victim");
@@ -80,7 +80,7 @@ class TeleportCommand extends CommandBuilder{
     }
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
-        $victims = $this->targetsOrSelf($sender, $args, "victim");
+        $victims = $this->filterPermittedTargets($sender, $this->targetsOrSelf($sender, $args, "victim"));
         $destination = $args["destination"];
         $target = null;
 

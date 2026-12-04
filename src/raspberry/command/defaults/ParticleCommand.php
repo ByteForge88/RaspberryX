@@ -12,8 +12,6 @@ use raspberry\command\ParameterBuilder;
 use raspberry\command\argument\PositionArgument;
 use raspberry\command\argument\StringArgument;
 
-use raspberry\network\mcpe\protocol\SpawnParticleEffectPacket;
-
 use raspberry\player\Player;
 
 use raspberry\Server;
@@ -44,8 +42,7 @@ class ParticleCommand extends CommandBuilder{
         $id = str_contains($effect, ":") ? $effect : "minecraft:" . $effect;
         $position = $args["position"];
         $world = $sender instanceof Player ? $sender->getWorld() : Server::getInstance()->getWorldManager()->getDefaultWorld();
-        $packet = SpawnParticleEffectPacket::create($id, $position->x, $position->y, $position->z, $world->getDimension()->value);
-        $world->broadcastPacket($position->getFloorX(), $position->getFloorZ(), $packet);
+        $world->addParticle($position->x, $position->y, $position->z, $id);
 
         $this->success($this->text("command.manage.particle.sent", ["effect" => $id]));
     }

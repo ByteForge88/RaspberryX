@@ -43,7 +43,13 @@ class TimeCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("time");
         $this->setDescription("commands.time.description");
-        $this->setPermission("raspberry.command.time");
+        $this->setPermissions([
+            "raspberry.command.time.add",
+            "raspberry.command.time.query",
+            "raspberry.command.time.set",
+            "raspberry.command.time.start",
+            "raspberry.command.time.stop"
+        ]);
 
         $amount = new IntArgument("amount");
         $marker = new EnumArgument("timeMarkerName", new CommandEnum("ClockTimeMarkerName", array_keys(self::MARKERS), true));
@@ -57,35 +63,42 @@ class TimeCommand extends CommandBuilder{
         $clock = new EnumArgument("clockName", new CommandEnum("WorldClocks", [self::OVERWORLD_CLOCK]));
 
         $addTime = new ParameterBuilder(0);
+        $addTime->setPermission("raspberry.command.time.add");
         $addTime->addArgument(0, $add);
         $addTime->addArgument(1, $amount);
         $this->addParameterBuilder($addTime);
 
         $setTime = new ParameterBuilder(1);
+        $setTime->setPermission("raspberry.command.time.set");
         $setTime->addArgument(0, $set);
         $setTime->addArgument(1, $amount);
         $this->addParameterBuilder($setTime);
 
         $setMarker = new ParameterBuilder(2);
+        $setMarker->setPermission("raspberry.command.time.set");
         $setMarker->addArgument(0, $set);
         $setMarker->addArgument(1, $marker);
         $setMarker->addArgument(2, $occurrence);
         $this->addParameterBuilder($setMarker);
 
         $queryTime = new ParameterBuilder(3);
+        $queryTime->setPermission("raspberry.command.time.query");
         $queryTime->addArgument(0, $query);
         $queryTime->addArgument(1, new EnumArgument("time", new CommandEnum("TimeQuery2", ["time", "daytime", "gametime", "day"])));
         $this->addParameterBuilder($queryTime);
 
         $pauseTime = new ParameterBuilder(4);
+        $pauseTime->setPermission("raspberry.command.time.stop");
         $pauseTime->addArgument(0, $pause);
         $this->addParameterBuilder($pauseTime);
 
         $resumeTime = new ParameterBuilder(5);
+        $resumeTime->setPermission("raspberry.command.time.start");
         $resumeTime->addArgument(0, $resume);
         $this->addParameterBuilder($resumeTime);
 
         $addClock = new ParameterBuilder(6);
+        $addClock->setPermission("raspberry.command.time.add");
         $addClock->addArgument(0, $of);
         $addClock->addArgument(1, $clock);
         $addClock->addArgument(2, $add);
@@ -93,6 +106,7 @@ class TimeCommand extends CommandBuilder{
         $this->addParameterBuilder($addClock);
 
         $setClock = new ParameterBuilder(7);
+        $setClock->setPermission("raspberry.command.time.set");
         $setClock->addArgument(0, $of);
         $setClock->addArgument(1, $clock);
         $setClock->addArgument(2, $set);
@@ -100,6 +114,7 @@ class TimeCommand extends CommandBuilder{
         $this->addParameterBuilder($setClock);
 
         $setClockMarker = new ParameterBuilder(8);
+        $setClockMarker->setPermission("raspberry.command.time.set");
         $setClockMarker->addArgument(0, $of);
         $setClockMarker->addArgument(1, $clock);
         $setClockMarker->addArgument(2, $set);
@@ -108,6 +123,7 @@ class TimeCommand extends CommandBuilder{
         $this->addParameterBuilder($setClockMarker);
 
         $queryClock = new ParameterBuilder(9);
+        $queryClock->setPermission("raspberry.command.time.query");
         $queryClock->addArgument(0, $of);
         $queryClock->addArgument(1, $clock);
         $queryClock->addArgument(2, $query);
@@ -115,12 +131,14 @@ class TimeCommand extends CommandBuilder{
         $this->addParameterBuilder($queryClock);
 
         $pauseClock = new ParameterBuilder(10);
+        $pauseClock->setPermission("raspberry.command.time.stop");
         $pauseClock->addArgument(0, $of);
         $pauseClock->addArgument(1, $clock);
         $pauseClock->addArgument(2, $pause);
         $this->addParameterBuilder($pauseClock);
 
         $resumeClock = new ParameterBuilder(11);
+        $resumeClock->setPermission("raspberry.command.time.start");
         $resumeClock->addArgument(0, $of);
         $resumeClock->addArgument(1, $clock);
         $resumeClock->addArgument(2, $resume);

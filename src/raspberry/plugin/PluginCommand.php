@@ -4,52 +4,21 @@ declare(strict_types=1);
 
 namespace raspberry\plugin;
 
-use raspberry\command\CommandBuilder;
+use raspberry\command\Command;
+use raspberry\command\CommandExecutor as LabeledCommandExecutor;
 use raspberry\command\CommandSender;
-use raspberry\command\CommandWords;
-use raspberry\command\InvalidCommandSyntaxException;
-use raspberry\command\ParameterBuilder;
 
-use raspberry\command\argument\RawTextArgument;
+use function class_alias;
 
-use function array_map;
+class PluginCommand extends Command implements PluginOwned{
 
-class PluginCommand extends CommandBuilder implements PluginOwned{
+    private CommandExecutor|LabeledCommandExecutor $executor;
 
-    private string $commandName;
-
-    private PluginBase $plugin;
-
-    private CommandExecutor $executor;
-
-    /** @var array{description: string, permission: string|null, aliases: list<string>, usage: string} */
-    private array $properties;
-
-    /**
-     * @param list<string> $aliases
-     */
-    public function __construct(string $name, PluginBase $plugin, string $description = "", ?string $permission = null, array $aliases = [], string $usage = ""){
-        $this->commandName = $name;
-        $this->plugin = $plugin;
+    /** @param list<string> $aliases */
+    public function __construct(string $name, private PluginBase $plugin, string $description = "", ?string $permission = null, array $aliases = [], string $usage = ""){
+        parent::__construct($name, $description, $usage !== "" ? $usage : null, $aliases);
+        $this->setPermission($permission);
         $this->executor = $plugin;
-        $this->properties = ["description" => $description, "permission" => $permission, "aliases" => $aliases, "usage" => $usage];
-
-        parent::__construct();
-    }
-
-    protected function configure() : void{
-        $this->setName($this->commandName);
-        $this->setDescription($this->properties["description"]);
-        $this->setPermission($this->properties["permission"]);
-        $this->setAliases($this->properties["aliases"]);
-
-        $builder = new ParameterBuilder(0);
-        $builder->addArgument(0, new RawTextArgument("args", true));
-        $this->addParameterBuilder($builder);
-    }
-
-    public function getUsage(?CommandSender $sender = null) : array{
-        return $this->properties["usage"] !== "" ? [$this->properties["usage"]] : parent::getUsage($sender);
     }
 
     public function getPlugin() : PluginBase{
@@ -60,19 +29,21 @@ class PluginCommand extends CommandBuilder implements PluginOwned{
         return $this->plugin;
     }
 
-    public function getExecutor() : CommandExecutor{
+    public function getExecutor() : CommandExecutor|LabeledCommandExecutor{
         return $this->executor;
     }
 
-    public function setExecutor(CommandExecutor $executor) : void{
+    public function setExecutor(CommandExecutor|LabeledCommandExecutor $executor) : void{
         $this->executor = $executor;
     }
 
-    public function onSent(CommandSender $sender, string $label, array $args) : void{
-        $words = CommandWords::split($args["args"] ?? "");
-
-        if(!$this->executor->onCommand($sender, $this, array_map(fn(string $word) => CommandWords::unquote($word), $words))){
-            throw new InvalidCommandSyntaxException($words === [] ? -1 : 0);
+    public function execute(CommandSender $sender, string $commandLabel, array $args) : bool{
+        if($this->executor instanceof LabeledCommandExecutor){
+            return $this->executor->onCommand($sender, $this, $commandLabel, $args);
         }
+
+        return $this->executor->onCommand($sender, $this, $args);
     }
 }
+
+class_alias(PluginCommand::class, "raspberry\\command\\PluginCommand");

@@ -22,7 +22,7 @@ class XpCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("xp");
         $this->setDescription("commands.xp.description");
-        $this->setPermission("raspberry.command.xp");
+        $this->setPermissions(["raspberry.command.xp.self", "raspberry.command.xp.other"]);
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new IntArgument("amount"));
@@ -32,7 +32,7 @@ class XpCommand extends CommandBuilder{
     }
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
-        $players = $this->targetsOrSelf($sender, $args, "player");
+        $players = $this->filterPermittedTargets($sender, $this->targetsOrSelf($sender, $args, "player"));
         $levels = isset($args["levels"]);
         $amount = $args["levels"] ?? $args["amount"];
 

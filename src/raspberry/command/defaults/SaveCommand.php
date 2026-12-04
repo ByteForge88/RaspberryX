@@ -23,9 +23,7 @@ class SaveCommand extends CommandBuilder{
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         $start = hrtime(true);
-        $server = Server::getInstance();
-        $saved = $server->getWorldManager()->saveAll();
-        $server->savePlayers();
+        $saved = Server::getInstance()->saveAll();
 
         $this->success($this->text("server.saved", [
             "count" => $saved,

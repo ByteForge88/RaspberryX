@@ -24,7 +24,14 @@ class WhitelistCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("whitelist");
         $this->setDescription($this->text("command.access.description.whitelist"));
-        $this->setPermission("raspberry.command.whitelist");
+        $this->setPermissions([
+            "raspberry.command.whitelist.add",
+            "raspberry.command.whitelist.disable",
+            "raspberry.command.whitelist.enable",
+            "raspberry.command.whitelist.list",
+            "raspberry.command.whitelist.reload",
+            "raspberry.command.whitelist.remove"
+        ]);
         $this->setAliases(["allowlist"]);
 
         $builder = new ParameterBuilder(0);
@@ -41,6 +48,15 @@ class WhitelistCommand extends CommandBuilder{
         $server = Server::getInstance();
         $access = $server->getAccessControl();
         $action = $args["action"];
+        $permission = match($action){
+            "on" => "enable",
+            "off" => "disable",
+            default => $action
+        };
+
+        if(!$sender->hasPermission("raspberry.command.whitelist." . $permission)){
+            throw new CommandException("commands.generic.permission");
+        }
 
         switch($action){
             case "on":

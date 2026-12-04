@@ -33,10 +33,10 @@ class CommandMap{
 
     private TargetSelector $targetSelector;
 
-    /** @var array<string, CommandBuilder> */
+    /** @var array<string, Command> */
     private array $commands = [];
 
-    /** @var array<string, CommandBuilder> */
+    /** @var array<string, Command> */
     private array $known = [];
 
     public function __construct(Server $server){
@@ -46,11 +46,11 @@ class CommandMap{
 
     /**
      * @param string $fallbackPrefix
-     * @param CommandBuilder $command
+     * @param Command $command
      * @param string|null $label
      * @return bool
      */
-    public function register(string $fallbackPrefix, CommandBuilder $command, ?string $label = null) : bool{
+    public function register(string $fallbackPrefix, Command $command, ?string $label = null) : bool{
         $prefix = self::checkPrefix($fallbackPrefix);
         $label = strtolower(trim($label ?? $command->getName()));
         $prefixed = "{$prefix}:{$label}";
@@ -75,12 +75,13 @@ class CommandMap{
         }
 
         ksort($this->commands);
+        $this->server->updateCommands();
 
         return $free;
     }
 
     /**
-     * @param array<int|string, CommandBuilder> $commands
+     * @param array<int|string, Command> $commands
      */
     public function registerAll(string $fallbackPrefix, array $commands) : void{
         foreach($commands as $label => $command){
@@ -88,7 +89,7 @@ class CommandMap{
         }
     }
 
-    public function unregister(CommandBuilder $command) : void{
+    public function unregister(Command $command) : void{
         if(($this->commands[$command->getLabel()] ?? null) === $command){
             unset($this->commands[$command->getLabel()]);
         }
@@ -100,17 +101,23 @@ class CommandMap{
         }
 
         $command->unregister();
+        $this->server->updateCommands();
     }
 
-    public function getCommand(string $name) : ?CommandBuilder{
+    public function getCommand(string $name) : ?Command{
         return $this->known[strtolower($name)] ?? null;
     }
 
     /**
-     * @return array<string, CommandBuilder>
+     * @return array<string, Command>
      */
     public function getCommands() : array{
         return $this->commands;
+    }
+
+    /** @return array<string, Command> commands including aliases and fallback labels */
+    public function getKnownCommands() : array{
+        return $this->known;
     }
 
     /**
@@ -132,8 +139,19 @@ class CommandMap{
             $command = null;
         }
 
-        if($command === null || !$command->canUse($sender)){
+        if($command === null){
             $feedback->add(new Translation("commands.generic.unknown", [$label]), false);
+            return $feedback;
+        }
+
+        if(!$command->canUse($sender)){
+            $message = $command->getPermissionMessage();
+
+            if($message !== ""){
+                $feedback->add($message === null ? new Translation("commands.generic.permission") :
+                    str_replace("<permission>", $command->getPermission() ?? "", $message), false);
+            }
+
             return $feedback;
         }
 

@@ -25,7 +25,7 @@ class EnchantCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("enchant");
         $this->setDescription("commands.enchant.description");
-        $this->setPermission("raspberry.command.enchant");
+        $this->setPermissions(["raspberry.command.enchant.self", "raspberry.command.enchant.other"]);
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new TargetArgument("player"));
@@ -40,7 +40,7 @@ class EnchantCommand extends CommandBuilder{
      */
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         /** @var list<Player> $players */
-        $players = $args["player"];
+        $players = $this->filterPermittedTargets($sender, $args["player"]);
 
         if(isset($args["enchantmentId"])){
             $enchantment = Enchantment::tryFrom($args["enchantmentId"]);

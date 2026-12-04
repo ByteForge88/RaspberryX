@@ -21,7 +21,7 @@ class ClearCommand extends CommandBuilder{
     protected function configure() : void{
         $this->setName("clear");
         $this->setDescription("commands.clear.description");
-        $this->setPermission("raspberry.command.clear");
+        $this->setPermissions(["raspberry.command.clear.self", "raspberry.command.clear.other"]);
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new TargetArgument("player", true));
@@ -32,7 +32,7 @@ class ClearCommand extends CommandBuilder{
     }
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
-        $players = $this->targetsOrSelf($sender, $args, "player");
+        $players = $this->filterPermittedTargets($sender, $this->targetsOrSelf($sender, $args, "player"));
         $id = $args["itemName"] ?? null;
         $data = $args["data"] ?? -1;
         $max = $args["maxCount"] ?? -1;

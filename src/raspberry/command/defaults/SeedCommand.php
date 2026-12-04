@@ -22,6 +22,6 @@ class SeedCommand extends CommandBuilder{
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         $world = $sender instanceof Player ? $sender->getWorld() : Server::getInstance()->getWorldManager()->getDefaultWorld();
 
-        $this->success($this->text("command.manage.seed", ["seed" => $world->getMetadata()->seed]));
+        $this->success($this->text("command.manage.seed", ["seed" => $world->getSeed()]));
     }
 }
