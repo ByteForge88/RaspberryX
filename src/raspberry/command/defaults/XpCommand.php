@@ -26,7 +26,7 @@ class XpCommand extends CommandBuilder{
 
         $builder = new ParameterBuilder(0);
         $builder->addArgument(0, new IntArgument("amount"));
-        $builder->addArgument(0, new PostfixArgument("levels", "L"));
+        $builder->addArgument(0, new PostfixArgument("levels", "l"));
         $builder->addArgument(1, new TargetArgument("player", true));
         $this->addParameterBuilder($builder);
     }

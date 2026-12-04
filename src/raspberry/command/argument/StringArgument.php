@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\command\argument;
 
+use raspberry\command\CommandEnum;
 use raspberry\command\CommandSender;
 use raspberry\command\CommandWords;
 
@@ -13,6 +14,14 @@ use raspberry\network\mcpe\protocol\AvailableCommandsPacket;
  * One word, or "words in quotes". The command gets it without the quotes.
  */
 class StringArgument extends Argument{
+
+    public function __construct(string $name, bool $optional = false, private ?CommandEnum $suggestions = null){
+        parent::__construct($name, $optional);
+    }
+
+    public function getEnum() : ?CommandEnum{
+        return $this->suggestions;
+    }
 
     public function getNetworkType() : int{
         return AvailableCommandsPacket::ARG_TYPE_STRING;

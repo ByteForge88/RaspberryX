@@ -56,6 +56,18 @@ class PlayerDataStorage{
         return $this->findNamedFile($name) !== null;
     }
 
+    public function getKnownXuid(string $name) : ?string{
+        $file = $this->findNamedFile($name);
+
+        try{
+            $xuid = $file === null ? null : $this->readFile($file, false)?->getString("Xuid");
+        }catch(NbtException){
+            return null;
+        }
+
+        return $xuid !== null && $this->isXuid($xuid) ? $xuid : null;
+    }
+
     public function load(string $name, ?string $xuid = null) : ?CompoundTag{
         if($xuid === null){
             $file = $this->findNamedFile($name);

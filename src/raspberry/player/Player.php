@@ -2173,8 +2173,8 @@ class Player extends Human implements CommandSender{
             $operators->remove($this->getXuid());
         }
 
-        $this->session->sendAvailableCommands();
         $this->session->sendAbilities();
+        $this->session->sendAvailableCommands();
     }
 
     public function getPermissionLevel() : PermissionLevel{

@@ -19,7 +19,7 @@ class CommandData{
 
     public int $flags = 0;
 
-    /** the server checks permissions itself, so commands are sent as usable by anyone */
+    /** the server checks its own permissions separately from the client command level */
     public string $permission = self::PERMISSION_ANY;
 
     /** index of the enum holding the aliases in AvailableCommandsPacket::$enums, -1 for none */

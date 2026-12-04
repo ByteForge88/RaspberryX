@@ -81,6 +81,10 @@ class NetherNetTransport{
         $this->serverInfo["name"] = $motd;
     }
 
+    public function setGameType(int $gameType) : void{
+        $this->serverInfo["gameType"] = $gameType;
+    }
+
     public function start(string $address = "0.0.0.0:19132") : void{
         if($this->socket !== null){
             throw new RuntimeException("Transport is already listening");
@@ -259,6 +263,10 @@ class NetherNetTransport{
                 $this->disconnect($id, $error->getMessage());
             }
         }
+    }
+
+    public function getRemoteAddress(int $id) : ?string{
+        return $this->sessions->getSession($id)?->getRemoteAddress();
     }
 
     public function sendReliable(int $id, string $payload) : void{

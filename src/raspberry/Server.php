@@ -6,6 +6,7 @@ namespace raspberry;
 
 use raspberry\native\Native;
 
+use raspberry\network\mcpe\auth\AuthenticatedLogin;
 use raspberry\network\mcpe\auth\LoginAuthenticator;
 use raspberry\network\mcpe\convert\ItemTranslator;
 use raspberry\network\mcpe\convert\BlockTranslator;
@@ -94,6 +95,9 @@ use raspberry\network\mcpe\protocol\OpenSignPacket;
 use raspberry\network\mcpe\protocol\LecternUpdatePacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
+use raspberry\network\mcpe\protocol\SetDifficultyPacket;
+use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
+use raspberry\network\mcpe\protocol\TransferPacket;
 use raspberry\network\mcpe\protocol\GameRulesChangedPacket;
 use raspberry\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
@@ -111,9 +115,27 @@ use raspberry\command\defaults\DeopCommand;
 use raspberry\command\defaults\GamemodeCommand;
 use raspberry\command\defaults\HelpCommand;
 use raspberry\command\defaults\KickCommand;
+use raspberry\command\defaults\BanCommand;
+use raspberry\command\defaults\BanIpCommand;
+use raspberry\command\defaults\BanListCommand;
+use raspberry\command\defaults\PardonCommand;
+use raspberry\command\defaults\PardonIpCommand;
+use raspberry\command\defaults\WhitelistCommand;
+use raspberry\command\defaults\MeCommand;
+use raspberry\command\defaults\KillCommand;
+use raspberry\command\defaults\DefaultGamemodeCommand;
+use raspberry\command\defaults\DifficultyCommand;
+use raspberry\command\defaults\SaveOnCommand;
+use raspberry\command\defaults\SaveOffCommand;
+use raspberry\command\defaults\StatusCommand;
+use raspberry\command\defaults\SeedCommand;
+use raspberry\command\defaults\GarbageCollectorCommand;
+use raspberry\command\defaults\ParticleCommand;
+use raspberry\command\defaults\TransferServerCommand;
+use raspberry\command\defaults\DumpMemoryCommand;
 use raspberry\command\defaults\ListCommand;
 use raspberry\command\defaults\OpCommand;
-use raspberry\command\defaults\SaveAllCommand;
+use raspberry\command\defaults\SaveCommand;
 use raspberry\command\defaults\SetWorldSpawnCommand;
 use raspberry\command\defaults\SpawnpointCommand;
 use raspberry\command\defaults\TeleportCommand;
@@ -147,6 +169,7 @@ use raspberry\event\server\ServerCommandEvent;
 use raspberry\permission\OperatorList;
 use raspberry\permission\PermissionManager;
 
+use raspberry\player\AccessControl;
 use raspberry\player\GameMode;
 use raspberry\player\Player;
 use raspberry\player\PlayerDataStorage;
@@ -189,6 +212,7 @@ use function filter_var;
 use function function_exists;
 use function hrtime;
 use function is_dir;
+use function mb_strtolower;
 use function pcntl_async_signals;
 use function pcntl_signal;
 use function sprintf;
@@ -245,6 +269,8 @@ class Server{
 
     /** ticks between auto-saves, 0 = off */
     private int $autoSaveTicks = 0;
+
+    private bool $autoSaveEnabled = true;
 
     private bool $running = false;
     private int $currentTick = 0;
@@ -304,9 +330,13 @@ class Server{
 
     private OperatorList $operatorList;
 
+    private AccessControl $accessControl;
+
     private PlayerDataStorage $playerDataStorage;
 
     private CommandMap $commandMap;
+
+    private CommandEnum $playerNameSuggestions;
 
     private ConsoleCommandSender $consoleSender;
 
@@ -377,10 +407,12 @@ class Server{
 
         $this->permissionManager = new PermissionManager();
         $this->operatorList = new OperatorList(Path::join($this->dataPath, "ops.json"));
+        $this->accessControl = new AccessControl(Path::join($this->dataPath, "access.json"));
         $this->playerDataStorage = new PlayerDataStorage(Path::join($this->dataPath, "players"));
         $this->registerPermissions();
 
         $this->commandMap = new CommandMap($this);
+        $this->playerNameSuggestions = new CommandEnum("RaspberryXPlayerName", [], true);
         $this->consoleSender = new ConsoleCommandSender($this->logger, $this->permissionManager, $this->language);
         $this->registerCommands();
 
@@ -391,6 +423,43 @@ class Server{
 
     public function getPermissionManager() : PermissionManager{
         return $this->permissionManager;
+    }
+
+    public function getAccessControl() : AccessControl{
+        return $this->accessControl;
+    }
+
+    public function getAdmissionDenial(AuthenticatedLogin $identity, ?string $ip) : ?string{
+        $reason = $this->accessControl->getBanReason($identity->username, $identity->xuid, $ip);
+
+        if($reason !== null){
+            return $this->banMessage($reason);
+        }
+
+        if($this->accessControl->isEnabled() && !$this->operatorList->isOperator($identity->xuid) &&
+            !$this->accessControl->isAllowed($identity->username, $identity->xuid)){
+            return $this->language->translate("disconnect.allowlist");
+        }
+
+        return null;
+    }
+
+    public function disconnectBannedPlayers() : void{
+        foreach($this->sessions as $session){
+            $identity = $session->getIdentity();
+
+            if($identity !== null && $session->isConnected()){
+                $reason = $this->accessControl->getBanReason($identity->username, $identity->xuid, $session->getRemoteIp());
+
+                if($reason !== null){
+                    $session->disconnect($this->banMessage($reason));
+                }
+            }
+        }
+    }
+
+    private function banMessage(string $reason) : string{
+        return $reason === "" ? $this->language->translate("disconnect.banned") : $this->language->translate("disconnect.banned.reason", ["reason" => $reason]);
     }
 
     public function getPlayerDataStorage() : PlayerDataStorage{
@@ -466,7 +535,7 @@ class Server{
     }
 
     /**
-     * Sends the new values of a soft enum to every player, after CommandEnum::setValues().
+     * Sends the new values to clients that have received this soft enum.
      */
     public function updateSoftEnum(CommandEnum $enum) : void{
         if(!$enum->isSoft()){
@@ -476,8 +545,23 @@ class Server{
         $packet = UpdateSoftEnumPacket::create($enum->getName(), $enum->getValues(), UpdateSoftEnumPacket::TYPE_SET);
 
         foreach($this->getInGamePlayers() as $player){
-            $player->getNetworkSession()->sendDataPacket($packet);
+            $player->getNetworkSession()->sendSoftEnumUpdate($packet);
         }
+    }
+
+    public function getPlayerNameSuggestions() : CommandEnum{
+        return $this->playerNameSuggestions;
+    }
+
+    private function updatePlayerNameSuggestions() : void{
+        $names = [];
+
+        foreach($this->getInGamePlayers() as $player){
+            $names[] = $player->getName();
+        }
+
+        $this->playerNameSuggestions->setValues($names);
+        $this->updateSoftEnum($this->playerNameSuggestions);
     }
 
     public function getLogger() : Logger{
@@ -599,8 +683,51 @@ class Server{
         return $this->defaultGameMode;
     }
 
+    public function setDefaultGameMode(GameMode $mode) : void{
+        $this->saveProperty("gamemode", $mode->getName());
+        $this->defaultGameMode = $mode;
+        $this->transport?->setGameType($mode->value);
+
+        foreach($this->getInGamePlayers() as $player){
+            $player->getNetworkSession()->sendDataPacket(SetDefaultGameTypePacket::create($mode->value));
+        }
+    }
+
     public function getDifficulty() : Difficulty{
         return $this->difficulty;
+    }
+
+    public function setDifficulty(Difficulty $difficulty) : void{
+        $this->saveProperty("difficulty", $difficulty->getName());
+        $this->difficulty = $difficulty;
+
+        foreach($this->getInGamePlayers() as $player){
+            $player->getNetworkSession()->sendDataPacket(SetDifficultyPacket::create($difficulty->value));
+        }
+    }
+
+    private function saveProperty(string $name, string $value) : void{
+        $previous = $this->properties->getString($name);
+        $this->properties->set($name, $value);
+
+        try{
+            $this->properties->save();
+        }catch(Throwable $error){
+            $this->properties->set($name, $previous);
+            throw $error;
+        }
+    }
+
+    public function setAutoSave(bool $enabled) : void{
+        $this->autoSaveEnabled = $enabled;
+
+        if($enabled && $this->autoSaveTicks === 0){
+            $this->autoSaveTicks = self::DEFAULT_PROPERTIES["auto-save-interval"] * self::TICKS_PER_SECOND;
+        }
+    }
+
+    public function getUptime() : int{
+        return (int) ((hrtime(true) - $this->startTime) / 1e9);
     }
 
     /**
@@ -629,6 +756,24 @@ class Server{
      */
     public function getSessions() : array{
         return $this->sessions;
+    }
+
+    public function getSessionByExactName(string $name) : ?NetworkSession{
+        $key = mb_strtolower($name, "UTF-8");
+
+        foreach($this->sessions as $session){
+            $identity = $session->getIdentity();
+
+            if($session->isConnected() && $identity !== null && mb_strtolower($identity->username, "UTF-8") === $key){
+                return $session;
+            }
+        }
+
+        return null;
+    }
+
+    public function getKnownPlayerXuid(string $name) : ?string{
+        return $this->getSessionByExactName($name)?->getIdentity()?->xuid ?? $this->playerDataStorage->getKnownXuid($name);
     }
 
     /**
@@ -697,7 +842,6 @@ class Server{
             $this->operatorList->add($player->getXuid(), $player->getName());
         }
 
-        $player->getNetworkSession()->sendAvailableCommands();
         $others = [];
 
         foreach($this->getInGamePlayers() as $other){
@@ -716,6 +860,9 @@ class Server{
                 $player->spawnTo($other);
             }
         }
+
+        $this->updatePlayerNameSuggestions();
+        $player->getNetworkSession()->sendAvailableCommands();
 
         $event = new PlayerJoinEvent($player, new Translation("multiplayer.player.joined", [$player->getName()]));
         $event->call();
@@ -736,6 +883,8 @@ class Server{
                 $other->getNetworkSession()->sendPlayerListRemove([$player]);
             }
         }
+
+        $this->updatePlayerNameSuggestions();
     }
 
     /**
@@ -949,6 +1098,9 @@ class Server{
             AddActorPacket::class,
             SetActorMotionPacket::class,
             SetTimePacket::class,
+            SetDifficultyPacket::class,
+            SetDefaultGameTypePacket::class,
+            TransferPacket::class,
             GameRulesChangedPacket::class,
             PlayerStartItemCooldownPacket::class,
             ChangeDimensionPacket::class,
@@ -969,6 +1121,25 @@ class Server{
             "plugins" => true,
             "say" => "op",
             "kick" => "op",
+            "ban" => "op",
+            "ban-ip" => "op",
+            "banlist" => "op",
+            "pardon" => "op",
+            "pardon-ip" => "op",
+            "whitelist" => "op",
+            "me" => true,
+            "kill" => true,
+            "kill.other" => "op",
+            "defaultgamemode" => "op",
+            "difficulty" => "op",
+            "save-on" => "op",
+            "save-off" => "op",
+            "status" => "op",
+            "seed" => "op",
+            "gc" => "op",
+            "dumpmemory" => "op",
+            "particle" => "op",
+            "transferserver" => "op",
             "title" => "op",
             "op" => "op",
             "deop" => "op",
@@ -1007,6 +1178,24 @@ class Server{
             new SayCommand(),
             new TellCommand(),
             new KickCommand(),
+            new BanCommand(),
+            new BanIpCommand(),
+            new BanListCommand(),
+            new PardonCommand(),
+            new PardonIpCommand(),
+            new WhitelistCommand(),
+            new MeCommand(),
+            new KillCommand(),
+            new DefaultGamemodeCommand(),
+            new DifficultyCommand(),
+            new SaveOnCommand(),
+            new SaveOffCommand(),
+            new StatusCommand(),
+            new SeedCommand(),
+            new GarbageCollectorCommand(),
+            new DumpMemoryCommand(),
+            new ParticleCommand(),
+            new TransferServerCommand(),
             new TitleCommand(),
             new OpCommand(),
             new DeopCommand(),
@@ -1019,7 +1208,7 @@ class Server{
             new ClearCommand(),
             new EffectCommand(),
             new EnchantCommand(),
-            new SaveAllCommand(),
+            new SaveCommand(),
             new StopCommand(),
             new VersionCommand(),
             new PluginsCommand(),
@@ -1147,7 +1336,8 @@ class Server{
             ],
 
             onPayload: function(int $sessionId, string $payload, bool $reliable, stdClass $claims) : void{
-                $session = $this->sessions[$sessionId] ??= new NetworkSession($this, $sessionId, $claims);
+                $session = $this->sessions[$sessionId] ??= new NetworkSession($this, $sessionId, $claims,
+                    AccessControl::ipFromEndpoint($this->transport?->getRemoteAddress($sessionId)));
                 $session->handlePayload($payload, $reliable);
             },
 
@@ -1368,7 +1558,7 @@ class Server{
 
         $this->pluginManager->tick($this->currentTick);
 
-        if($this->autoSaveTicks > 0 && $this->currentTick % $this->autoSaveTicks === 0){
+        if($this->autoSaveEnabled && $this->autoSaveTicks > 0 && $this->currentTick % $this->autoSaveTicks === 0){
             $this->saveWorlds(false);
             $this->savePlayers();
         }

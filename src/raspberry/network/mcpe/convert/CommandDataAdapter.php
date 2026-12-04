@@ -16,6 +16,10 @@ use raspberry\network\mcpe\protocol\types\command\CommandEnumData;
 use raspberry\network\mcpe\protocol\types\command\CommandOverloadData;
 use raspberry\network\mcpe\protocol\types\command\CommandParameterData;
 
+use raspberry\permission\PermissionLevel;
+
+use raspberry\player\Player;
+
 use function array_unique;
 use function array_values;
 use function count;
@@ -50,6 +54,12 @@ class CommandDataAdapter{
 
         foreach($commands as $command){
             $data = new CommandData($command->getLabel(), $command->getDescription());
+            $permission = $command->getPermission();
+
+            if($sender instanceof Player && $sender->isOp() && $permission !== null &&
+                $sender->getNetworkSession()->getServer()->getPermissionManager()->getDefault($permission) === PermissionLevel::OPERATOR){
+                $data->permission = CommandData::PERMISSION_GAME_DIRECTORS;
+            }
 
             $aliases = self::getNames($commandMap, $command);
 

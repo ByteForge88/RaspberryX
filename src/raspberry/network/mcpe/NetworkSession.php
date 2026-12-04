@@ -63,6 +63,7 @@ use raspberry\network\mcpe\protocol\RespawnPacket;
 use raspberry\network\mcpe\protocol\SetSpawnPositionPacket;
 use raspberry\network\mcpe\protocol\UpdateAbilitiesPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
+use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
 use raspberry\network\mcpe\protocol\types\AbilityData;
 use raspberry\network\mcpe\protocol\types\AbilityLayer;
 use raspberry\network\mcpe\protocol\types\Attribute;
@@ -220,6 +221,9 @@ class NetworkSession{
 
     private ?Player $player = null;
 
+    /** @var array<string, true> */
+    private array $commandSoftEnums = [];
+
     private ?InventoryManager $inventoryManager = null;
 
     private ?ItemStackRequestHandler $itemStackRequestHandler = null;
@@ -277,7 +281,7 @@ class NetworkSession{
 
     private int $disconnectAtTick = 0;
 
-    public function __construct(Server $server, int $id, stdClass $signalingClaims){
+    public function __construct(Server $server, int $id, stdClass $signalingClaims, private ?string $remoteIp = null){
         $this->server = $server;
         $this->id = $id;
         $this->signalingClaims = $signalingClaims;
@@ -306,6 +310,10 @@ class NetworkSession{
 
     public function getIdentity() : ?AuthenticatedLogin{
         return $this->identity;
+    }
+
+    public function getRemoteIp() : ?string{
+        return $this->remoteIp;
     }
 
     /**
@@ -778,8 +786,23 @@ class NetworkSession{
     }
 
     public function sendAvailableCommands() : void{
-        if($this->player !== null){
-            $this->sendDataPacket(CommandDataAdapter::createAvailableCommands($this->server->getCommandMap(), $this->player));
+        if($this->player === null){
+            return;
+        }
+
+        $packet = CommandDataAdapter::createAvailableCommands($this->server->getCommandMap(), $this->player);
+        $this->commandSoftEnums = [];
+
+        foreach($packet->softEnums as $enum){
+            $this->commandSoftEnums[$enum->name] = true;
+        }
+
+        $this->sendDataPacket($packet);
+    }
+
+    public function sendSoftEnumUpdate(UpdateSoftEnumPacket $packet) : void{
+        if(isset($this->commandSoftEnums[$packet->enumName])){
+            $this->sendDataPacket($packet);
         }
     }
 
@@ -1743,6 +1766,13 @@ class NetworkSession{
 
         $this->displayName = $identity->username;
 
+        $denial = $this->server->getAdmissionDenial($identity, $this->remoteIp);
+
+        if($denial !== null){
+            $this->disconnect($denial);
+            return;
+        }
+
         $name = mb_strtolower($identity->username, "UTF-8");
 
         foreach($this->server->getSessions() as $other){
@@ -1805,6 +1835,12 @@ class NetworkSession{
      */
     private function startGame() : void{
         $identity = $this->identity ?? throw new UnexpectedValueException("Cannot start the game before login");
+        $denial = $this->server->getAdmissionDenial($identity, $this->remoteIp);
+
+        if($denial !== null){
+            $this->disconnect($denial);
+            return;
+        }
 
         $worldManager = $this->server->getWorldManager();
         $world = $worldManager->getDefaultWorld();
