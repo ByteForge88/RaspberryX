@@ -18,9 +18,9 @@ use raspberry\entity\object\ThrownPotion;
 
 use raspberry\inventory\ArmorInventory;
 
+use raspberry\item\Durability;
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
-use raspberry\item\enchantment\Enchantment;
 
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
@@ -285,13 +285,7 @@ class Dispensing{
         $world->setBlock($x, $y, $z, $lit);
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::IGNITE, $x + 0.5, $y + 0.5, $z + 0.5));
 
-        $unbreaking = $item->getEnchantmentLevel(Enchantment::UNBREAKING);
-
-        if($unbreaking > 0 && mt_rand(0, $unbreaking) !== 0){
-            return $item;
-        }
-
-        return $item->getDamage() + 1 >= $item->getMaxDurability() ? Item::air() : $item->setDamage($item->getDamage() + 1);
+        return Durability::wear($item, 1);
     }
 
     private static function random() : float{

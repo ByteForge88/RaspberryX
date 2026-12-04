@@ -20,7 +20,7 @@ use function strlen;
 
 class Item{
 
-    public const int MAX_COUNT = 255;
+    public const int MAX_COUNT = 255;//vanilla is 64
 
     public const int MAX_TEXT_LENGTH = 512;
 
@@ -138,7 +138,7 @@ class Item{
     }
 
     /**
-     * How many uses the item has, 0 when it never wears out.
+     * The maximum damage Bedrock stores on this item, 0 when it never wears out.
      */
     public function getMaxDurability() : int{
         return ItemProperties::getMaxDurability($this->id);
@@ -161,7 +161,7 @@ class Item{
     }
 
     /**
-     * True once a tool or armor piece has no uses left.
+     * Whether this stack has reached the maximum stored damage.
      */
     public function isBroken() : bool{
         return $this->hasDurability() && $this->damage >= $this->getMaxDurability();

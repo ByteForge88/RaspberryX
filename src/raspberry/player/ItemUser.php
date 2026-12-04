@@ -217,7 +217,7 @@ class ItemUser{
         }
 
         if($id === ItemIds::TRIDENT){
-            if($held->getDamage() < $held->getMaxDurability() - 1 &&
+            if($held->getDamage() < $held->getMaxDurability() &&
                 ($held->getEnchantmentLevel(Enchantment::RIPTIDE) === 0 || $this->canRiptide()) &&
                 ($this->chargedTrident === null || !$this->chargedTrident->equals($held) || $this->using === null || $this->using[0] !== $player->getInventory()->getHeldSlot())){
                 $this->using = [$player->getInventory()->getHeldSlot(), $id, $this->getTick(), self::TRIDENT_CHARGE_TICKS];
@@ -456,9 +456,7 @@ class ItemUser{
             $player->setFishingHook(null);
 
             if(!$player->getGameMode()->hasInstantBuild()){
-                for($i = 0; $i < $wear; ++$i){
-                    $player->wearHeld(1);
-                }
+                $player->wearHeld($wear);
             }
 
             return;

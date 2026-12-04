@@ -42,6 +42,7 @@ use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\ToolInfo;
 use raspberry\item\ArmorInfo;
+use raspberry\item\Durability;
 use raspberry\item\ItemSerializer;
 use raspberry\item\enchantment\Enchantment;
 
@@ -110,6 +111,7 @@ use function is_int;
 use function intdiv;
 use function max;
 use function min;
+use function mt_getrandmax;
 use function mt_rand;
 use function microtime;
 use function sqrt;
@@ -1685,7 +1687,9 @@ class Player extends Human implements CommandSender{
      * the attacker back.
      */
     protected function onHurt(DamageSource $source) : void{
-        if(!$source->isReducedByArmor() || $this->gameMode->hasInstantBuild()){
+        $anvil = $source->getCause() === DamageSource::CAUSE_FALLING_BLOCK;
+
+        if((!$source->isReducedByArmor() && !$anvil) || $this->gameMode->hasInstantBuild()){
             return;
         }
 
@@ -1706,35 +1710,22 @@ class Player extends Human implements CommandSender{
                 $pieceWear += 2;
             }
 
-            $this->wearArmor($slot, $item, $pieceWear);
+            $impact = $anvil && $slot === ArmorInventory::SLOT_HEAD ? (int) floor($source->getAmount() * (4 + 2 * mt_rand() / mt_getrandmax())) : 0;
+            $this->wearArmor($slot, $item, $pieceWear, $impact);
         }
     }
 
-    private function wearArmor(int $slot, Item $item, int $amount) : void{
-        if(!$item->hasDurability()){
+    private function wearArmor(int $slot, Item $item, int $amount, int $impact) : void{
+        if(!$item->equals($this->armorInventory->getItem($slot))){
             return;
         }
 
-        $unbreaking = $item->getEnchantmentLevel(Enchantment::UNBREAKING);
-        $taken = 0;
+        $worn = $impact > 0 ? $this->wearItem($item, $impact) : $item;
+        $worn = $this->wearItem($worn, $amount);
 
-        for($i = 0; $i < $amount; ++$i){
-            if($unbreaking === 0 || mt_rand(1, 100) <= 60 + intdiv(40, $unbreaking + 1)){
-                ++$taken;
-            }
+        if($worn !== $item){
+            $this->armorInventory->setItem($slot, $worn);
         }
-
-        if($taken === 0){
-            return;
-        }
-
-        if($item->getDamage() + $taken >= $item->getMaxDurability()){
-            $this->armorInventory->setItem($slot, Item::air());
-            $this->session->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::BREAK, $this->position->x, $this->position->y, $this->position->z));
-            return;
-        }
-
-        $this->armorInventory->setItem($slot, $item->setDamage($item->getDamage() + $taken));
     }
 
     protected function onFireChanged() : void{
@@ -1787,26 +1778,19 @@ class Player extends Human implements CommandSender{
 
         if($worn !== $item){
             $this->inventory->setItemInHand($worn);
+        }elseif($amount > 0 && $item->hasDurability()){
+            $this->session->resendHeldItem();
         }
     }
 
     public function wearItem(Item $item, int $amount) : Item{
-        if(!$item->hasDurability()){
-            return $item;
-        }
+        $worn = Durability::wear($item, $amount);
 
-        $unbreaking = $item->getEnchantmentLevel(Enchantment::UNBREAKING);
-
-        if($unbreaking > 0 && mt_rand(0, $unbreaking) !== 0){
-            return $item;
-        }
-
-        if($item->getDamage() + $amount >= $item->getMaxDurability()){
+        if($worn !== $item && $worn->isNull()){
             $this->session->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::BREAK, $this->position->x, $this->position->y, $this->position->z));
-            return Item::air();
         }
 
-        return (clone $item)->setDamage($item->getDamage() + $amount);
+        return $worn;
     }
 
     private function updateFallDistance(float $dy, bool $onGround) : void{

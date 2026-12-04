@@ -55,7 +55,6 @@ use raspberry\event\player\PlayerInteractEvent;
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\ToolInfo;
-use raspberry\item\enchantment\Enchantment;
 
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
@@ -823,27 +822,9 @@ class BlockPlacer{
      * Wears the held tool down by one use, unbreaking can save it.
      */
     private function wearHeld() : void{
-        $inventory = $this->player->getInventory();
-        $item = $inventory->getItemInHand();
-
-        if($this->player->getGameMode()->hasInstantBuild() || !$item->hasDurability()){
-            return;
+        if(!$this->player->getGameMode()->hasInstantBuild()){
+            $this->player->wearHeld(1);
         }
-
-        $unbreaking = $item->getEnchantmentLevel(Enchantment::UNBREAKING);
-
-        if($unbreaking > 0 && mt_rand(0, $unbreaking) !== 0){
-            return;
-        }
-
-        if($item->getDamage() + 1 >= $item->getMaxDurability()){
-            $inventory->setItemInHand(Item::air());
-            $position = $this->player->getPosition();
-            $this->player->getNetworkSession()->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::BREAK, $position->x, $position->y, $position->z));
-            return;
-        }
-
-        $inventory->setItemInHand($item->setDamage($item->getDamage() + 1));
     }
 
     /**

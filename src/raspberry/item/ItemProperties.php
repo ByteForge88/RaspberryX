@@ -36,7 +36,7 @@ class ItemProperties{
     /** @var array<string, int> */
     private const array DURABILITY = [
         ItemIds::BOW => 384,
-        ItemIds::CROSSBOW => 465,
+        ItemIds::CROSSBOW => 464,
         ItemIds::TRIDENT => 250,
         ItemIds::MACE => 500,
         ItemIds::SHIELD => 336,
@@ -46,8 +46,13 @@ class ItemProperties{
         ItemIds::FISHING_ROD => 384,
         ItemIds::SHEARS => 238,
         ItemIds::FLINT_AND_STEEL => 64,
-        ItemIds::CARROT_ON_A_STICK => 25,
+        ItemIds::CARROT_ON_A_STICK => 26,
         ItemIds::WARPED_FUNGUS_ON_A_STICK => 100,
+        ItemIds::WOODEN_SPEAR => 60,
+        ItemIds::GOLDEN_SPEAR => 30,
+        ItemIds::STONE_SPEAR => 130,
+        ItemIds::DIAMOND_SPEAR => 1560,
+        ItemIds::NETHERITE_SPEAR => 2030,
         ItemIds::BRUSH => 64
     ];
 

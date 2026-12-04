@@ -93,7 +93,27 @@ class ToolInfo{
     public static function getAttackWear(string $id) : int{
         return match(self::getType($id)){
             "pickaxe", "axe", "shovel", "hoe" => 2,
-            default => 1
+            "sword" => 1,
+            default => $id === ItemIds::TRIDENT || $id === ItemIds::MACE || ItemProperties::getEnchantKind($id) === "spear" ? 1 : 0
+        };
+    }
+
+    public static function getBlockWear(string $id, bool $instant) : int{
+        if($id === ItemIds::SHEARS){
+            return 1;
+        }
+
+        if($instant){
+            return 0;
+        }
+
+        return match(self::getType($id)){
+            "pickaxe", "axe", "shovel", "hoe" => 1,
+            "sword" => 2,
+            default => match($id){
+                ItemIds::TRIDENT, ItemIds::MACE, ItemIds::FLINT_AND_STEEL => 2,
+                default => 0
+            }
         };
     }
 

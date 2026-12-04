@@ -22,7 +22,6 @@ use raspberry\entity\object\ExperienceOrb;
 use raspberry\event\block\BlockBreakEvent;
 use raspberry\event\player\PlayerInteractEvent;
 
-use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\ToolInfo;
 use raspberry\item\enchantment\Enchantment;
@@ -41,9 +40,7 @@ use raspberry\world\Chunk;
 use raspberry\world\GameRules;
 
 use function intdiv;
-use function max;
 use function min;
-use function mt_rand;
 
 class BlockBreaker{
 
@@ -371,8 +368,10 @@ class BlockBreaker{
 
         $player->exhaust(self::EXHAUSTION);
 
-        if(!$info->breaksInstantly()){
-            $this->wearTool(ToolInfo::getType($held->getId()) === "sword" ? 2 : 1);
+        $wear = ToolInfo::getBlockWear($held->getId(), $info->breaksInstantly());
+
+        if($wear > 0 && $held->equals($player->getInventory()->getItemInHand())){
+            $player->wearHeld($wear);
         }
     }
 
@@ -394,32 +393,6 @@ class BlockBreaker{
         }
 
         return null;
-    }
-
-    private function wearTool(int $amount) : void{
-        $inventory = $this->player->getInventory();
-        $item = $inventory->getItemInHand();
-
-        if(!$item->hasDurability()){
-            return;
-        }
-
-        $unbreaking = $item->getEnchantmentLevel(Enchantment::UNBREAKING);
-
-        if($unbreaking > 0 && mt_rand(0, $unbreaking) !== 0){
-            return;
-        }
-
-        $damage = $item->getDamage() + $amount;
-
-        if($damage >= $item->getMaxDurability()){
-            $inventory->setItemInHand(Item::air());
-            $position = $this->player->getPosition();
-            $this->player->getNetworkSession()->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::BREAK, $position->x, $position->y, $position->z));
-            return;
-        }
-
-        $inventory->setItemInHand($item->setDamage(max(0, $damage)));
     }
 
     private function air() : BlockState{
