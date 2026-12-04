@@ -64,6 +64,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\ContainerWindow;
 use raspberry\network\mcpe\protocol\AnimatePacket;
 use raspberry\network\mcpe\protocol\OpenSignPacket;
+use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
@@ -130,21 +131,22 @@ class BlockPlacer{
             return;
         }
 
+        $held = $player->getInventory()->getItemInHand();
+        $lilyPad = $held->getId() === ItemIds::WATERLILY;
         $reach = $player->getGameMode()->hasInstantBuild() ? BlockBreaker::CREATIVE_REACH : BlockBreaker::REACH;
 
         if($player->getEyePosition()->distance(new Vector3($x + 0.5, $y + 0.5, $z + 0.5)) > $reach){
-            $this->resend($x, $y, $z, $face);
+            $this->resend($x, $y, $z, $face, $lilyPad);
             return;
         }
 
         $clicked = $world->getBlock($x, $y, $z);
-        $held = $player->getInventory()->getItemInHand();
 
         $event = new PlayerInteractEvent($player, $clicked, new Vector3($x, $y, $z), $face, $held, PlayerInteractEvent::RIGHT_CLICK_BLOCK);
         $event->call();
 
         if($event->isCancelled()){
-            $this->resend($x, $y, $z, $face);
+            $this->resend($x, $y, $z, $face, $lilyPad);
             return;
         }
 
@@ -310,13 +312,17 @@ class BlockPlacer{
         }
 
         if(!$player->getGameMode()->allowsBuilding() || !$this->place($x, $y, $z, $face, $data->clickY, $clicked, $blocks[0], $blocks[1], $held)){
-            $this->resend($x, $y, $z, $face);
+            $this->resend($x, $y, $z, $face, $lilyPad);
             return;
         }
 
         $player->swingArm(AnimatePacket::SWING_BUILD);
 
         $this->useUpHeld($held);
+
+        if($lilyPad){
+            $this->resend($x, $y, $z, $face, true);
+        }
     }
 
     private function placeBoat(int $x, int $y, int $z, UseItemData $data, BlockState $clicked, int $variant, bool $withChest) : bool{
@@ -586,7 +592,10 @@ class BlockPlacer{
             return $this->placeScaffolding($x, $y, $z, $face, $clicked, $held);
         }
 
-        if($this->isReplaceable($clicked) && $clicked->getName() !== $blockName){
+        //lily pads go next to the clicked face, including when the clicked block is water
+        $lilyPad = $blockName === BlockIds::WATERLILY;
+
+        if(!$lilyPad && $this->isReplaceable($clicked) && $clicked->getName() !== $blockName){
             $face = Facing::UP;
         }else{
             [$dx, $dy, $dz] = Facing::offset($face);
@@ -598,7 +607,13 @@ class BlockPlacer{
 
             $target = $world->getBlock($x, $y, $z);
 
-            if(!$this->isReplaceable($target) || $target->getName() === $blockName){
+            if($lilyPad){
+                $chunk = $world->getChunk($x >> 4, $z >> 4);
+
+                if($target->getName() !== BlockIds::AIR || $chunk->getBlock($x & 15, $y, $z & 15, 1)->getName() !== BlockIds::AIR){
+                    return false;
+                }
+            }elseif(!$this->isReplaceable($target) || $target->getName() === $blockName){
                 return false;
             }
         }
@@ -1110,11 +1125,11 @@ class BlockPlacer{
     }
 
     /**
-     * Solid blocks cannot be placed where a player stands. Doors and beds are let through,
-     * like vanilla.
+     * Solid blocks cannot be placed where a player stands. Doors, beds and lily pads are
+     * let through, like vanilla.
      */
     private function isInsidePlayer(BlockState $block, int $x, int $y, int $z) : bool{
-        if(!BlockCollision::isSolid($block) || $block->hasProperty(BlockProperties::DOOR_HINGE_BIT) || $block->hasProperty(BlockProperties::HEAD_PIECE_BIT)){
+        if(!BlockCollision::isSolid($block) || $block->getName() === BlockIds::WATERLILY || $block->hasProperty(BlockProperties::DOOR_HINGE_BIT) || $block->hasProperty(BlockProperties::HEAD_PIECE_BIT)){
             return false;
         }
 
@@ -1181,13 +1196,28 @@ class BlockPlacer{
     /**
      * Undoes what the client predicted: the blocks around the click and the held item.
      */
-    private function resend(int $x, int $y, int $z, int $face) : void{
+    private function resend(int $x, int $y, int $z, int $face, bool $includeLiquid = false) : void{
         $session = $this->player->getNetworkSession();
+        $world = $this->player->getWorld();
         [$dx, $dy, $dz] = Facing::offset($face);
+        $positions = [[$x, $y, $z], [$x + $dx, $y + $dy, $z + $dz], [$x + $dx, $y + $dy + 1, $z + $dz]];
 
-        foreach([[$x, $y, $z], [$x + $dx, $y + $dy, $z + $dz], [$x + $dx, $y + $dy + 1, $z + $dz]] as [$bx, $by, $bz]){
-            if($this->isLoaded($bx, $by, $bz)){
-                $session->sendBlock($bx, $by, $bz, $this->player->getWorld()->getBlock($bx, $by, $bz));
+        if($includeLiquid && $face !== Facing::UP){
+            $positions[] = [$x + $dx, $y + $dy - 1, $z + $dz];
+        }
+
+        foreach($positions as [$bx, $by, $bz]){
+            if(!$this->isLoaded($bx, $by, $bz)){
+                continue;
+            }
+
+            $session->sendBlock($bx, $by, $bz, $world->getBlock($bx, $by, $bz));
+
+            if($includeLiquid){
+                $liquid = $world->getChunk($bx >> 4, $bz >> 4)->getBlock($bx & 15, $by, $bz & 15, 1);
+                $packet = UpdateBlockPacket::create($bx, $by, $bz, $this->getNetworkId($liquid));
+                $packet->layer = 1;
+                $session->sendDataPacket($packet);
             }
         }
 

@@ -61,6 +61,7 @@ class BlockSupport{
     private const int SNOW = 28;
     private const int UNDERWATER = 29;
     private const int LEVER = 30;
+    private const int LILY_PAD = 31;
 
     /** what plants grow on */
     private const string SOIL_BLOCKS = '/^minecraft:(grass_block|dirt|coarse_dirt|podzol|dirt_with_roots|farmland|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots)$/D';
@@ -79,7 +80,8 @@ class BlockSupport{
         '/^minecraft:cactus$/D' => self::CACTUS,
         '/^minecraft:reeds$/D' => self::SUGAR_CANE,
         '/^minecraft:(bamboo|bamboo_sapling)$/D' => self::BAMBOO,
-        '/^minecraft:(waterlily|frog_spawn)$/D' => self::ON_WATER,
+        '/^minecraft:waterlily$/D' => self::LILY_PAD,
+        '/^minecraft:frog_spawn$/D' => self::ON_WATER,
         '/^minecraft:(deadbush|(short|tall)_dry_grass)$/D' => self::DRY,
         '/^minecraft:(\w*_door)$/D' => self::DOOR,
         '/^minecraft:bed$/D' => self::BED,
@@ -191,6 +193,7 @@ class BlockSupport{
             self::SUGAR_CANE => self::sugarCaneStays($world, $x, $y, $z, $below()),
             self::BAMBOO => preg_match('/^minecraft:(bamboo|bamboo_sapling|grass_block|dirt|coarse_dirt|podzol|dirt_with_roots|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|sand|red_sand|suspicious_sand|gravel|suspicious_gravel)$/D', $below()->getName()) === 1,
             self::ON_WATER => in_array($below()->getName(), [BlockIds::WATER, BlockIds::FLOWING_WATER, BlockIds::ICE, BlockIds::FROSTED_ICE], true),
+            self::LILY_PAD => self::lilyPadStays($world, $x, $y - 1, $z),
             self::DRY => preg_match(self::DRY_BLOCKS, $below()->getName()) === 1,
             self::DOOR => $upper || $solid(Facing::DOWN),
             self::BED => $placing || self::bedStays($world, $x, $y, $z, $block),
@@ -299,6 +302,26 @@ class BlockSupport{
         foreach($event->getDrops() as $item){
             $world->dropItem($center, $item);
         }
+    }
+
+    private static function lilyPadStays(World $world, int $x, int $y, int $z) : bool{
+        $chunk = $world->getChunk($x >> 4, $z >> 4);
+
+        if($chunk === null || $y < $world->getMinY() || $y > $world->getMaxY()){
+            return false;
+        }
+
+        $block = $chunk->getBlock($x & 15, $y, $z & 15);
+
+        if(in_array($block->getName(), [BlockIds::ICE, BlockIds::FROSTED_ICE, BlockIds::KELP, BlockIds::SEAGRASS, BlockIds::BUBBLE_COLUMN], true)){
+            return true;
+        }
+
+        if($block->getName() !== BlockIds::WATER && $block->getName() !== BlockIds::FLOWING_WATER){
+            $block = $chunk->getBlock($x & 15, $y, $z & 15, 1);
+        }
+
+        return ($block->getName() === BlockIds::WATER || $block->getName() === BlockIds::FLOWING_WATER) && $block->getProperty(BlockProperties::LIQUID_DEPTH) === 0;
     }
 
     private static function at(World $world, int $x, int $y, int $z) : BlockState{
