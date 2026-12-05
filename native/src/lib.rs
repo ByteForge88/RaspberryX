@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chunk::{Chunk, Storage, SubChunk, MAX_LAYERS, SIZE, SUBCHUNKS};
 
 /// Bumped whenever a function below changes, PHP refuses a library it does not know.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 1;
 
 struct Entry {
     chunk: Chunk,
@@ -790,10 +790,10 @@ impl liquid::View for ChunkView<'_> {
 }
 
 #[no_mangle]
-pub extern "C" fn rx_liquid_new() -> u64 {
+pub extern "C" fn rx_liquid_new_for_dimension(dimension: i32) -> u64 {
     catch_unwind(|| {
         let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-        liquid_worlds().get_or_insert_with(HashMap::new).insert(handle, LiquidEntry { liquid: liquid::LiquidWorld::new(), chunks: HashMap::new() });
+        liquid_worlds().get_or_insert_with(HashMap::new).insert(handle, LiquidEntry { liquid: liquid::LiquidWorld::new(dimension == 1), chunks: HashMap::new() });
         handle
     })
     .unwrap_or(0)

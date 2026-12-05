@@ -50,7 +50,7 @@ use FFI\CData;
  * @method void rx_random_tick_blocks(?CData $states, int $count)
  * @method int rx_random_tick(?CData $chunks, int $count, int $per_subchunk, int $seed, ?CData $out, ?CData $out_length)
  * @method int rx_tree_grow(int $kind, int $x, int $y, int $z, int $seed, ?CData $chunks, ?CData $positions, int $chunk_count, ?CData $cleared, int $cleared_count, ?CData $states, int $state_count, ?CData $soil, int $soil_count, ?CData $out, ?CData $out_length)
- * @method int rx_liquid_new()
+ * @method int rx_liquid_new_for_dimension(int $dimension)
  * @method void rx_liquid_free(int $world)
  * @method void rx_liquid_blocks(?CData $states, ?CData $kinds, ?CData $levels, ?CData $extras, int $count, ?CData $results)
  * @method int rx_liquid_add_chunk(int $world, int $chunk_x, int $chunk_z, int $chunk, int $now)

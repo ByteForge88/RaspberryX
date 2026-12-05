@@ -37,6 +37,7 @@ pub const FIZZ: u8 = 2;
 
 const WATER_DELAY: u64 = 5;
 const LAVA_DELAY: u64 = 30;
+const NETHER_LAVA_DELAY: u64 = 10;
 const POWDER_DELAY: u64 = 1;
 
 const WATER_SLOPE: i32 = 4;
@@ -129,12 +130,16 @@ enum Fluid {
 }
 
 impl Fluid {
-    fn delay(self) -> u64 {
-        if self == Fluid::Water { WATER_DELAY } else { LAVA_DELAY }
+    fn delay(self, nether: bool) -> u64 {
+        match (self, nether) {
+            (Fluid::Water, _) => WATER_DELAY,
+            (Fluid::Lava, true) => NETHER_LAVA_DELAY,
+            (Fluid::Lava, false) => LAVA_DELAY,
+        }
     }
 
-    fn drop_off(self) -> u8 {
-        if self == Fluid::Water { 1 } else { 2 }
+    fn drop_off(self, nether: bool) -> u8 {
+        if self == Fluid::Lava && !nether { 2 } else { 1 }
     }
 
     fn slope(self) -> i32 {
@@ -225,6 +230,7 @@ const FROZEN_DELAY: u64 = 20;
 
 #[derive(Default)]
 pub struct LiquidWorld {
+    nether: bool,
     scheduled: HashMap<(i32, i32, i32), u64>,
     queue: BinaryHeap<Reverse<(u64, i32, i32, i32)>>,
     random: u64,
@@ -232,8 +238,8 @@ pub struct LiquidWorld {
 }
 
 impl LiquidWorld {
-    pub fn new() -> Self {
-        LiquidWorld { random: 0x2545F4914F6CDD1D, ..Default::default() }
+    pub fn new(nether: bool) -> Self {
+        LiquidWorld { nether, random: 0x2545F4914F6CDD1D, ..Default::default() }
     }
 
         pub fn pending(&self) -> usize {
@@ -266,7 +272,7 @@ impl LiquidWorld {
         let delay = match info.kind {
             WATER | FLOWING_WATER | WATERY | BUBBLE_COLUMN => WATER_DELAY,
             LAVA | FLOWING_LAVA if self.mixes(batch, x, y, z) => 1,
-            LAVA | FLOWING_LAVA => LAVA_DELAY,
+            LAVA | FLOWING_LAVA => Fluid::Lava.delay(self.nether),
             CONCRETE_POWDER => POWDER_DELAY,
             _ if batch.waterlogged(x, y, z) => WATER_DELAY,
             _ => return,
@@ -291,6 +297,7 @@ impl LiquidWorld {
 
     pub fn add_chunk(&mut self, chunk_x: i32, chunk_z: i32, chunk: &Chunk, now: u64) {
         let table = table();
+        let lava_delay = Fluid::Lava.delay(self.nether);
 
         for (sub, subchunk) in chunk.subchunks.iter().enumerate() {
             let bottom = (sub as i32 + MIN_SUBCHUNK) << 4;
@@ -301,7 +308,7 @@ impl LiquidWorld {
 
                     match (layer, info.kind) {
                         (0, FLOWING_WATER) => Some(WATER_DELAY),
-                        (0, FLOWING_LAVA) => Some(LAVA_DELAY),
+                        (0, FLOWING_LAVA) => Some(lava_delay),
                         (1, WATER | FLOWING_WATER) if info.level == 0 => Some(WATER_DELAY),
                         _ => None,
                     }
@@ -499,7 +506,7 @@ impl LiquidWorld {
                 }
             }
 
-            let mut new_level = lowest + fluid.drop_off() as i32;
+            let mut new_level = lowest + fluid.drop_off(self.nether) as i32;
 
             if new_level >= 8 || lowest < 0 {
                 new_level = -1;
@@ -513,7 +520,7 @@ impl LiquidWorld {
                 new_level = 0;
             }
 
-            let mut delay = fluid.delay();
+            let mut delay = fluid.delay(self.nether);
 
             if fluid == Fluid::Lava && level < 8 && new_level < 8 && new_level > level && !self.chance(4) {
                 delay *= 4;
@@ -558,7 +565,7 @@ impl LiquidWorld {
             return;
         }
 
-        let next = if level >= 8 { 1 } else { level + fluid.drop_off() };
+        let next = if level >= 8 { 1 } else { level + fluid.drop_off(self.nether) };
 
         if next >= 8 {
             return;
@@ -585,7 +592,7 @@ impl LiquidWorld {
                 };
 
                 batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level), flags);
-                self.schedule(x, y, z, now + fluid.delay());
+                self.schedule(x, y, z, now + fluid.delay(self.nether));
                 self.wake_around(batch, x, y, z, now);
                 true
             }
@@ -746,7 +753,7 @@ mod tests {
     #[test]
     fn water_on_flat_ground_spreads_seven_blocks() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         place(&mut world, &mut map, 0, 0, 0, water(0), now);
         run(&mut world, &mut map, &mut now, 500);
 
@@ -760,7 +767,7 @@ mod tests {
     #[test]
     fn lava_spreads_three_blocks() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         place(&mut world, &mut map, 0, 0, 0, lava(0), now);
         run(&mut world, &mut map, &mut now, 2000);
 
@@ -771,7 +778,7 @@ mod tests {
     #[test]
     fn removing_the_source_drains_the_water() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         place(&mut world, &mut map, 0, 0, 0, water(0), now);
         run(&mut world, &mut map, &mut now, 500);
         place(&mut world, &mut map, 0, 0, 0, AIR, now);
@@ -785,7 +792,7 @@ mod tests {
     #[test]
     fn two_sources_make_a_third() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
 
         for x in -3..=3 {
             for z in -3..=3 {
@@ -808,7 +815,7 @@ mod tests {
     #[test]
     fn water_falls_and_spreads_where_it_lands() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         map.0.insert((0, 9, 0), STONE);
         place(&mut world, &mut map, 0, 10, 0, water(0), now);
         run(&mut world, &mut map, &mut now, 2000);
@@ -821,7 +828,7 @@ mod tests {
     #[test]
     fn water_flows_toward_the_nearest_hole() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         map.0.insert((3, -1, 0), AIR);
         place(&mut world, &mut map, 0, 0, 0, water(0), now);
         //only the first round of flowing
@@ -838,7 +845,7 @@ mod tests {
     #[test]
     fn water_washes_away_flowers() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         map.0.insert((1, 0, 0), FLOWER);
         place(&mut world, &mut map, 0, 0, 0, water(0), now);
         now += WATER_DELAY;
@@ -850,20 +857,20 @@ mod tests {
     #[test]
     fn lava_and_water_make_stone() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         place(&mut world, &mut map, 0, 0, 0, lava(0), now);
         place(&mut world, &mut map, 1, 0, 0, water(0), now);
         run(&mut world, &mut map, &mut now, 50);
         assert_eq!(get(&map, 0, 0, 0), OBSIDIAN);
 
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         place(&mut world, &mut map, 0, 0, 0, lava(0), now);
         run(&mut world, &mut map, &mut now, 2000);
         place(&mut world, &mut map, 5, 0, 0, water(0), now);
         run(&mut world, &mut map, &mut now, 2000);
         assert!(get(&map, 2, 0, 0) == COBBLE || get(&map, 3, 0, 0) == COBBLE, "flowing lava hardens into cobblestone");
 
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         map.0.insert((0, 5, 0), STONE);
         place(&mut world, &mut map, 0, 0, 1, water(0), now);
         run(&mut world, &mut map, &mut now, 500);
@@ -875,13 +882,13 @@ mod tests {
     #[test]
     fn concrete_powder_hardens_and_bubbles_rise() {
         teach();
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
         map.0.insert((1, 0, 0), POWDER);
         place(&mut world, &mut map, 0, 0, 0, water(0), now);
         run(&mut world, &mut map, &mut now, 50);
         assert_eq!(get(&map, 1, 0, 0), CONCRETE);
 
-        let (mut world, mut map, mut now) = (LiquidWorld::new(), Map(HashMap::new()), 0);
+        let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
 
         for y in 0..5 {
             map.0.insert((0, y, 0), water(0));

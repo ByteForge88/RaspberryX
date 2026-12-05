@@ -99,7 +99,7 @@ class LiquidEngine{
 
         $this->world = $world;
         $this->ffi = Native::get();
-        $this->handle = $this->ffi->rx_liquid_new();
+        $this->handle = $this->ffi->rx_liquid_new_for_dimension($world->getDimension()->value);
         $this->current = $this->ffi->new("double[3]");
     }
 
