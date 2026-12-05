@@ -35,6 +35,8 @@ pub const DROPS: u8 = 1;
 
 pub const FIZZ: u8 = 2;
 
+const SECONDARY_LAYER: u8 = 4;
+
 const WATER_DELAY: u64 = 5;
 const LAVA_DELAY: u64 = 30;
 const NETHER_LAVA_DELAY: u64 = 10;
@@ -87,8 +89,9 @@ impl Table {
         self.info.get(&state).unwrap_or(&UNKNOWN).kind
     }
 
-    fn is_water_source(&self, state: u32) -> bool {
-        self.info.get(&state).is_some_and(|info| matches!(info.kind, WATER | FLOWING_WATER) && info.level == 0)
+    fn water(&self, state: u32) -> Option<Info> {
+        let info = self.info.get(&state)?;
+        matches!(info.kind, WATER | FLOWING_WATER).then_some(*info)
     }
 }
 
@@ -158,7 +161,7 @@ pub struct Change {
 struct Batch<'a, V: View> {
     view: &'a V,
     table: &'a Table,
-    written: HashMap<(i32, i32, i32), u32>,
+    written: [HashMap<(i32, i32, i32), u32>; 2],
     changes: Vec<Change>,
 }
 
@@ -168,7 +171,7 @@ impl<V: View> Batch<'_, V> {
             return None;
         }
 
-        if let Some(state) = self.written.get(&(x, y, z)) {
+        if let Some(state) = self.written[0].get(&(x, y, z)) {
             return Some(*state);
         }
 
@@ -182,19 +185,17 @@ impl<V: View> Batch<'_, V> {
         }
     }
 
-    fn waterlogged(&self, x: i32, y: i32, z: i32) -> bool {
-        if self.written.contains_key(&(x, y, z)) {
-            return false;
+    fn secondary_water(&self, x: i32, y: i32, z: i32) -> Option<Info> {
+        if self.written[0].contains_key(&(x, y, z)) {
+            return None;
         }
 
-        match self.view.block(x, y, z, 1) {
-            Some(state) => self.table.is_water_source(state),
-            None => false,
-        }
+        let state = self.written[1].get(&(x, y, z)).copied().or_else(|| self.view.block(x, y, z, 1))?;
+        self.table.water(state)
     }
 
     fn is_water(&self, x: i32, y: i32, z: i32) -> bool {
-        matches!(self.info(x, y, z).kind, WATER | FLOWING_WATER | WATERY | BUBBLE_COLUMN) || self.waterlogged(x, y, z)
+        matches!(self.info(x, y, z).kind, WATER | FLOWING_WATER | WATERY | BUBBLE_COLUMN) || self.secondary_water(x, y, z).is_some()
     }
 
     fn depth(&self, x: i32, y: i32, z: i32, fluid: Fluid) -> Option<u8> {
@@ -203,7 +204,7 @@ impl<V: View> Batch<'_, V> {
         match (fluid, info.kind) {
             (Fluid::Water, WATER | FLOWING_WATER) | (Fluid::Lava, LAVA | FLOWING_LAVA) => Some(info.level),
             (Fluid::Water, WATERY | BUBBLE_COLUMN) => Some(0),
-            (Fluid::Water, _) if self.waterlogged(x, y, z) => Some(0),
+            (Fluid::Water, _) => self.secondary_water(x, y, z).map(|water| water.level),
             _ => None,
         }
     }
@@ -221,7 +222,8 @@ impl<V: View> Batch<'_, V> {
     }
 
     fn write(&mut self, x: i32, y: i32, z: i32, state: u32, flags: u8) {
-        self.written.insert((x, y, z), state);
+        let layer = usize::from(flags & SECONDARY_LAYER != 0);
+        self.written[layer].insert((x, y, z), state);
         self.changes.push(Change { x, y, z, state, flags });
     }
 }
@@ -274,7 +276,7 @@ impl LiquidWorld {
             LAVA | FLOWING_LAVA if self.mixes(batch, x, y, z) => 1,
             LAVA | FLOWING_LAVA => Fluid::Lava.delay(self.nether),
             CONCRETE_POWDER => POWDER_DELAY,
-            _ if batch.waterlogged(x, y, z) => WATER_DELAY,
+            _ if batch.secondary_water(x, y, z).is_some() => WATER_DELAY,
             _ => return,
         };
 
@@ -289,7 +291,7 @@ impl LiquidWorld {
 
     pub fn changed<V: View>(&mut self, view: &V, x: i32, y: i32, z: i32, now: u64) {
         let table = table();
-        let batch = Batch { view, table: &table, written: HashMap::new(), changes: Vec::new() };
+        let batch = Batch { view, table: &table, written: Default::default(), changes: Vec::new() };
 
         self.wake(&batch, x, y, z, now);
         self.wake_around(&batch, x, y, z, now);
@@ -309,7 +311,7 @@ impl LiquidWorld {
                     match (layer, info.kind) {
                         (0, FLOWING_WATER) => Some(WATER_DELAY),
                         (0, FLOWING_LAVA) => Some(lava_delay),
-                        (1, WATER | FLOWING_WATER) if info.level == 0 => Some(WATER_DELAY),
+                        (1, WATER | FLOWING_WATER) => Some(WATER_DELAY),
                         _ => None,
                     }
                 };
@@ -334,7 +336,7 @@ impl LiquidWorld {
         for (sub, subchunk) in chunk.subchunks.iter().enumerate() {
             let Some(storage) = subchunk.layers.get(1) else { continue };
 
-            if !storage.palette.iter().any(|&state| table.is_water_source(state)) {
+            if !storage.palette.iter().any(|&state| table.water(state).is_some()) {
                 continue;
             }
 
@@ -351,7 +353,7 @@ impl LiquidWorld {
                 for y in 0..16 {
                     let index = (x << 8) | (z << 4) | y;
 
-                    if table.is_water_source(storage.get(index)) {
+                    if table.water(storage.get(index)).is_some() {
                         self.schedule((chunk_x << 4) + x as i32, bottom + y as i32, (chunk_z << 4) + z as i32, now + WATER_DELAY);
                     }
                 }
@@ -361,7 +363,7 @@ impl LiquidWorld {
 
     pub fn tick<V: View>(&mut self, view: &V, now: u64) -> Vec<Change> {
         let table = table();
-        let mut batch = Batch { view, table: &table, written: HashMap::new(), changes: Vec::new() };
+        let mut batch = Batch { view, table: &table, written: Default::default(), changes: Vec::new() };
         let mut updates = 0;
         let mut frozen = Vec::new();
 
@@ -403,10 +405,10 @@ impl LiquidWorld {
 
         match info.kind {
             WATER | FLOWING_WATER if info.level == 0 && self.bubble_up(batch, x, y, z, info, now) => {}
-            WATER | FLOWING_WATER => self.flow(batch, x, y, z, Fluid::Water, info, now),
+            WATER | FLOWING_WATER => self.flow(batch, x, y, z, Fluid::Water, info, 0, now),
             LAVA | FLOWING_LAVA => {
                 if !self.mix(batch, x, y, z, info.level, now) {
-                    self.flow(batch, x, y, z, Fluid::Lava, info, now);
+                    self.flow(batch, x, y, z, Fluid::Lava, info, 0, now);
                 }
             }
             BUBBLE_COLUMN => {
@@ -423,8 +425,15 @@ impl LiquidWorld {
                     self.wake_around(batch, x, y, z, now);
                 }
             }
-            _ if batch.waterlogged(x, y, z) => self.spread(batch, x, y, z, Fluid::Water, 0, now),
-            _ => {}
+            _ => {
+                if let Some(water) = batch.secondary_water(x, y, z) {
+                    if water.level == 0 {
+                        self.spread(batch, x, y, z, Fluid::Water, 0, now);
+                    } else {
+                        self.flow(batch, x, y, z, Fluid::Water, water, SECONDARY_LAYER, now);
+                    }
+                }
+            }
         }
     }
 
@@ -484,7 +493,7 @@ impl LiquidWorld {
         true
     }
 
-    fn flow<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid, info: Info, now: u64) {
+    fn flow<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid, info: Info, flags: u8, now: u64) {
         let mut level = info.level as i32;
         let flowing = matches!(info.kind, FLOWING_WATER | FLOWING_LAVA);
 
@@ -527,28 +536,28 @@ impl LiquidWorld {
             }
 
             if new_level == level {
-                self.settle(batch, x, y, z, fluid, level as u8, flowing);
+                self.settle(batch, x, y, z, fluid, level as u8, flowing, flags);
             } else if new_level < 0 {
-                batch.write(x, y, z, batch.table.air, 0);
+                batch.write(x, y, z, batch.table.air, flags);
                 self.wake_around(batch, x, y, z, now);
                 return;
             } else {
                 level = new_level;
-                batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level as u8), 0);
+                batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level as u8), flags);
                 self.schedule(x, y, z, now + delay);
                 self.wake_around(batch, x, y, z, now);
             }
         } else {
-            self.settle(batch, x, y, z, fluid, 0, flowing);
+            self.settle(batch, x, y, z, fluid, 0, flowing, flags);
         }
 
         self.spread(batch, x, y, z, fluid, level as u8, now);
     }
 
-    fn settle<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid, level: u8, flowing: bool) {
+    fn settle<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid, level: u8, flowing: bool, flags: u8) {
         if flowing {
             let still = if fluid == Fluid::Water { batch.table.water[level as usize] } else { batch.table.lava[level as usize] };
-            batch.write(x, y, z, still, 0);
+            batch.write(x, y, z, still, flags);
         }
     }
 

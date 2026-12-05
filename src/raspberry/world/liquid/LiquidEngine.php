@@ -62,6 +62,7 @@ class LiquidEngine{
 
     private const int DROPS = 1;
     private const int FIZZ = 2;
+    private const int SECONDARY_LAYER = 4;
 
     private const array KINDS = [
         BlockIds::AIR => self::EMPTY,
@@ -79,7 +80,7 @@ class LiquidEngine{
     ];
 
     private const string KEEPS_OUT = '/^minecraft:(\w*_banner|reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
-    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|small_dripleaf_block|hanging_roots|glow_lichen|sculk_vein|\w+_pressure_plate|frog_spawn|underwater_torch)$/D';
+    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|small_dripleaf_block|hanging_roots|glow_lichen|sculk_vein|frog_spawn|underwater_torch)$/D';
 
     private static bool $taught = false;
 
@@ -204,7 +205,7 @@ class LiquidEngine{
         return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN], true) ||
             Rails::isRail($name) || Leaves::isLeaves($name) ||
             preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone|' .
-                '_carpet|scaffolding|end_rod)$/D', $name) === 1 ? 0 : null;
+                '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{
@@ -269,7 +270,7 @@ class LiquidEngine{
         $out = $this->ffi->new("char*");
         $length = $this->ffi->new("size_t");
 
-        if($this->ffi->rx_liquid_tick($this->handle, $currentTick, FFI::addr($out), FFI::addr($length)) !== 1){
+        if($this->ffi->rx_liquid_tick_layers($this->handle, $currentTick, FFI::addr($out), FFI::addr($length)) !== 1){
             return;
         }
 
@@ -293,6 +294,11 @@ class LiquidEngine{
 
     private function apply(int $x, int $y, int $z, BlockState $state, int $flags) : void{
         $world = $this->world;
+
+        if(($flags & self::SECONDARY_LAYER) !== 0){
+            $world->setSecondaryBlock($x, $y, $z, $state);
+            return;
+        }
 
         if(($flags & self::DROPS) !== 0){
             $old = $world->getBlock($x, $y, $z);

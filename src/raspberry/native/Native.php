@@ -81,7 +81,7 @@ class Native{
         void rx_liquid_changed(uint64_t world, int32_t x, int32_t y, int32_t z, uint64_t now);
         void rx_liquid_ticking(uint64_t world, const int32_t* chunks, size_t count);
         int32_t rx_liquid_water_current(uint64_t world, double x, double y, double z, double width, double height, double* out);
-        int32_t rx_liquid_tick(uint64_t world, uint64_t now, char** out, size_t* out_length);
+        int32_t rx_liquid_tick_layers(uint64_t world, uint64_t now, char** out, size_t* out_length);
         
         void rx_explosion_blocks(const uint32_t* states, const float* resistances, const uint8_t* solids, size_t count, uint32_t air);
         int32_t rx_explode(const uint64_t* chunks, const int32_t* positions, size_t chunk_count, double x, double y, double z, float radius, int64_t seed, const double* boxes, size_t box_count, float* exposures, char** out, size_t* out_length);

@@ -262,7 +262,9 @@ class Dispensing{
     }
 
     private static function placeShulkerBox(World $world, Item $item, int $x, int $y, int $z, int $facing) : ?Item{
-        if(preg_match(self::REPLACEABLE, $world->getBlock($x, $y, $z)->getName()) !== 1){
+        $replaced = $world->getBlock($x, $y, $z);
+
+        if(!LiquidEngine::isWater($replaced) && preg_match(self::REPLACEABLE, $replaced->getName()) !== 1){
             return null;
         }
 

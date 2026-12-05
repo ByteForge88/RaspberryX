@@ -86,7 +86,7 @@ class Buckets{
         $waterBucket = $held->getId() === ItemIds::WATER_BUCKET;
         $waterlog = $waterBucket && self::canFillBlock($world, $x, $y, $z, $clicked);
 
-        if(!$waterlog && !LiquidEngine::canReplace($clicked)){
+        if(!$waterlog && (!LiquidEngine::canReplace($clicked) || ($waterBucket && $clicked->getName() === BlockIds::REDSTONE_WIRE))){
             [$dx, $dy, $dz] = Facing::offset($face);
             [$x, $y, $z] = [$x + $dx, $y + $dy, $z + $dz];
 

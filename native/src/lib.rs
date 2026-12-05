@@ -888,7 +888,7 @@ pub unsafe extern "C" fn rx_liquid_water_current(world: u64, x: f64, y: f64, z: 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_liquid_tick(world: u64, now: u64, out: *mut *mut u8, out_length: *mut usize) -> i32 {
+pub unsafe extern "C" fn rx_liquid_tick_layers(world: u64, now: u64, out: *mut *mut u8, out_length: *mut usize) -> i32 {
     let data = with_liquid(world, None, |entry| {
         let all = chunks();
         let view = ChunkView { handles: &entry.chunks, all: all.as_ref() };

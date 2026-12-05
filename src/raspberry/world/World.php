@@ -957,7 +957,9 @@ class World{
             if($releaseWater || ($block->getName() !== $old && !LiquidEngine::canWaterlog($block))){
                 $newSecondary = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR);
             }
-        }elseif($secondary->getName() === BlockIds::AIR && LiquidEngine::isWaterSource($oldState) && LiquidEngine::canWaterlog($block)){
+        }elseif($secondary->getName() === BlockIds::AIR && LiquidEngine::isWater($oldState) && LiquidEngine::canWaterlog($block) &&
+            ($oldState->getProperty(BlockProperties::LIQUID_DEPTH) === 0 || $block->hasProperty(BlockProperties::REPEATER_DELAY) ||
+                $block->hasProperty(BlockProperties::OUTPUT_SUBTRACT_BIT))){
             $newSecondary = $oldState;
         }
 

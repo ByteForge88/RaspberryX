@@ -189,6 +189,8 @@ class BlockPlacer{
             $name = $clicked->getName();
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
                 $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT ||
+                $name === BlockIds::HOPPER || $name === BlockIds::LEVER || $clicked->hasProperty(BlockProperties::BUTTON_PRESSED_BIT) ||
+                preg_match('/(?:_repeater|_comparator|shulker_box)$/D', $name) === 1 ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor")) ||
                 ($name !== BlockIds::IRON_DOOR && $clicked->hasProperty(BlockProperties::DOOR_HINGE_BIT));
         }
@@ -657,7 +659,8 @@ class BlockPlacer{
             return false;
         }
 
-        if($state->hasProperty(BlockProperties::CANDLES) && LiquidEngine::isWater($world->getBlock($x, $y, $z))){
+        if(($blockName === BlockIds::REDSTONE_WIRE || $state->hasProperty(BlockProperties::CANDLES)) &&
+            LiquidEngine::isWater($world->getBlock($x, $y, $z))){
             return false;
         }
 
