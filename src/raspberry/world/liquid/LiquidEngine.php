@@ -33,6 +33,7 @@ use FFI;
 use FFI\CData;
 
 use function count;
+use function in_array;
 use function mt_rand;
 use function preg_match;
 use function str_ends_with;
@@ -199,8 +200,9 @@ class LiquidEngine{
         }
 
         //gates and trapdoors let water out the same sides whether open or closed
-        return $name === BlockIds::LADDER || Rails::isRail($name) ||
-            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_sign)$/D', $name) === 1 ? 0 : null;
+        return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN], true) ||
+            Rails::isRail($name) ||
+            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_sign|glass_pane|copper_(?:bars|chain|lantern))$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{
