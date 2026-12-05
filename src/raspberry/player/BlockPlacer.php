@@ -180,7 +180,15 @@ class BlockPlacer{
             }
         }
 
-        if(!$player->isSneaking() || $held->isNull()){
+        $useBlock = !$player->isSneaking() || $held->isNull();
+
+        if(!$useBlock && ($held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET)){
+            //a direct click with a bucket still operates these blocks while sneaking
+            $name = $clicked->getName();
+            $useBlock = str_ends_with($name, "fence_gate") || ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor"));
+        }
+
+        if($useBlock){
             if($clicked->getName() === BlockIds::BELL && Bells::canHit($face, $data->clickY)){
                 Bells::ring($world, $x, $y, $z, $face);
                 $player->swingArm(AnimatePacket::SWING_INTERACT);

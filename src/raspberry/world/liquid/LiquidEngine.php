@@ -197,7 +197,8 @@ class LiquidEngine{
             return (1 << $base) | (1 << $back);
         }
 
-        return str_ends_with($name, "_fence") ? 0 : null;
+        //gates and trapdoors let water out the same sides whether open or closed
+        return preg_match('/(?:_fence|_wall|fence_gate|trapdoor)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{
