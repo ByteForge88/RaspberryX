@@ -29,6 +29,7 @@ pub const SOUL_SAND: u8 = 10;
 pub const MAGMA: u8 = 11;
 pub const SOUL_SOIL: u8 = 12;
 pub const BLUE_ICE: u8 = 13;
+pub const WATERLOGGABLE: u8 = 14;
 
 pub const DROPS: u8 = 1;
 
@@ -43,7 +44,9 @@ const LAVA_SLOPE: i32 = 2;
 
 const MAX_UPDATES: usize = 8192;
 
-const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
+const DOWN: usize = 0;
+const FIRST_HORIZONTAL: usize = 2;
+pub(crate) const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 const AROUND: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];
 
 #[derive(Clone, Copy, Default)]
@@ -54,6 +57,12 @@ pub struct Info {
 }
 
 const UNKNOWN: Info = Info { kind: SOLID, level: 0, extra: 0 };
+
+impl Info {
+    fn blocks_water_face(self, face: usize) -> bool {
+        self.kind == WATERLOGGABLE && (self.extra & (1 << face)) != 0
+    }
+}
 
 #[derive(Default)]
 pub struct Table {
@@ -75,6 +84,10 @@ static TABLE: RwLock<Option<Arc<Table>>> = RwLock::new(None);
 impl Table {
     pub(crate) fn kind(&self, state: u32) -> u8 {
         self.info.get(&state).unwrap_or(&UNKNOWN).kind
+    }
+
+    fn is_water_source(&self, state: u32) -> bool {
+        self.info.get(&state).is_some_and(|info| matches!(info.kind, WATER | FLOWING_WATER) && info.level == 0)
     }
 }
 
@@ -170,7 +183,7 @@ impl<V: View> Batch<'_, V> {
         }
 
         match self.view.block(x, y, z, 1) {
-            Some(state) => self.table.info.get(&state).is_some_and(|info| matches!(info.kind, WATER | FLOWING_WATER) && info.level == 0),
+            Some(state) => self.table.is_water_source(state),
             None => false,
         }
     }
@@ -188,6 +201,14 @@ impl<V: View> Batch<'_, V> {
             (Fluid::Water, _) if self.waterlogged(x, y, z) => Some(0),
             _ => None,
         }
+    }
+
+    fn depth_from(&self, x: i32, y: i32, z: i32, fluid: Fluid, face: usize) -> Option<u8> {
+        if fluid == Fluid::Water && self.info(x, y, z).blocks_water_face(face) {
+            return None;
+        }
+
+        self.depth(x, y, z, fluid)
     }
 
     fn is_blocked(&self, x: i32, y: i32, z: i32) -> bool {
@@ -272,21 +293,60 @@ impl LiquidWorld {
         let table = table();
 
         for (sub, subchunk) in chunk.subchunks.iter().enumerate() {
-            let Some(storage) = subchunk.layers.first() else { continue };
-            let flowing = |state: &u32| table.info.get(state).is_some_and(|info| matches!(info.kind, FLOWING_WATER | FLOWING_LAVA));
+            let bottom = (sub as i32 + MIN_SUBCHUNK) << 4;
 
-            if !storage.palette.iter().any(flowing) {
+            for (layer, storage) in subchunk.layers.iter().enumerate() {
+                let delay = |state: &u32| {
+                    let info = table.info.get(state)?;
+
+                    match (layer, info.kind) {
+                        (0, FLOWING_WATER) => Some(WATER_DELAY),
+                        (0, FLOWING_LAVA) => Some(LAVA_DELAY),
+                        (1, WATER | FLOWING_WATER) if info.level == 0 => Some(WATER_DELAY),
+                        _ => None,
+                    }
+                };
+
+                if !storage.palette.iter().any(|state| delay(state).is_some()) {
+                    continue;
+                }
+
+                for index in 0..4096 {
+                    if let Some(delay) = delay(&storage.get(index)) {
+                        let (x, y, z) = ((chunk_x << 4) + (index >> 8) as i32, bottom + (index & 15) as i32, (chunk_z << 4) + ((index >> 4) & 15) as i32);
+                        self.schedule(x, y, z, now + delay);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn wake_waterlogged_edge(&mut self, chunk_x: i32, chunk_z: i32, chunk: &Chunk, side: usize, now: u64) {
+        let table = table();
+
+        for (sub, subchunk) in chunk.subchunks.iter().enumerate() {
+            let Some(storage) = subchunk.layers.get(1) else { continue };
+
+            if !storage.palette.iter().any(|&state| table.is_water_source(state)) {
                 continue;
             }
 
             let bottom = (sub as i32 + MIN_SUBCHUNK) << 4;
 
-            for index in 0..4096 {
-                let state = storage.get(index);
+            for along in 0..16 {
+                let (x, z) = match side {
+                    0 => (along, 0),
+                    1 => (along, 15),
+                    2 => (0, along),
+                    _ => (15, along),
+                };
 
-                if let Some(info) = table.info.get(&state).filter(|_| flowing(&state)) {
-                    let (x, y, z) = ((chunk_x << 4) + (index >> 8) as i32, bottom + (index & 15) as i32, (chunk_z << 4) + ((index >> 4) & 15) as i32);
-                    self.schedule(x, y, z, now + if info.kind == FLOWING_WATER { WATER_DELAY } else { LAVA_DELAY });
+                for y in 0..16 {
+                    let index = (x << 8) | (z << 4) | y;
+
+                    if table.is_water_source(storage.get(index)) {
+                        self.schedule((chunk_x << 4) + x as i32, bottom + y as i32, (chunk_z << 4) + z as i32, now + WATER_DELAY);
+                    }
                 }
             }
         }
@@ -425,8 +485,8 @@ impl LiquidWorld {
             let mut sources = 0;
             let mut lowest = -100;
 
-            for (dx, dz) in HORIZONTAL {
-                let Some(depth) = batch.depth(x + dx, y, z + dz, fluid) else { continue };
+            for (i, (dx, dz)) in HORIZONTAL.into_iter().enumerate() {
+                let Some(depth) = batch.depth_from(x + dx, y, z + dz, fluid, FIRST_HORIZONTAL + (i ^ 1)) else { continue };
 
                 if depth == 0 {
                     sources += 1;
@@ -445,7 +505,7 @@ impl LiquidWorld {
                 new_level = -1;
             }
 
-            if let Some(above) = batch.depth(x, y + 1, z, fluid) {
+            if let Some(above) = batch.depth_from(x, y + 1, z, fluid, DOWN) {
                 new_level = if above >= 8 { above as i32 } else { above as i32 + 8 };
             }
 
@@ -490,7 +550,9 @@ impl LiquidWorld {
     }
 
     fn spread<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid, level: u8, now: u64) {
-        let fell = self.flow_into(batch, x, y - 1, z, fluid, true, if level >= 8 { level } else { level + 8 }, now);
+        let info = batch.info(x, y, z);
+        let can_flow_down = fluid != Fluid::Water || !info.blocks_water_face(DOWN);
+        let fell = can_flow_down && self.flow_into(batch, x, y - 1, z, fluid, true, if level >= 8 { level } else { level + 8 }, now);
 
         if level != 0 && (fell || !batch.is_blocked(x, y - 1, z)) {
             return;
@@ -544,8 +606,13 @@ impl LiquidWorld {
     fn flow_directions<V: View>(&self, batch: &Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid) -> Vec<(i32, i32)> {
         let mut best = 1000;
         let mut directions = Vec::with_capacity(4);
+        let info = batch.info(x, y, z);
 
         for (i, (dx, dz)) in HORIZONTAL.iter().enumerate() {
+            if fluid == Fluid::Water && info.blocks_water_face(FIRST_HORIZONTAL + i) {
+                continue;
+            }
+
             let (nx, nz) = (x + dx, z + dz);
 
             if !Self::can_flow_through(batch, nx, y, nz, fluid) {

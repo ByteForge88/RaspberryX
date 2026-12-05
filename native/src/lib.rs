@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chunk::{Chunk, Storage, SubChunk, MAX_LAYERS, SIZE, SUBCHUNKS};
 
 /// Bumped whenever a function below changes, PHP refuses a library it does not know.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 struct Entry {
     chunk: Chunk,
@@ -117,6 +117,14 @@ pub extern "C" fn rx_chunk_get_block(handle: u64, x: u32, y: i32, z: u32, layer:
 #[no_mangle]
 pub extern "C" fn rx_chunk_set_block(handle: u64, x: u32, y: i32, z: u32, layer: u32, state: u32) -> i32 {
     with_chunk(handle, 0, |entry| entry.chunk.set_block(x as usize, y, z as usize, layer as usize, state) as i32)
+}
+
+#[no_mangle]
+pub extern "C" fn rx_chunk_set_block_layers(handle: u64, x: u32, y: i32, z: u32, primary: u32, secondary: u32) -> i32 {
+    with_chunk(handle, 0, |entry| {
+        let (x, z) = (x as usize, z as usize);
+        (entry.chunk.set_block(x, y, z, 0, primary) && entry.chunk.set_block(x, y, z, 1, secondary)) as i32
+    })
 }
 
 #[no_mangle]
@@ -821,6 +829,15 @@ pub extern "C" fn rx_liquid_add_chunk(world: u64, chunk_x: i32, chunk_z: i32, ch
         let Some(found) = all.as_ref().and_then(|map| map.get(&chunk)) else { return 0 };
 
         entry.liquid.add_chunk(chunk_x, chunk_z, &found.chunk, now);
+
+        for (side, (dx, dz)) in liquid::HORIZONTAL.into_iter().enumerate() {
+            let (x, z) = (chunk_x + dx, chunk_z + dz);
+
+            if let Some(neighbor) = entry.chunks.get(&(x, z)).and_then(|handle| all.as_ref()?.get(handle)) {
+                entry.liquid.wake_waterlogged_edge(x, z, &neighbor.chunk, side ^ 1, now);
+            }
+        }
+
         entry.chunks.insert((chunk_x, chunk_z), chunk);
         1
     })

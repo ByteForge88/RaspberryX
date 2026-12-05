@@ -887,6 +887,38 @@ class World{
         return $this->loadChunk($x >> 4, $z >> 4)->getBlock($x & 15, $y, $z & 15);
     }
 
+    public function getSecondaryBlock(int $x, int $y, int $z) : BlockState{
+        return $this->loadChunk($x >> 4, $z >> 4)->getBlock($x & 15, $y, $z & 15, 1);
+    }
+
+    /**
+     * Changes the second layer without replacing the block occupying the cell.
+     */
+    public function setSecondaryBlock(int $x, int $y, int $z, BlockState $block) : void{
+        $chunk = $this->loadChunk($x >> 4, $z >> 4);
+        $old = $chunk->getBlock($x & 15, $y, $z & 15, 1);
+
+        if($old->equals($block)){
+            return;
+        }
+
+        $chunk->setBlock($x & 15, $y, $z & 15, $block, 1);
+        $this->light->update($x, $y, $z);
+        $this->liquids->onBlockChanged($x, $y, $z);
+
+        foreach($this->getPlayersViewing($x >> 4, $z >> 4) as $player){
+            $player->getNetworkSession()->sendBlockLayer($x, $y, $z, $block, 1);
+        }
+
+        if(LiquidEngine::isWaterSource($old) && !LiquidEngine::isWaterSource($block) && $y < $this->getMaxY()){
+            $above = $chunk->getBlock($x & 15, $y + 1, $z & 15);
+
+            if($above->getName() === BlockIds::WATERLILY && !BlockSupport::canStay($this, $x, $y + 1, $z, $above)){
+                BlockSupport::popOff($this, $x, $y + 1, $z, $above);
+            }
+        }
+    }
+
     /**
      * @throws JsonException
      */
@@ -894,23 +926,50 @@ class World{
         $chunk = $this->loadChunk($x >> 4, $z >> 4);
         $oldState = $chunk->getBlock($x & 15, $y, $z & 15);
         $old = $oldState->getName();
+        $secondary = $chunk->getBlock($x & 15, $y, $z & 15, 1);
+        $newSecondary = $secondary;
+
+        if(LiquidEngine::isWater($secondary)){
+            $releaseWater = $block->getName() === BlockIds::AIR;
+
+            if($releaseWater){
+                $block = $secondary;
+            }
+
+            if($releaseWater || ($block->getName() !== $old && !LiquidEngine::canWaterlog($block))){
+                $newSecondary = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR);
+            }
+        }elseif($secondary->getName() === BlockIds::AIR && LiquidEngine::isWaterSource($oldState) && LiquidEngine::canWaterlog($block)){
+            $newSecondary = $oldState;
+        }
 
         if($old !== $block->getName() && BlockEntityFactory::getSaveId($old) !== BlockEntityFactory::getSaveId($block->getName())){
             $chunk->removeBlockEntity($x & 15, $y, $z & 15);
         }
 
-        $chunk->setBlock($x & 15, $y, $z & 15, $block);
+        $secondaryChanged = !$secondary->equals($newSecondary);
+
+        if($secondaryChanged){
+            $chunk->setBlockLayers($x & 15, $y, $z & 15, $block, $newSecondary);
+        }else{
+            $chunk->setBlock($x & 15, $y, $z & 15, $block);
+        }
 
         if(LeashKnot::isFence($old) && !LeashKnot::isFence($block->getName())){
             $this->getLeashKnot($x, $y, $z)?->destroy();
         }
 
-        if(!$oldState->equals($block)){
+        if($secondaryChanged || !$oldState->equals($block)){
             $this->light->update($x, $y, $z);
         }
 
         foreach($this->getPlayersViewing($x >> 4, $z >> 4) as $player){
-            $player->getNetworkSession()->sendBlock($x, $y, $z, $block);
+            $session = $player->getNetworkSession();
+            $session->sendBlock($x, $y, $z, $block);
+
+            if($secondaryChanged){
+                $session->sendBlockLayer($x, $y, $z, $newSecondary, 1);
+            }
         }
 
         if(!$oldState->equals($block)){
@@ -923,6 +982,8 @@ class World{
             Crops::onBlockChanged($this, $x, $y, $z, $oldState, $block);
             $this->portals->onBlockChanged($x, $y, $z, $oldState, $block);
             NetherPortals::onBlockChanged($this, $x, $y, $z, $oldState, $block);
+        }elseif($secondaryChanged){
+            $this->liquids->onBlockChanged($x, $y, $z);
         }
     }
 

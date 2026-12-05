@@ -14,6 +14,7 @@ use FFI\CData;
  * @method void rx_chunk_free(int $chunk)
  * @method int rx_chunk_get_block(int $chunk, int $x, int $y, int $z, int $layer)
  * @method int rx_chunk_set_block(int $chunk, int $x, int $y, int $z, int $layer, int $state)
+ * @method int rx_chunk_set_block_layers(int $chunk, int $x, int $y, int $z, int $primary, int $secondary)
  * @method int rx_chunk_get_biome(int $chunk, int $x, int $y, int $z)
  * @method int rx_chunk_set_biome(int $chunk, int $x, int $y, int $z, int $biome)
  * @method void rx_chunk_fill(int $chunk, int $min_y, int $max_y, int $layer, int $state)

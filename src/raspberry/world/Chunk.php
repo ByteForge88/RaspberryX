@@ -118,6 +118,17 @@ class Chunk{
     }
 
     /**
+     * Changes both layers together so a worker sees the block and its liquid in the same state.
+     */
+    public function setBlockLayers(int $x, int $y, int $z, BlockState $block, BlockState $secondary) : void{
+        self::check($x, $y, $z, 0);
+
+        $this->ffi->rx_chunk_set_block_layers($this->handle, $x, $y, $z, BlockStateIds::get($block), BlockStateIds::get($secondary));
+        $this->changed = true;
+        ++$this->revision;
+    }
+
+    /**
      * Sets every block of the chunk from $minY to $maxY, much quicker than one by one.
      */
     public function fill(int $minY, int $maxY, BlockState $block, int $layer = 0) : void{

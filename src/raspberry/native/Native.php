@@ -20,7 +20,7 @@ use const PHP_OS_FAMILY;
 class Native{
 
     /** the library has to speak this version of the functions below */
-    public const int ABI_VERSION = 3;
+    public const int ABI_VERSION = 4;
 
     private const string HEADER = <<<'C'
         uint32_t rx_version(void);
@@ -31,6 +31,7 @@ class Native{
         void rx_chunk_free(uint64_t chunk);
         uint32_t rx_chunk_get_block(uint64_t chunk, uint32_t x, int32_t y, uint32_t z, uint32_t layer);
         int32_t rx_chunk_set_block(uint64_t chunk, uint32_t x, int32_t y, uint32_t z, uint32_t layer, uint32_t state);
+        int32_t rx_chunk_set_block_layers(uint64_t chunk, uint32_t x, int32_t y, uint32_t z, uint32_t primary, uint32_t secondary);
         uint32_t rx_chunk_get_biome(uint64_t chunk, uint32_t x, int32_t y, uint32_t z);
         int32_t rx_chunk_set_biome(uint64_t chunk, uint32_t x, int32_t y, uint32_t z, uint32_t biome);
         void rx_chunk_fill(uint64_t chunk, int32_t min_y, int32_t max_y, uint32_t layer, uint32_t state);

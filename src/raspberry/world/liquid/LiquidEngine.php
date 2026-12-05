@@ -9,12 +9,15 @@ use raspberry\Server;
 use raspberry\block\BlockBreakInfo;
 use raspberry\block\BlockCollision;
 use raspberry\block\BlockIds;
+use raspberry\block\BlockOrientation;
+use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockStateIds;
 use raspberry\block\BlockStateRegistry;
 
 use raspberry\item\Item;
 
+use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\native\Native;
@@ -38,7 +41,7 @@ use function unpack;
 
 class LiquidEngine{
 
-    //what a block is to a liquid, as native/src/current.rs numbers them
+    //what a block is to a liquid, as native/src/liquid.rs numbers them
     private const int EMPTY = 0;
     private const int FLOODABLE = 1;
     private const int WATER = 3;
@@ -52,6 +55,7 @@ class LiquidEngine{
     private const int MAGMA = 11;
     private const int SOUL_SOIL = 12;
     private const int BLUE_ICE = 13;
+    private const int WATERLOGGABLE = 14;
 
     private const int DROPS = 1;
     private const int FIZZ = 2;
@@ -114,15 +118,19 @@ class LiquidEngine{
             }
 
             if($kind === null){
-                if(BlockCollision::isSolid($registry->getDefaultState($name)) || preg_match(self::KEEPS_OUT, $name) === 1){
-                    continue;
-                }
+                $default = $registry->getDefaultState($name);
 
-                $kind = self::FLOODABLE;
+                if(self::canWaterlog($default)){
+                    $kind = self::WATERLOGGABLE;
+                }elseif(BlockCollision::isSolid($default) || preg_match(self::KEEPS_OUT, $name) === 1){
+                    continue;
+                }else{
+                    $kind = self::FLOODABLE;
+                }
             }
 
             foreach($registry->getAllStates($name) as $state){
-                $entries[] = [BlockStateIds::get($state), $kind, self::levelOf($state, $kind), $extra];
+                $entries[] = [BlockStateIds::get($state), $kind, self::levelOf($state, $kind), $kind === self::WATERLOGGABLE ? self::waterBlockedFaces($state) : $extra];
             }
         }
 
@@ -158,7 +166,38 @@ class LiquidEngine{
             return $kind === self::EMPTY || $kind === self::WATER || $kind === self::FLOWING_WATER || $kind === self::LAVA || $kind === self::FLOWING_LAVA;
         }
 
-        return !BlockCollision::isSolid($block) && preg_match(self::KEEPS_OUT, $name) !== 1;
+        return !self::canWaterlog($block) && !BlockCollision::isSolid($block) && preg_match(self::KEEPS_OUT, $name) !== 1;
+    }
+
+    public static function isWater(BlockState $block) : bool{
+        return $block->getName() === BlockIds::WATER || $block->getName() === BlockIds::FLOWING_WATER;
+    }
+
+    public static function isWaterSource(BlockState $block) : bool{
+        return self::isWater($block) && $block->getProperty(BlockProperties::LIQUID_DEPTH) === 0;
+    }
+
+    public static function canWaterlog(BlockState $block) : bool{
+        return self::waterBlockedFaces($block) !== null;
+    }
+
+    /**
+     * The sides water cannot flow out of, as a bit per face. Null for other blocks.
+     */
+    private static function waterBlockedFaces(BlockState $block) : ?int{
+        $name = $block->getName();
+
+        if(str_ends_with($name, "_slab") && !str_ends_with($name, "_double_slab")){
+            return 1 << ($block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top" ? Facing::UP : Facing::DOWN);
+        }
+
+        if(str_ends_with($name, "_stairs")){
+            $back = BlockOrientation::fromWeirdoDirection((int) $block->getProperty(BlockProperties::WEIRDO_DIRECTION));
+            $base = $block->getProperty(BlockProperties::UPSIDE_DOWN_BIT) === true ? Facing::UP : Facing::DOWN;
+            return (1 << $base) | (1 << $back);
+        }
+
+        return str_ends_with($name, "_fence") ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{

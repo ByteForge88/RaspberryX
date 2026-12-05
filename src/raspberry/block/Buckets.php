@@ -49,8 +49,10 @@ class Buckets{
         $world = $player->getWorld();
 
         if($held->getId() === ItemIds::BUCKET){
+            $waterlogged = LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z));
+
             [$filled, $sound] = match(true){
-                self::isSource($clicked, BlockIds::WATER, BlockIds::FLOWING_WATER) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
+                $waterlogged || LiquidEngine::isWaterSource($clicked) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
                 self::isSource($clicked, BlockIds::LAVA, BlockIds::FLOWING_LAVA) => [ItemIds::LAVA_BUCKET, LevelSoundEvent::BUCKET_FILL_LAVA],
                 $clicked->getName() === BlockIds::POWDER_SNOW => [ItemIds::POWDER_SNOW_BUCKET, LevelSoundEvent::BUCKET_FILL_POWDER_SNOW],
                 default => [null, null]
@@ -67,20 +69,35 @@ class Buckets{
                 return false;
             }
 
-            $world->setBlock($x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR));
+            $air = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR);
+
+            if($waterlogged){
+                $world->setSecondaryBlock($x, $y, $z, $air);
+            }else{
+                $world->setBlock($x, $y, $z, $air);
+            }
+
             self::playSound($world, $sound, $x, $y, $z);
             self::exchange($player, $held, $event->getResult());
             return true;
         }
 
         [$liquid, $sound] = self::FILLED[$held->getId()];
+        $waterBucket = $held->getId() === ItemIds::WATER_BUCKET;
+        $waterlog = $waterBucket && self::canFillBlock($world, $x, $y, $z, $clicked);
 
-        if(!LiquidEngine::canReplace($clicked)){
+        if(!$waterlog && !LiquidEngine::canReplace($clicked)){
             [$dx, $dy, $dz] = Facing::offset($face);
             [$x, $y, $z] = [$x + $dx, $y + $dy, $z + $dz];
-            $clicked = $world->getBlock($x, $y, $z);
 
-            if(!LiquidEngine::canReplace($clicked)){
+            if($y < $world->getMinY() || $y > $world->getMaxY() || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+                return false;
+            }
+
+            $clicked = $world->getBlock($x, $y, $z);
+            $waterlog = $waterBucket && self::canFillBlock($world, $x, $y, $z, $clicked);
+
+            if(!$waterlog && !LiquidEngine::canReplace($clicked)){
                 return false;
             }
         }
@@ -92,16 +109,32 @@ class Buckets{
             return false;
         }
 
-        if(!str_starts_with($clicked->getName(), "minecraft:flowing_") && $clicked->getName() !== BlockIds::AIR && $clicked->getName() !== BlockIds::WATER && $clicked->getName() !== BlockIds::LAVA){
-            foreach(BlockBreakInfo::get($clicked->getName())->getDrops($clicked, Item::air()) as $item){
-                $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
+        $state = Server::getInstance()->getBlockStateRegistry()->getDefaultState($liquid);
+
+        if($waterlog){
+            $world->setSecondaryBlock($x, $y, $z, $state);
+        }else{
+            if(!str_starts_with($clicked->getName(), "minecraft:flowing_") && $clicked->getName() !== BlockIds::AIR && $clicked->getName() !== BlockIds::WATER && $clicked->getName() !== BlockIds::LAVA){
+                foreach(BlockBreakInfo::get($clicked->getName())->getDrops($clicked, Item::air()) as $item){
+                    $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
+                }
             }
+
+            $world->setBlock($x, $y, $z, $state);
         }
 
-        $world->setBlock($x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState($liquid));
         self::playSound($world, $sound, $x, $y, $z);
         self::exchange($player, $held, $event->getResult());
         return true;
+    }
+
+    private static function canFillBlock(World $world, int $x, int $y, int $z, BlockState $block) : bool{
+        if(!LiquidEngine::canWaterlog($block)){
+            return false;
+        }
+
+        $secondary = $world->getSecondaryBlock($x, $y, $z);
+        return $secondary->getName() === BlockIds::AIR || LiquidEngine::isWater($secondary);
     }
 
     public static function isSource(BlockState $block, string $still, string $flowing) : bool{

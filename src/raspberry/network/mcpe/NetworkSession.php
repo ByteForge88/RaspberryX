@@ -2188,7 +2188,13 @@ class NetworkSession{
      * Sends one block, to show a change or to undo what the client predicted.
      */
     public function sendBlock(int $x, int $y, int $z, BlockState $block) : void{
-        $this->sendDataPacket(UpdateBlockPacket::create($x, $y, $z, $this->server->getBlockTranslator()->getNetworkId($block)));
+        $this->sendBlockLayer($x, $y, $z, $block, 0);
+    }
+
+    public function sendBlockLayer(int $x, int $y, int $z, BlockState $block, int $layer) : void{
+        $packet = UpdateBlockPacket::create($x, $y, $z, $this->server->getBlockTranslator()->getNetworkId($block));
+        $packet->layer = $layer;
+        $this->sendDataPacket($packet);
     }
 
     /**

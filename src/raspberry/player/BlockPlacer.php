@@ -64,7 +64,6 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\ContainerWindow;
 use raspberry\network\mcpe\protocol\AnimatePacket;
 use raspberry\network\mcpe\protocol\OpenSignPacket;
-use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
@@ -1196,13 +1195,13 @@ class BlockPlacer{
     /**
      * Undoes what the client predicted: the blocks around the click and the held item.
      */
-    private function resend(int $x, int $y, int $z, int $face, bool $includeLiquid = false) : void{
+    private function resend(int $x, int $y, int $z, int $face, bool $lilyPad = false) : void{
         $session = $this->player->getNetworkSession();
         $world = $this->player->getWorld();
         [$dx, $dy, $dz] = Facing::offset($face);
         $positions = [[$x, $y, $z], [$x + $dx, $y + $dy, $z + $dz], [$x + $dx, $y + $dy + 1, $z + $dz]];
 
-        if($includeLiquid && $face !== Facing::UP){
+        if($lilyPad && $face !== Facing::UP){
             $positions[] = [$x + $dx, $y + $dy - 1, $z + $dz];
         }
 
@@ -1212,13 +1211,7 @@ class BlockPlacer{
             }
 
             $session->sendBlock($bx, $by, $bz, $world->getBlock($bx, $by, $bz));
-
-            if($includeLiquid){
-                $liquid = $world->getChunk($bx >> 4, $bz >> 4)->getBlock($bx & 15, $by, $bz & 15, 1);
-                $packet = UpdateBlockPacket::create($bx, $by, $bz, $this->getNetworkId($liquid));
-                $packet->layer = 1;
-                $session->sendDataPacket($packet);
-            }
+            $session->sendBlockLayer($bx, $by, $bz, $world->getSecondaryBlock($bx, $by, $bz), 1);
         }
 
         $session->resendHeldItem();
