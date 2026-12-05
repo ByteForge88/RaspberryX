@@ -182,19 +182,27 @@ class BlockPlacer{
         }
 
         $useBlock = !$player->isSneaking() || $held->isNull();
+        $waterBucketUse = $held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET;
 
-        if(!$useBlock && ($held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET)){
+        if(!$useBlock && $waterBucketUse){
             //a direct click with a bucket still operates these blocks while sneaking
             $name = $clicked->getName();
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
+                $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor"));
         }
 
         if($useBlock){
-            if($clicked->getName() === BlockIds::BELL && Bells::canHit($face, $data->clickY)){
-                Bells::ring($world, $x, $y, $z, $face);
-                $player->swingArm(AnimatePacket::SWING_INTERACT);
-                return;
+            if($clicked->getName() === BlockIds::BELL){
+                if(Bells::canHit($face, $data->clickY)){
+                    Bells::ring($world, $x, $y, $z, $face);
+                    $player->swingArm(AnimatePacket::SWING_INTERACT);
+                    return;
+                }
+
+                if($waterBucketUse){
+                    return;
+                }
             }
 
             if(RedstoneOre::isOre($clicked->getName())){
@@ -603,8 +611,10 @@ class BlockPlacer{
 
         //lily pads go next to the clicked face, including when the clicked block is water
         $lilyPad = $blockName === BlockIds::WATERLILY;
+        $stackCandles = $clicked->getName() === $blockName && $clicked->hasProperty(BlockProperties::CANDLES) &&
+            $clicked->getProperty(BlockProperties::CANDLES) < 3;
 
-        if(!$lilyPad && $this->isReplaceable($clicked) && $clicked->getName() !== $blockName){
+        if($stackCandles || (!$lilyPad && $this->isReplaceable($clicked) && $clicked->getName() !== $blockName)){
             $face = Facing::UP;
         }else{
             [$dx, $dy, $dz] = Facing::offset($face);
@@ -633,7 +643,8 @@ class BlockPlacer{
 
         $facing = Facing::fromYaw($this->player->getYaw());
         [$ax, $ay, $az] = Facing::offset(Facing::opposite($face));
-        $state = BlockOrientation::orient($registry->getDefaultState($blockName), $face, $facing, Facing::rotationFromYaw($this->player->getYaw()), $clickY, $this->getFaceTowardPlayer($x, $y, $z, $facing), $this->getBlockOrAir($x + $ax, $y + $ay, $z + $az));
+        $state = $stackCandles ? $clicked->withProperty(BlockProperties::CANDLES, $clicked->getProperty(BlockProperties::CANDLES) + 1) :
+            BlockOrientation::orient($registry->getDefaultState($blockName), $face, $facing, Facing::rotationFromYaw($this->player->getYaw()), $clickY, $this->getFaceTowardPlayer($x, $y, $z, $facing), $this->getBlockOrAir($x + $ax, $y + $ay, $z + $az));
 
         if($blockName === BlockIds::POINTED_DRIPSTONE){
             $state = PointedDripstone::getPlacedState($world, $x, $y, $z, $face, !$this->player->isSneaking());
@@ -642,6 +653,10 @@ class BlockPlacer{
         }
 
         if($state === null || !$registry->isValid($state) || !$this->hasSupport($state, $x, $y, $z)){
+            return false;
+        }
+
+        if($state->hasProperty(BlockProperties::CANDLES) && LiquidEngine::isWater($world->getBlock($x, $y, $z))){
             return false;
         }
 
@@ -793,7 +808,8 @@ class BlockPlacer{
 
         $lit = match(true){
             Campfire::canLight($world, $x, $y, $z, $block) => $block->withProperty(BlockProperties::EXTINGUISHED, false),
-            preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) === false => $block->withProperty(BlockProperties::LIT, true),
+            preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) === false &&
+                !LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z)) => $block->withProperty(BlockProperties::LIT, true),
             default => null
         };
 

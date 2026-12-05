@@ -202,7 +202,7 @@ class LiquidEngine{
         //gates and trapdoors let water out the same sides whether open or closed
         return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN], true) ||
             Rails::isRail($name) ||
-            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_sign|glass_pane|copper_(?:bars|chain|lantern)|chest|lightning_rod|campfire)$/D', $name) === 1 ? 0 : null;
+            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_sign|glass_pane|copper_(?:bars|chain|lantern)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{

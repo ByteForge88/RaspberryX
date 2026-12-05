@@ -27,6 +27,7 @@ use raspberry\player\Player;
 
 use raspberry\world\World;
 use raspberry\world\GameRules;
+use raspberry\world\liquid\LiquidEngine;
 
 use JsonException;
 
@@ -360,6 +361,10 @@ class Fire implements RandomTickBehavior{
 
             $lit = $clicked->withProperty("extinguished", false);
         }elseif($clicked->hasProperty("lit") && $clicked->getProperty("lit") === false && preg_match('/candle(_cake)?$/D', $name) === 1){
+            if(LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z))){
+                return false;
+            }
+
             $lit = $clicked->withProperty("lit", true);
         }else{
             [$dx, $dy, $dz] = Facing::offset($face);

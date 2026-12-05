@@ -164,7 +164,7 @@ class BlockSupport{
 
         $kind = self::kind($block->getName());
 
-        if($kind === self::NONE){
+        if($kind === self::NONE || (!$placing && $block->hasProperty(BlockProperties::CANDLES))){
             return null;
         }
 

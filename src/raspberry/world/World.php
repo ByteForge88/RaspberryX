@@ -915,6 +915,8 @@ class World{
                 }else{
                     $this->setBlock($x, $y, $z, $primary->withProperty(BlockProperties::EXTINGUISHED, true));
                 }
+            }elseif($primary->hasProperty(BlockProperties::CANDLES) && $primary->getProperty(BlockProperties::LIT) === true){
+                $this->setBlock($x, $y, $z, $primary->withProperty(BlockProperties::LIT, false));
             }
         }
 
@@ -959,8 +961,12 @@ class World{
             $newSecondary = $oldState;
         }
 
-        if(Campfire::isCampfire($block->getName()) && LiquidEngine::isWaterSource($newSecondary)){
-            $block = $block->withProperty(BlockProperties::EXTINGUISHED, true);
+        if(LiquidEngine::isWaterSource($newSecondary)){
+            if(Campfire::isCampfire($block->getName())){
+                $block = $block->withProperty(BlockProperties::EXTINGUISHED, true);
+            }elseif($block->hasProperty(BlockProperties::CANDLES)){
+                $block = $block->withProperty(BlockProperties::LIT, false);
+            }
         }
 
         if($old !== $block->getName() && BlockEntityFactory::getSaveId($old) !== BlockEntityFactory::getSaveId($block->getName())){

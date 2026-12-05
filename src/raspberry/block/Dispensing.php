@@ -293,7 +293,8 @@ class Dispensing{
         $name = $block->getName();
 
         $lit = match(true){
-            preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) !== true => $block->withProperty(BlockProperties::LIT, true),
+            preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) !== true &&
+                !LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z)) => $block->withProperty(BlockProperties::LIT, true),
             Campfire::canLight($world, $x, $y, $z, $block) => $block->withProperty(BlockProperties::EXTINGUISHED, false),
             default => null
         };
