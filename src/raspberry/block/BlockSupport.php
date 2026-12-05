@@ -178,7 +178,7 @@ class BlockSupport{
                 return $placing || self::isHalf($below(), $block, false) ? null : false;
             }
 
-            if(!$placing && !self::isHalf($above(), $block, true)){
+            if(!$placing && $block->getName() !== BlockIds::PALE_MOSS_CARPET && !self::isHalf($above(), $block, true)){
                 return false;
             }
         }

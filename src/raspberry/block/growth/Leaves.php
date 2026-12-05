@@ -55,8 +55,6 @@ class Leaves implements RandomTickBehavior{
             return;
         }
 
-        $world->setBlock($x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR));
-
         foreach(BlockBreakInfo::get($state->getName())->getDrops($state, Item::air()) as $item){
             $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
         }
