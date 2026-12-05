@@ -185,7 +185,8 @@ class BlockPlacer{
         if(!$useBlock && ($held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET)){
             //a direct click with a bucket still operates these blocks while sneaking
             $name = $clicked->getName();
-            $useBlock = str_ends_with($name, "fence_gate") || ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor"));
+            $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") ||
+                ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor"));
         }
 
         if($useBlock){

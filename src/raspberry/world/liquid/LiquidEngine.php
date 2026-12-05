@@ -14,6 +14,7 @@ use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockStateIds;
 use raspberry\block\BlockStateRegistry;
+use raspberry\block\Rails;
 
 use raspberry\item\Item;
 
@@ -75,8 +76,8 @@ class LiquidEngine{
         "minecraft:blue_ice" => self::BLUE_ICE
     ];
 
-    private const string KEEPS_OUT = '/^minecraft:(\w*sign|\w*_banner|ladder|reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
-    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|small_dripleaf_block|hanging_roots|glow_lichen|sculk_vein|\w*rail|\w+_pressure_plate|frog_spawn|underwater_torch)$/D';
+    private const string KEEPS_OUT = '/^minecraft:(\w*_banner|reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
+    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|small_dripleaf_block|hanging_roots|glow_lichen|sculk_vein|\w+_pressure_plate|frog_spawn|underwater_torch)$/D';
 
     private static bool $taught = false;
 
@@ -198,7 +199,8 @@ class LiquidEngine{
         }
 
         //gates and trapdoors let water out the same sides whether open or closed
-        return preg_match('/(?:_fence|_wall|fence_gate|trapdoor)$/D', $name) === 1 ? 0 : null;
+        return $name === BlockIds::LADDER || Rails::isRail($name) ||
+            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_sign)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{
