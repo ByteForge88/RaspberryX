@@ -189,7 +189,7 @@ class LiquidEngine{
     private static function waterBlockedFaces(BlockState $block) : ?int{
         $name = $block->getName();
 
-        if(str_ends_with($name, "_slab") && !str_ends_with($name, "_double_slab")){
+        if(str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name)){
             return 1 << ($block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top" ? Facing::UP : Facing::DOWN);
         }
 
@@ -199,10 +199,10 @@ class LiquidEngine{
             return (1 << $base) | (1 << $back);
         }
 
-        //gates and trapdoors let water out the same sides whether open or closed
+        //doors, gates and trapdoors let water out the same sides whether open or closed
         return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN], true) ||
             Rails::isRail($name) ||
-            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_sign|glass_pane|copper_(?:bars|chain|lantern)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone)$/D', $name) === 1 ? 0 : null;
+            preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{

@@ -55,13 +55,17 @@ class BlockCollision{
         return self::$cache[$name] ??= preg_match(self::PASSABLE, $name) !== 1;
     }
 
+    public static function isDoubleSlab(string $name) : bool{
+        return str_ends_with($name, "_double_slab") || str_ends_with($name, "double_cut_copper_slab");
+    }
+
     /**
      * Whether the block is a full cube you cannot see through: a player whose head is in one
      * suffocates, and one above a chest keeps its lid shut.
      */
     public static function isFullCube(BlockState $block) : bool{
         $name = $block->getName();
-        return self::$fullCache[$name] ??= self::isSolid($block) && preg_match(self::NOT_FULL, $name) !== 1;
+        return self::$fullCache[$name] ??= self::isSolid($block) && (self::isDoubleSlab($name) || preg_match(self::NOT_FULL, $name) !== 1);
     }
 
     /**

@@ -189,7 +189,8 @@ class BlockPlacer{
             $name = $clicked->getName();
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
                 $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT ||
-                ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor"));
+                ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor")) ||
+                ($name !== BlockIds::IRON_DOOR && $clicked->hasProperty(BlockProperties::DOOR_HINGE_BIT));
         }
 
         if($useBlock){
@@ -1108,13 +1109,15 @@ class BlockPlacer{
      * A slab put on a slab of the same kind makes a double slab.
      */
     private function mergeSlab(int $x, int $y, int $z, int $face, BlockState $clicked, string $blockName) : bool{
-        if(!$clicked->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) || preg_match('/_slab$/', $blockName) !== 1 || preg_match('/_double_slab$/', $blockName) === 1){
+        if(!$clicked->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) || !str_ends_with($blockName, "_slab") || BlockCollision::isDoubleSlab($blockName)){
             return false;
         }
 
         $world = $this->player->getWorld();
         $registry = $this->player->getNetworkSession()->getServer()->getBlockStateRegistry();
-        $double = str_replace("_slab", "_double_slab", $blockName);
+        $double = str_ends_with($blockName, "cut_copper_slab") ?
+            str_replace("cut_copper_slab", "double_cut_copper_slab", $blockName) :
+            str_replace("_slab", "_double_slab", $blockName);
 
         if(!$registry->isRegistered($double)){
             return false;
