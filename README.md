@@ -34,7 +34,7 @@ Python: Writing/fetching and generating bedrock data
 This project is still in **ALPHA** stages so not every feature is implemented.
 
 # Getting started:
-RaspberryX runs on 64-bit Windows and Linux. It needs PHP 8.5.12 or newer with the webrtc, ffi, openssl, zlib and phar extensions, and the native library for your system.
+RaspberryX runs on 64-bit Windows and Linux. It needs PHP 8.5.12 or a later PHP 8.5 release with the webrtc, ffi, openssl, zlib and phar extensions, and the native library for your system. Use PHP 8.5.13 or a later PHP 8.5 release for current security fixes and make sure the WebRTC extension matches the PHP build.
 
 1. Download `RaspberryX-<version>.zip` from the [releases](https://github.com/ByteForge88/RaspberryX/releases) and unzip it into an empty folder.
 2. Download the PHP build for your system from [RaspberryX-PHPBinaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries) and unzip it into `bin/php` inside that folder.

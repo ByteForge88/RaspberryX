@@ -39,6 +39,8 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\world\Chunk;
 use raspberry\world\GameRules;
 
+use JsonException;
+
 use function intdiv;
 use function min;
 
@@ -89,6 +91,9 @@ class BlockBreaker{
         return $this->target === [$x, $y, $z];
     }
 
+    /**
+     * @throws JsonException
+     */
     public function onInputTick() : void{
         ++$this->inputTicks;
 
@@ -136,6 +141,9 @@ class BlockBreaker{
         }
     }
 
+    /**
+     * @throws JsonException
+     */
     public function start(int $x, int $y, int $z, int $face = Facing::UP) : void{
         $this->abort();
 
@@ -210,30 +218,31 @@ class BlockBreaker{
     /**
      * The client says the block broke. It is broken when the player was breaking that block
      * long enough, else the client gets the block back.
+     *
+     * @throws JsonException
      */
     public function finish(int $x, int $y, int $z) : void{
-        $world = $this->player->getWorld();
+        $block = $this->getBreakableBlock($x, $y, $z);
 
-        if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
-            return;
-        }
+        if($block === null){
+            if($this->isBreaking($x, $y, $z)){
+                $this->abort();
+            }
 
-        if($world->getBlock($x, $y, $z)->getName() === BlockIds::AIR){
-            $this->abort();
             return;
         }
 
         if($this->tookBook !== null && [$this->tookBook[0], $this->tookBook[1], $this->tookBook[2]] === [$x, $y, $z] && $this->inputTicks - $this->tookBook[3] <= 10){
-            $this->player->getNetworkSession()->sendBlock($x, $y, $z, $world->getBlock($x, $y, $z));
+            $this->player->getNetworkSession()->sendBlock($x, $y, $z, $block);
             return;
         }
 
         $creative = $this->player->getGameMode()->hasInstantBuild();
-        $breaking = $this->target === [$x, $y, $z];
+        $breaking = $this->isBreaking($x, $y, $z);
 
         if(!$breaking && $creative){
             $this->start($x, $y, $z);
-            $breaking = $this->target === [$x, $y, $z];
+            $breaking = $this->isBreaking($x, $y, $z);
         }
 
         $reason = match(true){
@@ -246,7 +255,7 @@ class BlockBreaker{
 
         if($reason !== null){
             $this->player->getNetworkSession()->getServer()->getLogger()->debug("{$this->player->getName()} could not break the block at $x $y $z: $reason");
-            $this->player->getNetworkSession()->sendBlock($x, $y, $z, $world->getBlock($x, $y, $z));
+            $this->player->getNetworkSession()->sendBlock($x, $y, $z, $block);
             return;
         }
 
@@ -255,6 +264,8 @@ class BlockBreaker{
 
     /**
      * The block if this player may break it now, else null (and the client gets it back).
+     *
+     * @throws JsonException
      */
     private function getBreakableBlock(int $x, int $y, int $z) : ?BlockState{
         $player = $this->player;
@@ -306,6 +317,9 @@ class BlockBreaker{
         return true;
     }
 
+    /**
+     * @throws JsonException
+     */
     private function breakBlock(int $x, int $y, int $z) : void{
         $player = $this->player;
         $world = $player->getWorld();

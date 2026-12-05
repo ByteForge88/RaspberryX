@@ -38,6 +38,8 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\Chunk;
 
+use JsonException;
+
 use function cos;
 use function deg2rad;
 use function floor;
@@ -184,6 +186,9 @@ class ItemUser{
         }
     }
 
+    /**
+     * @throws JsonException
+     */
     public function useInAir() : void{
         $player = $this->player;
         $held = $player->getInventory()->getItemInHand();
@@ -247,6 +252,7 @@ class ItemUser{
 
     /**
      * The client let go of the item, or finished eating it.
+     * @throws JsonException
      */
     public function release(int $action) : void{
         $using = $this->using;
@@ -310,6 +316,8 @@ class ItemUser{
 
     /**
      * How long it takes to eat or drink $item, null when it cannot be right now.
+     *
+     * @throws JsonException
      */
     private function getUseTicks(Item $item) : ?int{
         $id = $item->getId();
@@ -327,6 +335,9 @@ class ItemUser{
         return $food->getUseTicks();
     }
 
+    /**
+     * @throws JsonException
+     */
     private function consume(Item $held) : void{
         $player = $this->player;
         $effects = $player->getEffects();
@@ -449,11 +460,11 @@ class ItemUser{
 
     private function useFishingRod(Item $held) : void{
         $player = $this->player;
-        $hook = $player->getFishingHook();
+        $hook = $player->fishingHook;
 
         if($hook !== null){
             $wear = $hook->reel();
-            $player->setFishingHook(null);
+            $player->fishingHook = null;
 
             if(!$player->getGameMode()->hasInstantBuild()){
                 $player->wearHeld($wear);
@@ -462,7 +473,7 @@ class ItemUser{
             return;
         }
 
-        $player->setFishingHook(new FishingHook($player->getWorld(), $player, $held->getEnchantmentLevel(Enchantment::LURE), $held->getEnchantmentLevel(Enchantment::LUCK_OF_THE_SEA)));
+        $player->fishingHook = new FishingHook($player->getWorld(), $player, $held->getEnchantmentLevel(Enchantment::LURE), $held->getEnchantmentLevel(Enchantment::LUCK_OF_THE_SEA));
 
         $eyes = $player->getEyePosition();
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $eyes->x, $eyes->y, $eyes->z);

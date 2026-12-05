@@ -22,8 +22,8 @@ if(PHP_SAPI !== "cli"){
 }
 
 try{
-    if(PHP_VERSION_ID < 80512){
-        throw new RuntimeException("RaspberryX requires PHP 8.5.12 or newer");
+    if(PHP_VERSION_ID < 80512 || PHP_VERSION_ID >= 80600){
+        throw new RuntimeException("RaspberryX requires PHP 8.5.12 or a later PHP 8.5 release");
     }
 
     if(PHP_INT_SIZE !== 8){
@@ -34,6 +34,10 @@ try{
         if(!extension_loaded($extension)){
             throw new RuntimeException("Required PHP extension is missing: {$extension}");
         }
+    }
+
+    if(PHP_VERSION_ID === 80512){
+        fwrite(STDERR, "[WARNING] PHP " . PHP_VERSION . " is missing security fixes. Update to PHP 8.5.13 or a later PHP 8.5 release with a matching WebRTC extension." . PHP_EOL);
     }
 
     $codePath = dirname(__DIR__, 2);

@@ -112,7 +112,7 @@ class PlayerDataStorage{
         $compressed = zlib_encode(NbtSerializer::littleEndian()->write($data), ZLIB_ENCODING_DEFLATE);
 
         if($compressed === false){
-            throw new RuntimeException("Cannot compress the player data of {$name}");
+            throw new RuntimeException("Cannot compress the player data of $name");
         }
 
         $this->filesystem->dumpFile($file, $compressed);
@@ -238,7 +238,7 @@ class PlayerDataStorage{
         $owner = $data?->getString("Xuid");
 
         if($owner !== null && $owner !== $xuid){
-            throw new RuntimeException("The player data for {$name} belongs to another Xbox account");
+            throw new RuntimeException("The player data for $name belongs to another Xbox account");
         }
     }
 

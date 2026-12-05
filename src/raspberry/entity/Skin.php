@@ -61,7 +61,7 @@ class Skin{
         self::checkImage("cape", $this->capeWidth, $this->capeHeight, $this->capeData, true);
 
         foreach($this->animations as $index => $animation){
-            self::checkImage("animation {$index}", $animation["width"], $animation["height"], $animation["data"], false);
+            self::checkImage("animation $index", $animation["width"], $animation["height"], $animation["data"], false);
         }
 
         if(count($this->animations) > 32){
@@ -75,11 +75,11 @@ class Skin{
         }
 
         if($width < 1 || $height < 1 || $width > 512 || $height > 512){
-            throw new InvalidArgumentException("Invalid {$name} size {$width}x{$height}");
+            throw new InvalidArgumentException("Invalid $name size {$width}x$height");
         }
 
         if(strlen($data) !== $width * $height * 4){
-            throw new InvalidArgumentException("The {$name} image is {$width}x{$height} but has " . strlen($data) . " bytes instead of " . ($width * $height * 4));
+            throw new InvalidArgumentException("The $name image is {$width}x$height but has " . strlen($data) . " bytes instead of " . ($width * $height * 4));
         }
     }
 }

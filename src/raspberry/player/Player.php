@@ -51,6 +51,7 @@ use raspberry\nbt\tag\DoubleTag;
 use raspberry\nbt\tag\FloatTag;
 use raspberry\nbt\tag\ListTag;
 use raspberry\nbt\tag\StringTag;
+use raspberry\nbt\tag\Tag;
 use raspberry\nbt\NbtException;
 
 use raspberry\block\Beds;
@@ -101,6 +102,7 @@ use raspberry\world\WorldManager;
 use JsonException;
 
 use function abs;
+use function array_any;
 use function array_map;
 use function sin;
 use function ceil;
@@ -208,7 +210,7 @@ class Player extends Human implements CommandSender{
 
     private bool $spawned = false;
 
-    private bool $flying = false;
+    private bool $flying;
 
     private bool $dead = false;
 
@@ -288,7 +290,15 @@ class Player extends Human implements CommandSender{
 
     private PortalTravel $portalTravel;
 
-    private ?FishingHook $fishingHook = null;
+    public ?FishingHook $fishingHook = null{
+        get{
+            return $this->fishingHook !== null && !$this->fishingHook->isClosed() ? $this->fishingHook : null;
+        }
+
+        set{
+            $this->fishingHook = $value;
+        }
+    }
 
     private ?Vehicle $vehicle = null;
 
@@ -301,8 +311,8 @@ class Player extends Human implements CommandSender{
         $this->flying = $gameMode->forcesFlying();
         $this->firstPlayed = (int) (microtime(true) * 1000);
         $this->lastPlayed = $this->firstPlayed;
-        $this->inventory = new PlayerInventory();
-        $this->armorInventory = new ArmorInventory();
+        $this->inventory = new PlayerInventory;
+        $this->armorInventory = new ArmorInventory;
         $this->offHandInventory = new Inventory(1);
         $this->enderInventory = new Inventory(self::ENDER_CHEST_SIZE);
         $this->uiInventory = new Inventory(self::UI_SIZE);
@@ -333,12 +343,12 @@ class Player extends Human implements CommandSender{
             $world = $worldManager->getDimensionWorld($world, $dimension);
         }
 
-        if($world === null || $position === null || $position->count() !== 3 || $position->getTagType() !== DoubleTag::TAG_DOUBLE){
+        if($world === null || $position === null || $position->count() !== 3 || $position->getTagType() !== Tag::TAG_DOUBLE){
             return null;
         }
 
         [$x, $y, $z] = $position->getAllValues();
-        [$yaw, $pitch] = $rotation !== null && $rotation->count() === 2 && $rotation->getTagType() === FloatTag::TAG_FLOAT ? $rotation->getAllValues() : [0.0, 0.0];
+        [$yaw, $pitch] = $rotation !== null && $rotation->count() === 2 && $rotation->getTagType() === Tag::TAG_FLOAT ? $rotation->getAllValues() : [0.0, 0.0];
         return [$world, new Vector3($x, $y, $z), $yaw, $pitch];
     }
 
@@ -391,7 +401,7 @@ class Player extends Human implements CommandSender{
 
         $recipes = $data->getListTag("UnlockedRecipes");
 
-        if($recipes !== null && $recipes->getTagType() === StringTag::TAG_STRING){
+        if($recipes !== null && $recipes->getTagType() === Tag::TAG_STRING){
             $this->recipeBook->load($recipes->getAllValues());
         }
 
@@ -405,7 +415,7 @@ class Player extends Human implements CommandSender{
     public function saveData() : CompoundTag{
         [$world, $position] = $this->dead ? $this->getSpawnLocation() : [$this->world, $this->position];
 
-        $data = (new CompoundTag())
+        $data = new CompoundTag()
             ->setInt("DataVersion", 1)
             ->setString("Name", $this->getName())
             ->setLong("FirstPlayed", $this->firstPlayed)
@@ -433,7 +443,7 @@ class Player extends Human implements CommandSender{
             ->setTag("Armor", self::writeItems($this->armorInventory, false))
             ->setTag("Offhand", self::writeItems($this->offHandInventory, false))
             ->setTag("EnderChestInventory", self::writeItems($this->enderInventory, true))
-            ->setTag("UnlockedRecipes", new ListTag(array_map(fn(string $id) => new StringTag($id), $this->recipeBook->getUnlocked()), StringTag::TAG_STRING))
+            ->setTag("UnlockedRecipes", new ListTag(array_map(fn(string $id) => new StringTag($id), $this->recipeBook->getUnlocked()), Tag::TAG_STRING))
             ->setTag("ActiveEffects", $this->saveEffects());
 
         if($this->spawnPosition !== null && $this->spawnWorldName !== null){
@@ -452,7 +462,7 @@ class Player extends Human implements CommandSender{
         $list = [];
 
         foreach($this->dead ? [] : $this->effects->all() as $effect){
-            $list[] = (new CompoundTag())
+            $list[] = new CompoundTag()
                 ->setByte("Id", $effect->getEffect()->value)
                 ->setByte("Amplifier", $effect->getAmplifier())
                 ->setInt("Duration", $effect->getDuration())
@@ -460,7 +470,7 @@ class Player extends Human implements CommandSender{
                 ->setByte("ShowParticles", $effect->isVisible() ? 1 : 0);
         }
 
-        return new ListTag($list, CompoundTag::TAG_COMPOUND);
+        return new ListTag($list, Tag::TAG_COMPOUND);
     }
 
     public function getFirstPlayed() : ?int{
@@ -497,7 +507,7 @@ class Player extends Human implements CommandSender{
     }
 
     private static function writeItems(Inventory $inventory, bool $withSlots) : ListTag{
-        $list = new ListTag([], CompoundTag::TAG_COMPOUND);
+        $list = new ListTag([], Tag::TAG_COMPOUND);
 
         foreach($inventory->getContents(!$withSlots) as $slot => $item){
             $list->push(ItemSerializer::serialize($item, $withSlots ? $slot : null));
@@ -570,14 +580,6 @@ class Player extends Human implements CommandSender{
 
     public function getItemUser() : ItemUser{
         return $this->itemUser;
-    }
-
-    public function getFishingHook() : ?FishingHook{
-        return $this->fishingHook !== null && !$this->fishingHook->isClosed() ? $this->fishingHook : null;
-    }
-
-    public function setFishingHook(?FishingHook $hook) : void{
-        $this->fishingHook = $hook;
     }
 
     public function getVehicle() : ?Vehicle{
@@ -792,6 +794,7 @@ class Player extends Human implements CommandSender{
             return;
         }
 
+        $this->blockBreaker->abort();
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying() || ($this->flying && $gameMode->allowsFlying());
         $this->movementCheck?->reset();
@@ -871,6 +874,7 @@ class Player extends Human implements CommandSender{
     }
 
     protected function doTeleport(Vector3 $position, ?float $yaw, ?float $pitch, ?World $world) : void{
+        $this->blockBreaker->abort();
         $this->dismountVehicle();
         $this->itemUser->stopRiptide();
         $changesWorld = $world !== null && $world !== $this->world;
@@ -937,6 +941,8 @@ class Player extends Human implements CommandSender{
     }
 
     /**
+     * @param Vector3|null $position
+     * @param World|null $world
      * @param bool $bed
      */
     public function setSpawnPosition(?Vector3 $position, ?World $world = null, bool $bed = false) : void{
@@ -1017,7 +1023,7 @@ class Player extends Human implements CommandSender{
         $this->broadcastEffectVisuals();
         $this->movementCheck?->reset();
 
-        (new PlayerBedLeaveEvent($this, $bed))->call();
+        new PlayerBedLeaveEvent($this, $bed)->call();
     }
 
     public function isDead() : bool{
@@ -1163,6 +1169,7 @@ class Player extends Human implements CommandSender{
     }
 
     protected function onDeath() : void{
+        $this->blockBreaker->abort();
         $this->itemUser->stopRiptide();
         $source = $this->lastDamageSource;
         $cause = $this->deathCause ?? $source?->getDeathMessageKey() ?? "death.attack.generic";
@@ -1308,11 +1315,13 @@ class Player extends Human implements CommandSender{
 
                 for($y = max(Chunk::MIN_Y, (int) floor($minY - 0.01)); $y <= min(Chunk::MAX_Y, (int) floor($maxY)); ++$y){
                     $block = $chunk->getBlock($x & 15, $y, $z & 15);
-                    $inside = $y + 1 > $minY;
+
+                    if($y + 1 <= $minY && $block->getName() !== BlockIds::CACTUS){
+                        continue;
+                    }
 
                     [$cause, $amount, $seconds] = match(true){
                         $block->getName() === BlockIds::CACTUS => [DamageSource::CAUSE_CONTACT, 1.0, 0],
-                        !$inside => [null, 0.0, 0],
                         $block->getName() === BlockIds::FIRE => [DamageSource::CAUSE_FIRE, 1.0, self::FIRE_SECONDS],
                         $block->getName() === BlockIds::SOUL_FIRE => [DamageSource::CAUSE_FIRE, 2.0, self::FIRE_SECONDS],
                         $block->getName() === BlockIds::LAVA, $block->getName() === BlockIds::FLOWING_LAVA => [DamageSource::CAUSE_LAVA, 4.0, self::LAVA_SECONDS],
@@ -1398,6 +1407,7 @@ class Player extends Human implements CommandSender{
 
     /**
      * @internal
+     * @throws JsonException;
      *
      * @param bool $onGround the client stopped against something below it
      * @param bool $jumped   the client started a jump this tick
@@ -1418,7 +1428,7 @@ class Player extends Human implements CommandSender{
 
         if($jumped){
             $this->exhaust($this->sprinting ? 0.2 : 0.05);
-            (new PlayerJumpEvent($this))->call();
+            new PlayerJumpEvent($this)->call();
         }
 
         if(abs($dx) >= 0.003 || abs($dz) >= 0.003){
@@ -1857,13 +1867,8 @@ class Player extends Human implements CommandSender{
             return false;
         }
 
-        foreach([$this->position->getFloorY(), (int) floor($this->position->y + 1.0)] as $y){
-            if($y >= Chunk::MIN_Y && $y <= Chunk::MAX_Y && isset(self::BREAKS_FALL[$this->world->getBlock($x, $y, $z)->getName()])){
-                return true;
-            }
-        }
-
-        return false;
+        return array_any([$this->position->getFloorY(), (int) floor($this->position->y + 1.0)],
+            fn(int $y) : bool => $y >= Chunk::MIN_Y && $y <= Chunk::MAX_Y && isset(self::BREAKS_FALL[$this->world->getBlock($x, $y, $z)->getName()]));
     }
 
     /**
@@ -1910,7 +1915,7 @@ class Player extends Human implements CommandSender{
     public function setSprinting(bool $sprinting) : void{
         if($sprinting !== $this->sprinting){
             $this->sprinting = $sprinting;
-            (new PlayerToggleSprintEvent($this, $sprinting))->call();
+            new PlayerToggleSprintEvent($this, $sprinting)->call();
         }
     }
 
@@ -1924,7 +1929,7 @@ class Player extends Human implements CommandSender{
     public function setSneaking(bool $sneaking) : void{
         if($sneaking !== $this->sneaking){
             $this->sneaking = $sneaking;
-            (new PlayerToggleSneakEvent($this, $sneaking))->call();
+            new PlayerToggleSneakEvent($this, $sneaking)->call();
         }
     }
 
@@ -1952,7 +1957,7 @@ class Player extends Human implements CommandSender{
     public function setSwimming(bool $swimming) : void{
         if($swimming !== $this->swimming){
             $this->swimming = $swimming;
-            (new PlayerToggleSwimEvent($this, $swimming))->call();
+            new PlayerToggleSwimEvent($this, $swimming)->call();
         }
     }
 

@@ -34,13 +34,13 @@ class EntityProperties{
             $contents = @file_get_contents($path);
 
             if($contents === false){
-                throw new RuntimeException("Cannot read entity properties: {$path}");
+                throw new RuntimeException("Cannot read entity properties: $path");
             }
 
             $data = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
 
             if(!is_array($data) || !is_array($data["entities"] ?? null)){
-                throw new UnexpectedValueException("Entity properties have an invalid layout: {$path}");
+                throw new UnexpectedValueException("Entity properties have an invalid layout: $path");
             }
 
             self::$entities = $data["entities"];
