@@ -128,7 +128,7 @@ class Buckets{
         return true;
     }
 
-    private static function canFillBlock(World $world, int $x, int $y, int $z, BlockState $block) : bool{
+    public static function canFillBlock(World $world, int $x, int $y, int $z, BlockState $block) : bool{
         if(!LiquidEngine::canWaterlog($block)){
             return false;
         }

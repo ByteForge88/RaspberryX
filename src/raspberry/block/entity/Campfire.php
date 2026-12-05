@@ -8,6 +8,7 @@ use raspberry\Server;
 
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
+use raspberry\block\BlockState;
 
 use raspberry\item\Item;
 use raspberry\item\ItemSerializer;
@@ -23,6 +24,7 @@ use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\World;
+use raspberry\world\liquid\LiquidEngine;
 
 use function array_values;
 use function max;
@@ -53,6 +55,11 @@ class Campfire extends BlockEntity implements TickableBlockEntity{
         return $blockName === BlockIds::CAMPFIRE || $blockName === BlockIds::SOUL_CAMPFIRE;
     }
 
+    public static function canLight(World $world, int $x, int $y, int $z, BlockState $block) : bool{
+        return self::isCampfire($block->getName()) && $block->getProperty(BlockProperties::EXTINGUISHED) === true &&
+            !LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z));
+    }
+
     /**
      * @return array<int, Item>
      */
@@ -73,13 +80,14 @@ class Campfire extends BlockEntity implements TickableBlockEntity{
      * Puts one of $item in a free slot. False when the campfire is full or cannot cook it.
      */
     public function addItem(World $world, Item $item) : bool{
-        if($this->getCooked($world, $item) === null){
+        [$x, $y, $z] = [$this->getX(), $this->getY(), $this->getZ()];
+
+        if(LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z)) || $this->getCooked($world, $item) === null){
             return false;
         }
 
         for($slot = 0; $slot < self::SLOTS; ++$slot){
             if(!isset($this->items[$slot])){
-                [$x, $y, $z] = [$this->getX(), $this->getY(), $this->getZ()];
                 $this->items[$slot] = (clone $item)->setCount(1);
                 $this->cookTimes[$slot] = 0;
                 $this->setChanged();

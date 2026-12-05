@@ -6,6 +6,7 @@ namespace raspberry\block;
 
 use raspberry\Server;
 
+use raspberry\block\entity\Campfire;
 use raspberry\block\entity\Dispenser;
 use raspberry\block\entity\ShulkerBox;
 use raspberry\block\entity\BlockEntityFactory;
@@ -35,6 +36,7 @@ use raspberry\player\Player;
 
 use raspberry\world\Chunk;
 use raspberry\world\World;
+use raspberry\world\liquid\LiquidEngine;
 
 use JsonException;
 
@@ -198,12 +200,22 @@ class Dispensing{
      * Pours a water, lava or powder snow bucket in front, leaving an empty bucket.
      */
     private static function emptyBucket(World $world, Item $item, int $x, int $y, int $z) : ?Item{
-        if(preg_match(self::REPLACEABLE, $world->getBlock($x, $y, $z)->getName()) !== 1){
+        $target = $world->getBlock($x, $y, $z);
+        $waterlog = $item->getId() === ItemIds::WATER_BUCKET && Buckets::canFillBlock($world, $x, $y, $z, $target);
+
+        if(!$waterlog && preg_match(self::REPLACEABLE, $target->getName()) !== 1){
             return null;
         }
 
         [$block, $sound] = self::FILLED_BUCKETS[$item->getId()];
-        $world->setBlock($x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState($block));
+        $state = Server::getInstance()->getBlockStateRegistry()->getDefaultState($block);
+
+        if($waterlog){
+            $world->setSecondaryBlock($x, $y, $z, $state);
+        }else{
+            $world->setBlock($x, $y, $z, $state);
+        }
+
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x + 0.5, $y + 0.5, $z + 0.5));
 
         return new Item(ItemIds::BUCKET);
@@ -214,9 +226,10 @@ class Dispensing{
      */
     private static function fillBucket(World $world, Dispenser $dispenser, Item $item, int $x, int $y, int $z) : ?Item{
         $block = $world->getBlock($x, $y, $z);
+        $waterlogged = LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z));
 
         [$filled, $sound] = match(true){
-            Buckets::isSource($block, BlockIds::WATER, BlockIds::FLOWING_WATER) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
+            $waterlogged || LiquidEngine::isWaterSource($block) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
             Buckets::isSource($block, BlockIds::LAVA, BlockIds::FLOWING_LAVA) => [ItemIds::LAVA_BUCKET, LevelSoundEvent::BUCKET_FILL_LAVA],
             $block->getName() === BlockIds::POWDER_SNOW => [ItemIds::POWDER_SNOW_BUCKET, LevelSoundEvent::BUCKET_FILL_POWDER_SNOW],
             default => [null, null]
@@ -226,7 +239,14 @@ class Dispensing{
             return null;
         }
 
-        $world->setBlock($x, $y, $z, RedstoneUpdater::air());
+        $air = RedstoneUpdater::air();
+
+        if($waterlogged){
+            $world->setSecondaryBlock($x, $y, $z, $air);
+        }else{
+            $world->setBlock($x, $y, $z, $air);
+        }
+
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x + 0.5, $y + 0.5, $z + 0.5));
 
         if($item->getCount() === 1){
@@ -274,7 +294,7 @@ class Dispensing{
 
         $lit = match(true){
             preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) !== true => $block->withProperty(BlockProperties::LIT, true),
-            ($name === BlockIds::CAMPFIRE || $name === BlockIds::SOUL_CAMPFIRE) && $block->getProperty(BlockProperties::EXTINGUISHED) === true => $block->withProperty(BlockProperties::EXTINGUISHED, false),
+            Campfire::canLight($world, $x, $y, $z, $block) => $block->withProperty(BlockProperties::EXTINGUISHED, false),
             default => null
         };
 

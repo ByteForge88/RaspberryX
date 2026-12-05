@@ -6,6 +6,7 @@ namespace raspberry\block;
 
 use raspberry\Server;
 
+use raspberry\block\entity\Campfire;
 use raspberry\block\growth\Nearby;
 use raspberry\block\growth\RandomTickBehavior;
 
@@ -353,6 +354,10 @@ class Fire implements RandomTickBehavior{
         if($name === BlockIds::TNT){
             TNT::ignite($world, $x, $y, $z);
         }elseif($clicked->hasProperty("extinguished") && $clicked->getProperty("extinguished") === true){
+            if(Campfire::isCampfire($name) && !Campfire::canLight($world, $x, $y, $z, $clicked)){
+                return false;
+            }
+
             $lit = $clicked->withProperty("extinguished", false);
         }elseif($clicked->hasProperty("lit") && $clicked->getProperty("lit") === false && preg_match('/candle(_cake)?$/D', $name) === 1){
             $lit = $clicked->withProperty("lit", true);

@@ -7,6 +7,7 @@ namespace raspberry\world;
 use raspberry\Server;
 
 use raspberry\block\BlockIds;
+use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
 use raspberry\block\FenceConnections;
@@ -14,6 +15,7 @@ use raspberry\block\growth\Crops;
 use raspberry\block\NetherPortals;
 use raspberry\block\entity\BlockEntity;
 use raspberry\block\entity\BlockEntityFactory;
+use raspberry\block\entity\Campfire;
 use raspberry\block\entity\TickableBlockEntity;
 use raspberry\block\entity\ContainerBlockEntity;
 use raspberry\block\redstone\RedstoneUpdater;
@@ -902,6 +904,20 @@ class World{
             return;
         }
 
+        if(LiquidEngine::isWaterSource($block)){
+            $primary = $chunk->getBlock($x & 15, $y, $z & 15);
+
+            if(Campfire::isCampfire($primary->getName()) && $primary->getProperty(BlockProperties::EXTINGUISHED) === false){
+                $campfire = $chunk->getBlockEntity($x & 15, $y, $z & 15);
+
+                if($campfire instanceof Campfire){
+                    $campfire->extinguish($this);
+                }else{
+                    $this->setBlock($x, $y, $z, $primary->withProperty(BlockProperties::EXTINGUISHED, true));
+                }
+            }
+        }
+
         $chunk->setBlock($x & 15, $y, $z & 15, $block, 1);
         $this->light->update($x, $y, $z);
         $this->liquids->onBlockChanged($x, $y, $z);
@@ -941,6 +957,10 @@ class World{
             }
         }elseif($secondary->getName() === BlockIds::AIR && LiquidEngine::isWaterSource($oldState) && LiquidEngine::canWaterlog($block)){
             $newSecondary = $oldState;
+        }
+
+        if(Campfire::isCampfire($block->getName()) && LiquidEngine::isWaterSource($newSecondary)){
+            $block = $block->withProperty(BlockProperties::EXTINGUISHED, true);
         }
 
         if($old !== $block->getName() && BlockEntityFactory::getSaveId($old) !== BlockEntityFactory::getSaveId($block->getName())){

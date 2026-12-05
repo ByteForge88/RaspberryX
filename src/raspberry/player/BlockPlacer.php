@@ -73,6 +73,7 @@ use raspberry\network\mcpe\protocol\types\inventory\UseItemData;
 
 use raspberry\world\Chunk;
 use raspberry\world\Difficulty;
+use raspberry\world\liquid\LiquidEngine;
 
 use function abs;
 use function floor;
@@ -185,7 +186,7 @@ class BlockPlacer{
         if(!$useBlock && ($held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET)){
             //a direct click with a bucket still operates these blocks while sneaking
             $name = $clicked->getName();
-            $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") ||
+            $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor"));
         }
 
@@ -648,6 +649,10 @@ class BlockPlacer{
             $state = $state->withProperty(BlockProperties::PERSISTENT_BIT, true);
         }
 
+        if(Campfire::isCampfire($blockName) && LiquidEngine::isWaterSource($world->getBlock($x, $y, $z))){
+            $state = $state->withProperty(BlockProperties::EXTINGUISHED, true);
+        }
+
         $blocks = [[$x, $y, $z, $state]];
 
         if($state->hasProperty(BlockProperties::DOOR_HINGE_BIT)){
@@ -784,9 +789,10 @@ class BlockPlacer{
      */
     private function light(int $x, int $y, int $z, BlockState $block, Item $held) : bool{
         $name = $block->getName();
+        $world = $this->player->getWorld();
 
         $lit = match(true){
-            Campfire::isCampfire($name) && $block->getProperty(BlockProperties::EXTINGUISHED) === true => $block->withProperty(BlockProperties::EXTINGUISHED, false),
+            Campfire::canLight($world, $x, $y, $z, $block) => $block->withProperty(BlockProperties::EXTINGUISHED, false),
             preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) === false => $block->withProperty(BlockProperties::LIT, true),
             default => null
         };
@@ -795,10 +801,10 @@ class BlockPlacer{
             return false;
         }
 
-        $this->player->getWorld()->setBlock($x, $y, $z, $lit);
+        $world->setBlock($x, $y, $z, $lit);
 
         if($held->getId() === ItemIds::FIRE_CHARGE){
-            $this->player->getWorld()->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_BLAZE_FIREBALL, $x + 0.5, $y + 0.5, $z + 0.5));
+            $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_BLAZE_FIREBALL, $x + 0.5, $y + 0.5, $z + 0.5));
             $this->useUpHeld($held);
         }else{
             $this->playSound(LevelSoundEvent::IGNITE, $x, $y, $z, null);
