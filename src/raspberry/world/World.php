@@ -10,6 +10,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
+use raspberry\block\Cakes;
 use raspberry\block\Coral;
 use raspberry\block\FenceConnections;
 use raspberry\block\growth\Crops;
@@ -916,7 +917,8 @@ class World{
                 }else{
                     $this->setBlock($x, $y, $z, $primary->withProperty(BlockProperties::EXTINGUISHED, true));
                 }
-            }elseif($primary->hasProperty(BlockProperties::CANDLES) && $primary->getProperty(BlockProperties::LIT) === true){
+            }elseif(($primary->hasProperty(BlockProperties::CANDLES) || Cakes::hasCandle($primary->getName())) &&
+                $primary->getProperty(BlockProperties::LIT) === true){
                 $this->setBlock($x, $y, $z, $primary->withProperty(BlockProperties::LIT, false));
             }
         }
@@ -988,7 +990,7 @@ class World{
         }elseif(LiquidEngine::isWaterSource($newSecondary)){
             if(Campfire::isCampfire($block->getName())){
                 $block = $block->withProperty(BlockProperties::EXTINGUISHED, true);
-            }elseif($block->hasProperty(BlockProperties::CANDLES)){
+            }elseif($block->hasProperty(BlockProperties::CANDLES) || Cakes::hasCandle($block->getName())){
                 $block = $block->withProperty(BlockProperties::LIT, false);
             }
         }

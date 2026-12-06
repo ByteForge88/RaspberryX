@@ -14,6 +14,7 @@ use raspberry\block\Scaffolding;
 use raspberry\block\ToolUse;
 use raspberry\block\Fire;
 use raspberry\block\Buckets;
+use raspberry\block\Cakes;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockOrientation;
 use raspberry\block\BlockProperties;
@@ -167,9 +168,19 @@ class BlockPlacer{
             return;
         }
 
-        if(($held->getId() === ItemIds::FLINT_AND_STEEL || $held->getId() === ItemIds::FIRE_CHARGE) && $this->light($x, $y, $z, $clicked, $held)){
-            $player->swingArm(AnimatePacket::SWING_INTERACT);
-            return;
+        $name = $clicked->getName();
+        $candleCake = Cakes::hasCandle($name);
+
+        if($held->getId() === ItemIds::FLINT_AND_STEEL || $held->getId() === ItemIds::FIRE_CHARGE){
+            if($this->light($x, $y, $z, $clicked, $held)){
+                $player->swingArm(AnimatePacket::SWING_INTERACT);
+                return;
+            }
+
+            if($candleCake){
+                $this->resend($x, $y, $z, $face);
+                return;
+            }
         }
 
         if(ToolUse::isTool($held)){
@@ -187,9 +198,8 @@ class BlockPlacer{
 
         if(!$useBlock && $waterBucketUse){
             //a direct click with a bucket still operates these blocks while sneaking
-            $name = $clicked->getName();
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
-                $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT ||
+                $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT || $name === BlockIds::CAKE || $candleCake ||
                 $name === BlockIds::HOPPER || $name === BlockIds::LEVER || $clicked->hasProperty(BlockProperties::BUTTON_PRESSED_BIT) ||
                 preg_match('/(?:_repeater|_comparator|shulker_box)$/D', $name) === 1 ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor")) ||
@@ -224,7 +234,7 @@ class BlockPlacer{
                 return;
             }
 
-            if(preg_match(self::USABLE, $clicked->getName()) === 1){
+            if((!$candleCake || !$waterBucketUse) && preg_match(self::USABLE, $name) === 1){
                 return;
             }
         }
@@ -393,8 +403,10 @@ class BlockPlacer{
             return $this->eatCake($x, $y, $z, $block);
         }
 
-        if($name === BlockIds::CANDLE_CAKE || str_ends_with($name, "_candle_cake")){
-            if($block->getProperty(BlockProperties::LIT) === true){
+        $candle = Cakes::getCandleId($name);
+
+        if($candle !== null){
+            if($block->getProperty(BlockProperties::LIT) === true && $held->getId() !== ItemIds::BUCKET && $held->getId() !== ItemIds::WATER_BUCKET){
                 $world = $this->player->getWorld();
                 $world->setBlock($x, $y, $z, $block->withProperty(BlockProperties::LIT, false));
                 $this->playSound(LevelSoundEvent::EXTINGUISH_CANDLE, $x, $y, $z, $world->getBlock($x, $y, $z));
@@ -408,7 +420,7 @@ class BlockPlacer{
             $world = $this->player->getWorld();
             $cake = $this->player->getNetworkSession()->getServer()->getBlockStateRegistry()->getDefaultState(BlockIds::CAKE);
             $world->setBlock($x, $y, $z, $cake);
-            $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), new Item($this->getCandleId($name)));
+            $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), new Item($candle));
             return $this->eatCake($x, $y, $z, $cake);
         }
 
@@ -560,14 +572,6 @@ class BlockPlacer{
         }
 
         return null;
-    }
-
-    private function getCandleId(string $cakeName) : string{
-        if($cakeName === BlockIds::CANDLE_CAKE){
-            return ItemIds::CANDLE;
-        }
-
-        return str_replace("_candle_cake", "_candle", $cakeName);
     }
 
     private function canEat() : bool{

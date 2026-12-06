@@ -135,6 +135,12 @@ class BlockBreakInfo{
             return [new Item(BlockIds::SEA_PICKLE, $block->getProperty(BlockProperties::CLUSTER_COUNT) + 1)];
         }
 
+        $candle = Cakes::getCandleId($block->getName());
+
+        if($candle !== null){
+            return [new Item($candle)];
+        }
+
         $items = [];
 
         foreach($this->drops as $entry){
