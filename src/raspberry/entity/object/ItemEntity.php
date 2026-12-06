@@ -12,6 +12,7 @@ use raspberry\entity\Human;
 use raspberry\event\player\PlayerPickupItemEvent;
 
 use raspberry\item\Item;
+use raspberry\item\ItemProperties;
 use raspberry\item\ItemSerializer;
 
 use raspberry\math\Vector3;
@@ -54,6 +55,9 @@ class ItemEntity extends Entity{
     private const int MERGE_TICKS = 10;
     private const int VIEWER_UPDATE_TICKS = 20;
     private const float WATER_FRICTION = 0.99;
+    private const float LAVA_FRICTION = 0.95;
+    private const float LAVA_RISE = 0.001095;
+    private const int LAVA_BURN_TICKS = 3;
     private const float WATER_RISE = 0.0011;
     private const float WATER_RISE_LIMIT = 0.06;
 
@@ -64,6 +68,8 @@ class ItemEntity extends Entity{
     private int $pickupDelay;
 
     private int $age = 0;
+
+    private int $lavaTicks = 0;
 
     private bool $onGround = false;
 
@@ -104,6 +110,7 @@ class ItemEntity extends Entity{
 
         $entity = new self($world, new Vector3($x, $y, $z), $item, new Vector3($tag->getFloat("MotionX", 0.0) ?? 0.0, $tag->getFloat("MotionY", 0.0) ?? 0.0, $tag->getFloat("MotionZ", 0.0) ?? 0.0), $tag->getShort("PickupDelay", 0) ?? 0);
         $entity->age = $tag->getShort("Age", 0) ?? 0;
+        $entity->lavaTicks = max(0, min(self::LAVA_BURN_TICKS - 1, $tag->getByte("LavaTicks", 0) ?? 0));
 
         return $entity;
     }
@@ -123,6 +130,10 @@ class ItemEntity extends Entity{
         $tag->setFloat("MotionZ", $this->motion->z);
         $tag->setShort("PickupDelay", min($this->pickupDelay, 32767));
         $tag->setShort("Age", min($this->age, 32767));
+        if($this->lavaTicks > 0){
+            $tag->setByte("LavaTicks", $this->lavaTicks);
+        }
+
         $tag->setTag("Item", ItemSerializer::serialize($this->item));
         return $tag;
     }
@@ -180,6 +191,10 @@ class ItemEntity extends Entity{
 
         $this->tickMovement();
 
+        if($this->closed){
+            return;
+        }
+
         if($this->pickupDelay > 0){
             --$this->pickupDelay;
         }elseif($this->tryPickup()){
@@ -204,18 +219,26 @@ class ItemEntity extends Entity{
         }
 
         $drag = 1 - self::DRAG;
-        $current = $this->world->getWaterCurrent($this->position, self::SIZE, self::SIZE);
+        $liquid = $this->world->getLiquidCurrent($this->position, self::SIZE, self::SIZE);
 
-        if($current !== null){
-            $motionX = ($this->motion->x + $current->x) * self::WATER_FRICTION;
-            $motionY = $this->motion->y + $current->y;
-            $motionZ = ($this->motion->z + $current->z) * self::WATER_FRICTION;
-
-            if($motionY < self::WATER_RISE_LIMIT){
-                $motionY += self::WATER_RISE;
+        if($liquid !== null){
+            if($liquid["lava"] && !ItemProperties::isLavaResistant($this->item->getId()) && ++$this->lavaTicks >= self::LAVA_BURN_TICKS){
+                $this->close();
+                return;
             }
 
-            $motionY *= self::WATER_FRICTION;
+            $current = $liquid["motion"];
+            $friction = $liquid["buoyant"] ? ($liquid["lava"] ? self::LAVA_FRICTION : self::WATER_FRICTION) : 1.0;
+            $motionX = ($this->motion->x + $current->x) * $friction;
+            $motionY = $this->motion->y + $current->y;
+            $motionZ = ($this->motion->z + $current->z) * $friction;
+
+            if($liquid["buoyant"]){
+                $rise = $liquid["lava"] ? self::LAVA_RISE : self::WATER_RISE * self::WATER_FRICTION;
+                $motionY = $motionY * self::WATER_FRICTION + ($motionY < self::WATER_RISE_LIMIT ? $rise : 0.0);
+            }else{
+                $motionY -= self::GRAVITY;
+            }
         }else{
             $friction = $this->onGround ? $drag * self::GROUND_FRICTION : $drag;
             $motionX = $this->motion->x * $friction;
@@ -226,12 +249,12 @@ class ItemEntity extends Entity{
         [$dx, $dy, $dz] = $this->collide($motionX, $motionY, $motionZ);
 
         $this->onGround = $motionY < 0 && $dy !== $motionY;
-        $waterDrag = $current !== null ? $drag : 1.0;
+        $liquidDrag = $liquid !== null ? $drag : 1.0;
 
         $this->motion = new Vector3(
-            $dx !== $motionX || abs($motionX) < 0.001 ? 0.0 : $motionX * $waterDrag,
-            $dy !== $motionY ? 0.0 : $motionY * $waterDrag,
-            $dz !== $motionZ || abs($motionZ) < 0.001 ? 0.0 : $motionZ * $waterDrag
+            $dx !== $motionX || abs($motionX) < 0.001 ? 0.0 : $motionX * $liquidDrag,
+            $dy !== $motionY ? 0.0 : $motionY * $liquidDrag,
+            $dz !== $motionZ || abs($motionZ) < 0.001 ? 0.0 : $motionZ * $liquidDrag
         );
 
         if($dx !== 0.0 || $dy !== 0.0 || $dz !== 0.0){
@@ -393,10 +416,12 @@ class ItemEntity extends Entity{
             $total = $item->getCount() + $this->item->getCount();
             $merged = new self($this->world, $position, (clone $item)->setCount(min($total, $max)), $other->motion, max($this->pickupDelay, $other->pickupDelay));
             $merged->age = min($this->age, $other->age);
+            $merged->lavaTicks = max($this->lavaTicks, $other->lavaTicks);
 
             if($total > $max){
                 $rest = new self($this->world, $this->position, (clone $this->item)->setCount($total - $max), $this->motion, $this->pickupDelay);
                 $rest->age = $this->age;
+                $rest->lavaTicks = $this->lavaTicks;
             }
 
             $other->close();

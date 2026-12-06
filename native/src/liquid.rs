@@ -7,7 +7,7 @@
 
 mod current;
 
-pub use self::current::water_current;
+pub(crate) use self::current::current as entity_current;
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};

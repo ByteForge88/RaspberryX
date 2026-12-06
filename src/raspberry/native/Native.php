@@ -80,6 +80,7 @@ class Native{
         void rx_liquid_remove_chunk(uint64_t world, int32_t chunk_x, int32_t chunk_z);
         void rx_liquid_changed(uint64_t world, int32_t x, int32_t y, int32_t z, uint64_t now);
         void rx_liquid_ticking(uint64_t world, const int32_t* chunks, size_t count);
+        int32_t rx_liquid_entity_current(uint64_t world, double x, double y, double z, double width, double height, double* out);
         int32_t rx_liquid_water_current(uint64_t world, double x, double y, double z, double width, double height, double* out);
         int32_t rx_liquid_tick_layers(uint64_t world, uint64_t now, char** out, size_t* out_length);
         

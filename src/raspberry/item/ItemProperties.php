@@ -101,6 +101,16 @@ class ItemProperties{
     private function __construct(){
     }
 
+    public static function isLavaResistant(string $id) : bool{
+        return match($id){
+            ItemIds::ANCIENT_DEBRIS, ItemIds::NETHERITE_BLOCK, ItemIds::NETHERITE_INGOT, ItemIds::NETHERITE_SCRAP,
+            ItemIds::NETHERITE_SWORD, ItemIds::NETHERITE_PICKAXE, ItemIds::NETHERITE_AXE, ItemIds::NETHERITE_SHOVEL,
+            ItemIds::NETHERITE_HOE, ItemIds::NETHERITE_SPEAR, ItemIds::NETHERITE_HELMET, ItemIds::NETHERITE_CHESTPLATE,
+            ItemIds::NETHERITE_LEGGINGS, ItemIds::NETHERITE_BOOTS, ItemIds::NETHERITE_HORSE_ARMOR, ItemIds::NETHERITE_NAUTILUS_ARMOR => true,
+            default => false
+        };
+    }
+
     public static function getMaxStackSize(string $name) : int{
         if(self::getMaxDurability($name) > 0 || isset(self::UNSTACKABLE[$name]) || self::isUnstackableFamily($name)){
             return 1;

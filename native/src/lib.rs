@@ -872,6 +872,15 @@ pub extern "C" fn rx_liquid_changed(world: u64, x: i32, y: i32, z: i32, now: u64
 
 #[no_mangle]
 pub unsafe extern "C" fn rx_liquid_water_current(world: u64, x: f64, y: f64, z: f64, width: f64, height: f64, out: *mut f64) -> i32 {
+    entity_liquid_current(world, [x, y, z], width, height, out, false)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_liquid_entity_current(world: u64, x: f64, y: f64, z: f64, width: f64, height: f64, out: *mut f64) -> i32 {
+    entity_liquid_current(world, [x, y, z], width, height, out, true)
+}
+
+unsafe fn entity_liquid_current(world: u64, position: [f64; 3], width: f64, height: f64, out: *mut f64, include_lava: bool) -> i32 {
     if out.is_null() {
         return 0;
     }
@@ -879,12 +888,17 @@ pub unsafe extern "C" fn rx_liquid_water_current(world: u64, x: f64, y: f64, z: 
     let current = with_liquid(world, None, |entry| {
         let all = chunks();
         let view = ChunkView { handles: &entry.chunks, all: all.as_ref() };
-        liquid::water_current(&view, &liquid::table(), [x, y, z], width, height)
+        liquid::entity_current(&view, &liquid::table(), position, width, height, include_lava)
     });
 
     let Some(current) = current else { return 0 };
-    std::slice::from_raw_parts_mut(out, 3).copy_from_slice(&current);
-    1
+    std::slice::from_raw_parts_mut(out, 3).copy_from_slice(&current.push);
+
+    match (current.lava, current.buoyant) {
+        (false, _) => 1,
+        (true, false) => 2,
+        (true, true) => 3,
+    }
 }
 
 #[no_mangle]

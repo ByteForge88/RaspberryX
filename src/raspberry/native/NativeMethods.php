@@ -57,6 +57,7 @@ use FFI\CData;
  * @method void rx_liquid_remove_chunk(int $world, int $chunk_x, int $chunk_z)
  * @method void rx_liquid_changed(int $world, int $x, int $y, int $z, int $now)
  * @method void rx_liquid_ticking(int $world, ?CData $chunks, int $count)
+ * @method int rx_liquid_entity_current(int $world, float $x, float $y, float $z, float $width, float $height, CData $out)
  * @method int rx_liquid_water_current(int $world, float $x, float $y, float $z, float $width, float $height, CData $out)
  * @method int rx_liquid_tick_layers(int $world, int $now, ?CData $out, ?CData $out_length)
  * @method void rx_explosion_blocks(?CData $states, ?CData $resistances, ?CData $solids, int $count, int $air)

@@ -200,6 +200,13 @@ class World{
         return $this->liquids->getWaterCurrent($position, $width, $height);
     }
 
+    /**
+     * @return array{motion: Vector3, lava: bool, buoyant: bool}|null
+     */
+    public function getLiquidCurrent(Vector3 $position, float $width, float $height) : ?array{
+        return $this->liquids->getLiquidCurrent($position, $width, $height);
+    }
+
     public function getTickingAreas() : TickingAreas{
         return $this->tickingAreas;
     }

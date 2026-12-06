@@ -293,6 +293,19 @@ class LiquidEngine{
         return new Vector3($this->current[0], $this->current[1], $this->current[2]);
     }
 
+    /**
+     * @return array{motion: Vector3, lava: bool, buoyant: bool}|null
+     */
+    public function getLiquidCurrent(Vector3 $position, float $width, float $height) : ?array{
+        $medium = $this->ffi->rx_liquid_entity_current($this->handle, $position->x, $position->y, $position->z, $width, $height, $this->current);
+
+        return $medium === 0 ? null : [
+            "motion" => new Vector3($this->current[0], $this->current[1], $this->current[2]),
+            "lava" => $medium !== 1,
+            "buoyant" => $medium !== 2
+        ];
+    }
+
     public function tick(int $currentTick) : void{
         $out = $this->ffi->new("char*");
         $length = $this->ffi->new("size_t");

@@ -45,6 +45,7 @@ pub struct Block {
 const AIR_BLOCK: Block = Block { flags: 0, shape: [[0; 6]; 3] };
 const FULL_BLOCK: Block = Block { flags: FULL, ..AIR_BLOCK };
 const WATER_BLOCK: Block = Block { flags: WATER, ..AIR_BLOCK };
+const LAVA_BLOCK: Block = Block { flags: LAVA, ..AIR_BLOCK };
 
 static BLOCKS: RwLock<Option<Arc<HashMap<u32, Block>>>> = RwLock::new(None);
 
@@ -99,8 +100,10 @@ impl View {
         match self.blocks.get(&state) {
             Some(block) => block,
             None => {
-                if matches!(self.liquids.kind(state), liquid::WATER | liquid::FLOWING_WATER | liquid::WATERY | liquid::BUBBLE_COLUMN) {
-                    return &WATER_BLOCK;
+                match self.liquids.kind(state) {
+                    liquid::WATER | liquid::FLOWING_WATER | liquid::WATERY | liquid::BUBBLE_COLUMN => return &WATER_BLOCK,
+                    liquid::LAVA | liquid::FLOWING_LAVA => return &LAVA_BLOCK,
+                    _ => {}
                 }
 
                 let mut unknown = self.unknown.borrow_mut();
@@ -143,8 +146,8 @@ impl View {
         self.unknown.take()
     }
 
-    pub fn water_current(&self, position: [f64; 3], width: f64, height: f64) -> Option<[f64; 3]> {
-        liquid::water_current(self, &self.liquids, position, width, height)
+    pub fn liquid_current(&self, position: [f64; 3], width: f64, height: f64) -> Option<[f64; 3]> {
+        liquid::entity_current(self, &self.liquids, position, width, height, true).map(|current| current.push)
     }
 }
 

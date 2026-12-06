@@ -743,12 +743,14 @@ impl Mob {
             self.mz *= drag;
         }
 
-        if self.mx.abs() < 0.003 {
-            self.mx = 0.0;
-        }
+        if !self.is(IN_LAVA) {
+            if self.mx.abs() < 0.003 {
+                self.mx = 0.0;
+            }
 
-        if self.mz.abs() < 0.003 {
-            self.mz = 0.0;
+            if self.mz.abs() < 0.003 {
+                self.mz = 0.0;
+            }
         }
     }
 }
@@ -1175,7 +1177,7 @@ impl World {
             mob.mx += push_x;
             mob.mz += push_z;
 
-            if let Some([x, y, z]) = view.water_current([mob.x, mob.y, mob.z], mob.width, mob.height) {
+            if let Some([x, y, z]) = view.liquid_current([mob.x, mob.y, mob.z], mob.width, mob.height) {
                 mob.mx += x;
                 mob.my += y;
                 mob.mz += z;
