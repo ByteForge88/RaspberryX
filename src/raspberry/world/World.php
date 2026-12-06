@@ -928,6 +928,19 @@ class World{
             $player->getNetworkSession()->sendBlockLayer($x, $y, $z, $block, 1);
         }
 
+        if(LiquidEngine::isWater($old) && !LiquidEngine::isWater($block)){
+            $plant = $chunk->getBlock($x & 15, $y, $z & 15);
+
+            if($plant->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK){
+                $lowerY = $plant->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true ? $y - 1 : $y;
+                $lower = $chunk->getBlock($x & 15, $lowerY, $z & 15);
+
+                if($lower->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK && !BlockSupport::canStay($this, $x, $lowerY, $z, $lower)){
+                    BlockSupport::popOff($this, $x, $lowerY, $z, $lower);
+                }
+            }
+        }
+
         if(LiquidEngine::isWaterSource($old) && !LiquidEngine::isWaterSource($block) && $y < $this->getMaxY()){
             $above = $chunk->getBlock($x & 15, $y + 1, $z & 15);
 

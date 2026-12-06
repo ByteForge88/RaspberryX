@@ -22,6 +22,7 @@ use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\world\Chunk;
 use raspberry\world\GameRules;
 use raspberry\world\World;
+use raspberry\world\liquid\LiquidEngine;
 
 use JsonException;
 
@@ -62,6 +63,7 @@ class BlockSupport{
     private const int UNDERWATER = 29;
     private const int LEVER = 30;
     private const int LILY_PAD = 31;
+    private const int SMALL_DRIPLEAF = 32;
 
     /** what plants grow on */
     private const string SOIL_BLOCKS = '/^minecraft:(grass_block|dirt|coarse_dirt|podzol|dirt_with_roots|farmland|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots)$/D';
@@ -74,7 +76,8 @@ class BlockSupport{
 
     /** @var array<string, int> */
     private const array KINDS = [
-        '/^minecraft:(\w+_sapling|short_grass|fern|tall_grass|large_fern|sunflower|lilac|rose_bush|peony|(golden_)?dandelion|poppy|blue_orchid|allium|azure_bluet|\w+_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|torchflower|pitcher_plant|(open|closed)_eyeblossom|pink_petals|wildflowers|sweet_berry_bush|bush|firefly_bush|azalea|flowering_azalea|small_dripleaf_block)$/D' => self::SOIL,
+        '/^minecraft:(\w+_sapling|short_grass|fern|tall_grass|large_fern|sunflower|lilac|rose_bush|peony|(golden_)?dandelion|poppy|blue_orchid|allium|azure_bluet|\w+_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|torchflower|pitcher_plant|(open|closed)_eyeblossom|pink_petals|wildflowers|sweet_berry_bush|bush|firefly_bush|azalea|flowering_azalea)$/D' => self::SOIL,
+        '/^minecraft:small_dripleaf_block$/D' => self::SMALL_DRIPLEAF,
         '/^minecraft:(wheat|carrots|potatoes|beetroot|melon_stem|pumpkin_stem|torchflower_crop|pitcher_crop)$/D' => self::FARMLAND,
         '/^minecraft:nether_wart$/D' => self::SOUL_SAND,
         '/^minecraft:cactus$/D' => self::CACTUS,
@@ -109,7 +112,7 @@ class BlockSupport{
     ];
 
     /** multi_face_direction_bits */
-    private const array MULTI_FACE_BITS = [1 => Facing::DOWN, 2 => Facing::UP, 4 => Facing::SOUTH, 8 => Facing::WEST, 16 => Facing::NORTH, 32 => Facing::EAST];
+    public const array MULTI_FACE_BITS = [Facing::DOWN => 1, Facing::UP => 2, Facing::SOUTH => 4, Facing::WEST => 8, Facing::NORTH => 16, Facing::EAST => 32];
 
     private const array CORAL_WALL_FACES = [Facing::WEST, Facing::EAST, Facing::NORTH, Facing::SOUTH];
 
@@ -187,6 +190,7 @@ class BlockSupport{
             self::FLOOR => $solid(Facing::DOWN),
             self::FLOOR_ANY => $below()->getName() !== BlockIds::AIR,
             self::SOIL => preg_match(self::SOIL_BLOCKS, $below()->getName()) === 1,
+            self::SMALL_DRIPLEAF => self::smallDripleafStays($world, $x, $y, $z, $below(), $placing),
             self::FARMLAND => $below()->getName() === BlockIds::FARMLAND,
             self::SOUL_SAND => $below()->getName() === BlockIds::SOUL_SAND,
             self::CACTUS => self::cactusStays($world, $x, $y, $z, $below()),
@@ -214,7 +218,7 @@ class BlockSupport{
             self::HANGS_FROM => $solid(Facing::UP) || self::sameVine($above()->getName(), $block->getName()),
             self::GROWS_FROM => $solid(Facing::DOWN) || $below()->getName() === $block->getName(),
             self::VINE => self::vineStays($world, $x, $y, $z, $block),
-            self::MULTI_FACE => self::multiFaceStays($world, $x, $y, $z, $block),
+            self::MULTI_FACE => self::getHeldFaces($world, $x, $y, $z, $block) !== 0,
             self::BELL => match((string) $block->getProperty(BlockProperties::ATTACHMENT)){
                 "standing" => $solid(Facing::DOWN),
                 "hanging" => $solid(Facing::UP),
@@ -255,12 +259,26 @@ class BlockSupport{
                 continue;
             }
 
-            if(self::kind($neighbor->getName()) === self::NONE || preg_match(self::REDSTONE, $neighbor->getName()) === 1){
+            $kind = self::kind($neighbor->getName());
+
+            if($kind === self::NONE || preg_match(self::REDSTONE, $neighbor->getName()) === 1){
                 continue;
             }
 
-            if($neighbor->getName() === BlockIds::VINE){
+            if($kind === self::VINE){
                 self::trimVine($world, $nx, $ny, $nz, $neighbor);
+                continue;
+            }
+
+            if($kind === self::MULTI_FACE){
+                $held = self::getHeldFaces($world, $nx, $ny, $nz, $neighbor);
+
+                if($held === 0){
+                    self::popOff($world, $nx, $ny, $nz, $neighbor);
+                }elseif($held !== $neighbor->getProperty(BlockProperties::MULTI_FACE_DIRECTION_BITS)){
+                    $world->setBlock($nx, $ny, $nz, $neighbor->withProperty(BlockProperties::MULTI_FACE_DIRECTION_BITS, $held));
+                }
+
                 continue;
             }
 
@@ -322,6 +340,26 @@ class BlockSupport{
         }
 
         return ($block->getName() === BlockIds::WATER || $block->getName() === BlockIds::FLOWING_WATER) && $block->getProperty(BlockProperties::LIQUID_DEPTH) === 0;
+    }
+
+    private static function smallDripleafStays(World $world, int $x, int $y, int $z, BlockState $below, bool $placing) : bool{
+        $name = $below->getName();
+
+        if($name === BlockIds::CLAY || $name === BlockIds::MOSS_BLOCK){
+            return true;
+        }
+
+        if(preg_match(self::SOIL_BLOCKS, $name) !== 1){
+            return false;
+        }
+
+        if($placing){
+            return LiquidEngine::isWaterSource(self::at($world, $x, $y, $z));
+        }
+
+        return LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z)) ||
+            (self::at($world, $x, $y + 1, $z)->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK &&
+                LiquidEngine::isWater($world->getSecondaryBlock($x, $y + 1, $z)));
     }
 
     private static function at(World $world, int $x, int $y, int $z) : BlockState{
@@ -444,15 +482,16 @@ class BlockSupport{
         }
     }
 
-    private static function multiFaceStays(World $world, int $x, int $y, int $z, BlockState $block) : bool{
+    private static function getHeldFaces(World $world, int $x, int $y, int $z, BlockState $block) : int{
         $bits = (int) $block->getProperty(BlockProperties::MULTI_FACE_DIRECTION_BITS);
+        $held = 0;
 
-        foreach(self::MULTI_FACE_BITS as $bit => $face){
+        foreach(self::MULTI_FACE_BITS as $face => $bit){
             if(($bits & $bit) !== 0 && BlockCollision::isSolid(self::side($world, $x, $y, $z, $face))){
-                return true;
+                $held |= $bit;
             }
         }
 
-        return false;
+        return $held;
     }
 }

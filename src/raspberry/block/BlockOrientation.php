@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry\block;
 
+use raspberry\block\growth\Vines;
+
 use raspberry\math\Facing;
 
 use function preg_match;
@@ -52,6 +54,8 @@ class BlockOrientation{
                 BlockProperties::GROUND_SIGN_DIRECTION => ($rotation + 8) % 16,
                 BlockProperties::RAIL_DIRECTION => Facing::axis($facing) === "z" ? 0 : 1,
                 BlockProperties::HANGING => preg_match('/^suspicious_/', $name) === 1 ? $current : $face === Facing::DOWN,
+                BlockProperties::VINE_DIRECTION_BITS => Vines::BITS[Facing::opposite($face)] ?? 0,
+                BlockProperties::MULTI_FACE_DIRECTION_BITS => $name === "glow_lichen" || $name === "sculk_vein" ? BlockSupport::MULTI_FACE_BITS[Facing::opposite($face)] : $current,
                 BlockProperties::CORAL_DIRECTION => match($face){
                     Facing::WEST => 0,
                     Facing::EAST => 1,

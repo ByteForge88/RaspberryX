@@ -614,6 +614,7 @@ class BlockPlacer{
 
         //lily pads go next to the clicked face, including when the clicked block is water
         $lilyPad = $blockName === BlockIds::WATERLILY;
+        $attached = null;
         $stackCandles = $clicked->getName() === $blockName && $clicked->hasProperty(BlockProperties::CANDLES) &&
             $clicked->getProperty(BlockProperties::CANDLES) < 3;
 
@@ -635,6 +636,8 @@ class BlockPlacer{
                 if($target->getName() !== BlockIds::AIR || $chunk->getBlock($x & 15, $y, $z & 15, 1)->getName() !== BlockIds::AIR){
                     return false;
                 }
+            }elseif($target->getName() === $blockName && ($blockName === BlockIds::VINE || $blockName === BlockIds::GLOW_LICHEN || $blockName === BlockIds::SCULK_VEIN)){
+                $attached = $target;
             }elseif(!$this->isReplaceable($target) || $target->getName() === $blockName){
                 return false;
             }
@@ -657,6 +660,18 @@ class BlockPlacer{
 
         if($state === null || !$registry->isValid($state) || !$this->hasSupport($state, $x, $y, $z)){
             return false;
+        }
+
+        if($attached !== null){
+            $property = $attached->hasProperty(BlockProperties::VINE_DIRECTION_BITS) ? BlockProperties::VINE_DIRECTION_BITS : BlockProperties::MULTI_FACE_DIRECTION_BITS;
+            $bits = $state->getProperty($property);
+            $existing = $attached->getProperty($property);
+
+            if(($bits & $existing) !== 0){
+                return false;
+            }
+
+            $state = $attached->withProperty($property, $existing | $bits);
         }
 
         if(($blockName === BlockIds::REDSTONE_WIRE || $state->hasProperty(BlockProperties::CANDLES)) &&

@@ -60,6 +60,8 @@ class LiquidEngine{
     private const int BLUE_ICE = 13;
     private const int WATERLOGGABLE = 14;
 
+    private const int WATERLOGS_FROM_ABOVE = 1 << 6;
+
     private const int DROPS = 1;
     private const int FIZZ = 2;
     private const int SECONDARY_LAYER = 4;
@@ -80,7 +82,7 @@ class LiquidEngine{
     ];
 
     private const string KEEPS_OUT = '/^minecraft:(\w*_banner|reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
-    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|small_dripleaf_block|hanging_roots|glow_lichen|sculk_vein|frog_spawn|underwater_torch)$/D';
+    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|frog_spawn|underwater_torch)$/D';
 
     private static bool $taught = false;
 
@@ -134,7 +136,13 @@ class LiquidEngine{
             }
 
             foreach($registry->getAllStates($name) as $state){
-                $entries[] = [BlockStateIds::get($state), $kind, self::levelOf($state, $kind), $kind === self::WATERLOGGABLE ? self::waterBlockedFaces($state) : $extra];
+                $stateExtra = $kind === self::WATERLOGGABLE ? self::waterBlockedFaces($state) : $extra;
+
+                if($name === BlockIds::BIG_DRIPLEAF || $name === BlockIds::SMALL_DRIPLEAF_BLOCK){
+                    $stateExtra |= self::WATERLOGS_FROM_ABOVE;
+                }
+
+                $entries[] = [BlockStateIds::get($state), $kind, self::levelOf($state, $kind), $stateExtra];
             }
         }
 
@@ -205,7 +213,8 @@ class LiquidEngine{
         return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN], true) ||
             Rails::isRail($name) || Leaves::isLeaves($name) ||
             preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone|' .
-                '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box)$/D', $name) === 1 ? 0 : null;
+                '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box|' .
+                'hanging_roots|mangrove_roots|mangrove_propagule|glow_lichen|sculk_vein|vine|big_dripleaf|small_dripleaf_block)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{

@@ -49,6 +49,7 @@ const MAX_UPDATES: usize = 8192;
 
 const DOWN: usize = 0;
 const FIRST_HORIZONTAL: usize = 2;
+const WATERLOGS_FROM_ABOVE: u32 = 1 << 6;
 pub(crate) const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 const AROUND: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];
 
@@ -501,7 +502,9 @@ impl LiquidWorld {
             let mut sources = 0;
             let mut lowest = -100;
 
-            for (i, (dx, dz)) in HORIZONTAL.into_iter().enumerate() {
+            let sides: &[(i32, i32)] = if flags == SECONDARY_LAYER && batch.info(x, y, z).extra & WATERLOGS_FROM_ABOVE != 0 { &[] } else { &HORIZONTAL };
+
+            for (i, &(dx, dz)) in sides.iter().enumerate() {
                 let Some(depth) = batch.depth_from(x + dx, y, z + dz, fluid, FIRST_HORIZONTAL + (i ^ 1)) else { continue };
 
                 if depth == 0 {
@@ -602,6 +605,14 @@ impl LiquidWorld {
 
                 batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level), flags);
                 self.schedule(x, y, z, now + fluid.delay(self.nether));
+                self.wake_around(batch, x, y, z, now);
+                true
+            }
+
+            WATERLOGGABLE if fluid == Fluid::Water && down && info.extra & WATERLOGS_FROM_ABOVE != 0 &&
+                batch.secondary_water(x, y, z).is_none() => {
+                batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level), SECONDARY_LAYER);
+                self.schedule(x, y, z, now + WATER_DELAY);
                 self.wake_around(batch, x, y, z, now);
                 true
             }
