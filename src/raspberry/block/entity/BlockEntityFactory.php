@@ -36,7 +36,7 @@ class BlockEntityFactory{
             preg_match('/^minecraft:(\w+_)?(standing|wall)_sign$/D', $blockName) === 1 => Sign::ID_SIGN,
             $blockName === "minecraft:bed" => "Bed",
             preg_match('/^minecraft:(standing|wall)_banner$/D', $blockName) === 1 => "Banner",
-            preg_match('/^minecraft:(skeleton_skull|wither_skeleton_skull|zombie_head|player_head|creeper_head|dragon_head|piglin_head)$/D', $blockName) === 1 => "Skull",
+            Skull::isSkull($blockName) => "Skull",
             $blockName === "minecraft:chest" || $blockName === "minecraft:trapped_chest" => "Chest",
             preg_match('/^minecraft:(waxed_)?((exposed|weathered|oxidized)_)?copper_chest$/D', $blockName) === 1 => "Chest",
             $blockName === "minecraft:barrel" => "Barrel",

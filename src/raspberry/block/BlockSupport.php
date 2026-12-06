@@ -64,6 +64,7 @@ class BlockSupport{
     private const int LEVER = 30;
     private const int LILY_PAD = 31;
     private const int SMALL_DRIPLEAF = 32;
+    private const int FLOWER_POT = 33;
 
     /** what plants grow on */
     private const string SOIL_BLOCKS = '/^minecraft:(grass_block|dirt|coarse_dirt|podzol|dirt_with_roots|farmland|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots)$/D';
@@ -92,6 +93,7 @@ class BlockSupport{
         '/^minecraft:snow_layer$/D' => self::SNOW,
         '/^minecraft:(kelp|seagrass)$/D' => self::UNDERWATER,
         '/^minecraft:(\w*carpet|cake|\w*candle_cake)$/D' => self::FLOOR_ANY,
+        '/^minecraft:flower_pot$/D' => self::FLOWER_POT,
         '/^minecraft:(\w*standing_sign|standing_banner|\w*rail|redstone_wire|(powered|unpowered)_(repeater|comparator)|\w*pressure_plate|\w*candle|sea_pickle|' .
         '(dead_)?\w+_coral(_fan)?|(brown|red)_mushroom|(crimson|warped)_(fungus|roots)|nether_sprouts|cactus_flower|turtle_egg|leaf_litter)$/D' => self::FLOOR,
         '/^minecraft:(torch|soul_torch|copper_torch|underwater_torch|colored_torch_\w+|(unlit_)?redstone_torch)$/D' => self::TORCH,
@@ -189,6 +191,7 @@ class BlockSupport{
         $stays = match($kind){
             self::FLOOR => $solid(Facing::DOWN),
             self::FLOOR_ANY => $below()->getName() !== BlockIds::AIR,
+            self::FLOWER_POT => self::flowerPotStays($below()),
             self::SOIL => preg_match(self::SOIL_BLOCKS, $below()->getName()) === 1,
             self::SMALL_DRIPLEAF => self::smallDripleafStays($world, $x, $y, $z, $below(), $placing),
             self::FARMLAND => $below()->getName() === BlockIds::FARMLAND,
@@ -319,7 +322,9 @@ class BlockSupport{
             $world->dropItem($center, $content);
         }
 
-        foreach($event->getDrops() as $item){
+        $items = $event->getDrops();
+
+        foreach($entity?->getDrops($items) ?? $items as $item){
             $world->dropItem($center, $item);
         }
     }
@@ -457,6 +462,21 @@ class BlockSupport{
         }
 
         return BlockCollision::isSolid($below);
+    }
+
+    private static function flowerPotStays(BlockState $below) : bool{
+        $name = $below->getName();
+
+        if($below->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) && !BlockCollision::isDoubleSlab($name)){
+            return $below->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top";
+        }
+
+        if($below->hasProperty(BlockProperties::UPSIDE_DOWN_BIT)){
+            return $below->getProperty(BlockProperties::UPSIDE_DOWN_BIT) === true && !$below->hasProperty(BlockProperties::OPEN_BIT);
+        }
+
+        return (BlockCollision::isFullCube($below) && $name !== BlockIds::FARMLAND && $name !== BlockIds::GRASS_PATH) ||
+            preg_match('/(?:_fence|_wall|glass(_pane)?|(iron|copper)_bars|_ice|:ice)$/D', $name) === 1;
     }
 
     private static function sameVine(string $above, string $vine) : bool{

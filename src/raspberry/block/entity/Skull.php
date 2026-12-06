@@ -12,9 +12,15 @@ use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\player\Player;
 
+use function preg_match;
+
 class Skull extends BlockEntity{
 
     private float $rotation = 0.0;
+
+    public static function isSkull(string $name) : bool{
+        return preg_match('/^minecraft:(skeleton_skull|wither_skeleton_skull|zombie_head|player_head|creeper_head|dragon_head|piglin_head)$/D', $name) === 1;
+    }
 
     public function getSaveId() : string{
         return "Skull";

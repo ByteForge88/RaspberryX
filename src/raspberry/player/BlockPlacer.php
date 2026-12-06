@@ -199,7 +199,7 @@ class BlockPlacer{
         if(!$useBlock && $waterBucketUse){
             //a direct click with a bucket still operates these blocks while sneaking
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
-                $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT || $name === BlockIds::CAKE || $candleCake ||
+                $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT || $name === BlockIds::FLOWER_POT || $name === BlockIds::CAKE || $candleCake ||
                 $name === BlockIds::HOPPER || $name === BlockIds::LEVER || $clicked->hasProperty(BlockProperties::BUTTON_PRESSED_BIT) ||
                 preg_match('/(?:_repeater|_comparator|shulker_box)$/D', $name) === 1 ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor")) ||
@@ -443,7 +443,7 @@ class BlockPlacer{
         }
 
         if($entity instanceof FlowerPot){
-            return $this->useFlowerPot($entity);
+            return $held->getId() !== ItemIds::BUCKET && $held->getId() !== ItemIds::WATER_BUCKET && $this->useFlowerPot($entity);
         }
 
         if(Campfire::isCampfire($name)){

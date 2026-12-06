@@ -16,6 +16,7 @@ use raspberry\block\BlockStateIds;
 use raspberry\block\BlockStateRegistry;
 use raspberry\block\Coral;
 use raspberry\block\Rails;
+use raspberry\block\entity\Skull;
 use raspberry\block\growth\Leaves;
 
 use raspberry\item\Item;
@@ -86,7 +87,7 @@ class LiquidEngine{
         "minecraft:blue_ice" => self::BLUE_ICE
     ];
 
-    private const string KEEPS_OUT = '/^minecraft:(\w*_banner|reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
+    private const string KEEPS_OUT = '/^minecraft:(reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
     'frog_spawn|underwater_torch)$/D';
 
     private static bool $taught = false;
@@ -145,7 +146,7 @@ class LiquidEngine{
 
             $waterFlags = match(true){
                 $name === BlockIds::BIG_DRIPLEAF, $name === BlockIds::SMALL_DRIPLEAF_BLOCK => self::WATERLOGS_FROM_ABOVE,
-                Coral::canWaterlog($name) => self::WASHES_AWAY_WHEN_DRY,
+                Coral::canWaterlog($name), Skull::isSkull($name) => self::WASHES_AWAY_WHEN_DRY,
                 default => 0
             };
 
@@ -224,12 +225,12 @@ class LiquidEngine{
 
         //doors, gates and trapdoors let water out the same sides whether open or closed
         return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN, BlockIds::SEA_PICKLE], true) ||
-            Rails::isRail($name) || Leaves::isLeaves($name) || Coral::canWaterlog($name) ||
+            Rails::isRail($name) || Leaves::isLeaves($name) || Coral::canWaterlog($name) || Skull::isSkull($name) ||
             preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone|' .
                 '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box|' .
                 'hanging_roots|mangrove_roots|mangrove_propagule|glow_lichen|sculk_vein|vine|big_dripleaf|small_dripleaf_block|' .
                 'amethyst_cluster|(?:small|medium|large)_amethyst_bud|(?:calibrated_)?sculk_sensor|sculk_shrieker|heavy_core|conduit|' .
-                'cake|(?:\w+_)?candle_cake)$/D', $name) === 1 ? 0 : null;
+                'cake|(?:\w+_)?candle_cake|standing_banner|wall_banner|flower_pot)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{
