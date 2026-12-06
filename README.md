@@ -17,21 +17,15 @@
 
 ---
 
-# Introduction:
-This software came into life when PocketMine-MP had announced that it will stop updating their services. Over the past months after its closure there were many forks of PocketMine-MP, but they really never solved the issues pocketmine had. Their goal was to optimize a poorly structured software. To each their own, but I want to solve the issues and while doing, so I also want to make it as vanilla as possible so you use this software as dedicated survival world.
+# RaspberryX
 
-**This project is NOT a fork of PocketMine-MP. RaspberryX is written from scratch, and although there are some similarities with class names but the API is different. Plugins from PocketMine-MP will NOT work here. refer to the [plugin docs](PLUGINS.md) to get started.**
+RaspberryX is a vanilla-first Minecraft Bedrock server with its own PHP plugin API. See the [plugin guide](PLUGINS.md) to build or port a plugin.
 
-# Description:
-Written in PHP, Rust and Python. Each language as a crucial role in this project.
+- PHP handles the server lifecycle, Bedrock packets, game interactions, redstone, commands, and plugins.
+- Rust handles expensive work including chunk generation and encoding, lighting, and mob simulation.
+- Python tools generate the checked-in Bedrock data.
 
-PHP: Mainly for plugin API
-
-Rust: World/chunk, entity and redstone (RaspberryX doesn't use PHP workers instead that's Rust job)
-
-Python: Writing/fetching and generating bedrock data
-
-This project is still in **ALPHA** stages so not every feature is implemented.
+This is a development build of **1.0.0-alpha1** for **Bedrock 1.26.60** (protocol **2225**).
 
 # Getting started:
 RaspberryX runs on 64-bit Windows and Linux. It needs PHP 8.5.12 or a later PHP 8.5 release with the webrtc, ffi, openssl, zlib and phar extensions, and the native library for your system. Use PHP 8.5.13 or a later PHP 8.5 release for current security fixes and make sure the WebRTC extension matches the PHP build.
@@ -41,8 +35,8 @@ RaspberryX runs on 64-bit Windows and Linux. It needs PHP 8.5.12 or a later PHP 
 3. Start the server:
     - Windows: double click `start.cmd`
     - Linux: run `chmod +x start.sh` once, then `./start.sh`
-4. The setup wizard asks a few questions the first time and writes `server.properties`.
-5. Join with Minecraft: Bedrock Edition 1.26.60.
+4. Choose a language, review the license, and use guided setup or enter `2` or `skip` to use defaults. The default server name is `RaspberryX`, with Survival, Normal difficulty, 20 player slots, and port `19132`. The wizard writes `server.properties`.
+5. Join with Minecraft Bedrock Edition 1.26.60.
 
 The folder ends up like this:
 ```
@@ -52,6 +46,8 @@ bin/php/...                       PHP from RaspberryX-PHPBinaries
 bin/native/raspberry_native.dll   (Windows)
 bin/native/libraspberry_native.so (Linux)
 plugins/
+plugin_data/                      plugin configs and saved resources
+players/                          authenticated player saves
 worlds/
 data/                             server identity
 server.properties
@@ -64,13 +60,30 @@ You need the PHP build above, [Composer](https://getcomposer.org) and [Rust](htt
 composer install
 composer make-native
 composer make-server
-composer make-release
 ```
 
-- `make-native` builds the Rust library into `bin/native` for the system you run it on (stop the server first, Windows locks the file).
-- `make-server` builds `RaspberryX.phar`. Without it, `start.cmd` and `start.sh` run the server straight from `src`.
-- `make-release` packs the phar, start scripts, licenses and every library in `bin/native` into `release/RaspberryX-<version>.zip`. Build the native library on Windows and on Linux and put both in `bin/native` before running it.
-- `make-plugin` builds a plugin into a `.phar`, see the [plugin docs](PLUGINS.md).
+`composer make-native` uses the OS running PHP and Cargo. Stop the server before replacing a loaded native library.
+
+| Build environment | Output |
+| --- | --- |
+| Windows PowerShell or CMD with Windows PHP | `bin/native/raspberry_native.dll` |
+| Linux or WSL with Linux PHP, Composer, and Rust | `bin/native/libraspberry_native.so` |
+
+For a Windows and Linux release, build the same revision on both systems and stage both files in the release checkout's `bin/native/`.
+
+- `composer make-server` creates `RaspberryX.phar` with Composer dependencies. The launchers use the source checkout when the PHAR is absent.
+- `composer make-release` packages the PHAR, launchers, README, license notices, and available Windows and Linux native libraries. Stage `COPYING` and `COPYING.LESSER` in the repo root first. The PHP runtime is distributed separately.
+- `composer make-plugin -- path/to/MyPlugin` builds a plugin PHAR. See [PLUGINS.md](PLUGINS.md).
+
+### Regenerate Bedrock data
+
+Run the Python generators from the repo root with the matching Mojang Bedrock sample release.
+
+```sh
+python tools/generate-block-data.py --version 1.26.60.5
+python tools/generate-command-enums.py --version 1.26.60.5
+python tools/generate-spawn-rules.py --version 1.26.60.5
+```
 
 # What's implemented:
 ### World
@@ -86,20 +99,26 @@ composer make-release
 - Blocks breaking when what holds them up is gone, neighbor updates
 - Ticking areas and simulation distance
 
+### Dimensions
+- Nether portals light and teleport between the Overworld and Nether.
+- Eyes activate End portal frames. Portal entry places players on an obsidian platform in the End.
+- End terrain includes central and outer islands. Nether and End generation are still in development.
+
 ### Mobs
 - Mob engine written in Rust: movement, pathfinding, goals, melee and ranged attacks, swimming, climbing, despawning
 - Pig, cow, chicken, sheep and mooshroom (partially done)
 - Zombie, husk, drowned, skeleton, stray, bogged, creeper, spider, cave spider, enderman, endermite, silverfish, slime and witch (some still partially done)
 - Natural spawning from Mojang's spawn rules with mob caps, animals in new chunks (partially done)
-- Monster spawners and spawn eggs
+- Snow golems, monster spawners, and spawn eggs
 - Mobs burn in the sun, spiders climb walls, zombies turn into drowned, silverfish hide in infested blocks
 
 ### Player
+- Totems of undying, offhand inventory, and player saves keyed by stable UUID
 - Movement, attacking, armor, gamemodes, hunger, health, exp and levels, pvp, death and respawning
 - Survival block breaking with break times checked by the server
 - Food, potions (splash and lingering too) and chorus fruit
 - Item drops and exp orbs (orbs fly to you and Mending repairs your stuff with them)
-- Arrows, snowballs, eggs and ender pearls
+- Tipped and flaming arrows, snowballs, chicken egg variants, ender pearls, and thrown tridents
 - Fishing with Bedrock's loot tables (fish, treasure, junk)
 - Sleeping in beds and riding boats and minecarts (partially done)
 - Effects (90% done)
@@ -122,6 +141,8 @@ composer make-release
 - Beds, signs, scaffolding, honey and slime blocks
 - Sweet berries, cobwebs, powder snow and soul sand slowing you down
 - Beacon and jukebox (partially done)
+- Waterlogging, coral, connected fences and walls, stair shapes, and stems attaching to pumpkins and melons
+- Bells, note blocks, item frames, dispensers, and droppers
 
 ### Redstone
 - Redstone wire, repeaters, comparators, torches, lamps and observers
@@ -131,11 +152,11 @@ composer make-release
 
 ### Commands
 - clear, daylock, deop, effect, enchant, gamemode, gamerule, give, help, kick, list, op, plugins, save, say, setworldspawn, spawnpoint, stop, summon, teleport, tell, tickingarea, time, title, toggledownfall, version, weather and xp
-- tellraw, titleraw, me and msg (partially done)
+- ban, ban-ip, banlist, pardon, pardon-ip, whitelist (alias allowlist), defaultgamemode, difficulty, kill, me, msg, particle, seed, transferserver, save-all, save-off, save-on, gc, status, and dumpmemory
 
 ### Server
 - Login, Xbox auth, NetherNet and resource packs
-- Packet batching
+- Packet batching, bans, whitelist, and server transfers
 
 ### Plugins
 - Plugins load from .phar files
@@ -152,8 +173,8 @@ composer make-release
 - [ ] Vanilla world format (LevelDB)
 
 ### Dimensions
-- [ ] The Nether
-- [ ] The End
+- [ ] Nether generation and structure parity
+- [ ] End cities, gateways, exit portal progression, and remaining terrain parity
 
 ### Mobs
 - [ ] Mobs avoiding and running away, flying mobs, mobs opening doors
@@ -161,7 +182,7 @@ composer make-release
 - [ ] Riding, leashes, taming and sitting
 - [ ] Passive mobs: rabbit, horses, donkey, mule, llama, camel, goat, frog, axolotl, turtle, armadillo, sniffer, fox, panda, polar bear, wolf, cat, ocelot, parrot, bee, strider, bat, allay, happy ghast, copper golem, squid, dolphin, fish, nautilus
 - [ ] Hostile mobs: magma cube, phantom, guardians, zombie villager, illagers and ravager, blaze, ghast, piglins, hoglin, zoglin, zombified piglin, wither skeleton, shulker, warden, breeze, creaking, parched, camel husk, zombie nautilus
-- [ ] Iron golem and snow golem
+- [ ] Iron golem and remaining snow golem behavior
 - [ ] Bosses: ender dragon and wither, boss bars
 - [ ] Villagers: jobs, trading, schedules, breeding, raids, wandering trader
 - [ ] Piglin bartering
@@ -171,19 +192,18 @@ composer make-release
 - [ ] Fireballs and wind charges
 - [ ] Fireworks
 - [ ] Finishing minecarts and boats
-- [ ] Armor stands and item frames
+- [ ] Armor stands and remaining item frame behavior
 - [ ] End crystals
 
 ### Items
 - [ ] Finishing the crossbow and trident, shield and mace
-- [ ] Elytra and totem of undying
+- [ ] Elytra
 - [ ] Maps, compass, recovery compass, lodestone and clock
 - [ ] Books
 - [ ] Name tags, leads, saddles and horse armor
 - [ ] Brush, goat horn, spyglass, music discs and bundles
 
 ### Player
-- [ ] Offhand
 - [ ] Swimming and crawling
 - [ ] Hardcore mode
 - [ ] Scoreboards and sidebar
@@ -196,12 +216,11 @@ composer make-release
 - [ ] Anvil getting damaged when used
 
 ### Blocks
-- [ ] Note blocks, conduit, composter, bell, cake and candles
+- [ ] Conduit, composter, and remaining cake and candle interactions
 - [ ] Beehives and bee nests
 - [ ] Chiseled bookshelf and decorated pot
 - [ ] Suspicious sand and gravel
 - [ ] Sculk blocks
-- [ ] Portals
 - [ ] Turtle eggs, sniffer eggs and frogspawn
 - [ ] Command blocks and structure blocks
 
@@ -216,17 +235,17 @@ composer make-release
 - [ ] Trade tables from Mojang's data
 
 ### Commands
-- [ ] difficulty, kill, damage, replaceitem, loot
+- [ ] damage, replaceitem, loot
 - [ ] setblock, fill, clone
 - [ ] execute, function, schedule, tag
 - [ ] testfor, testforblock, testforblocks, scoreboard
-- [ ] particle, playsound, stopsound, music, playanimation, camerashake, camera, fog, hud
+- [ ] playsound, stopsound, music, playanimation, camerashake, camera, fog, hud
 - [ ] locate, spreadplayers, ride, mobevent, structure, place
-- [ ] allowlist, permission, setmaxplayers, transfer, reload, changesetting
+- [ ] permission, setmaxplayers, reload, changesetting
 - [ ] Every target selector argument
 
 ### Server
-- [ ] Allowlist, permissions file and bans
+- [ ] Server permissions file
 - [ ] Behavior packs and add-ons
 - [ ] Script API (@minecraft/server)
 - [ ] Player data in the vanilla format

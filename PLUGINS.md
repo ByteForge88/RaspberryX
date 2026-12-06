@@ -23,7 +23,7 @@ This tells the server what your plugin is.
 name: HelloWorld
 main: hello\Main
 version: 1.0.0
-api: 1.0.0
+api: 1.0.0-alpha1
 src-namespace-prefix: hello
 description: Says hi to players
 author: you
@@ -56,10 +56,10 @@ permissions:
 | `loadbefore` | Plugins your plugin gets enabled before |
 | `load` | `POSTWORLD` (default) or `STARTUP` if you need to be enabled before the world loads |
 | `commands` | Commands with their description, usage, permission and aliases |
-| `permissions` | Your permissions, `default` can be `true`, `op` or `console` |
+| `permissions` | Permission definitions. Defaults are `true`, `false`, `op`, `notop`, and `console`. Use `children` to declare grants or denials tied to a parent permission. |
 
 # The main class:
-Your main class extends `PluginBase`. You don't need all of these, just the ones you use.
+Your main class extends `PluginBase`. The loader constructs your plugin and runs its lifecycle hooks. Add `join-message: "Welcome to the server!"` to `resources/config.yml` for this example.
 ```php
 <?php
 
@@ -82,7 +82,11 @@ use raspberry\plugin\PluginCommand;
 
 use raspberry\scheduler\ClosureTask;
 
+use raspberry\utils\SingletonTrait;
+
 class Main extends PluginBase implements Listener{
+
+    use SingletonTrait;
 
     protected function onEnable() : void{
         $this->saveDefaultConfig();
@@ -119,8 +123,10 @@ class Main extends PluginBase implements Listener{
 ```
 
 - `onLoad()` runs when your plugin is loaded, before any plugin is enabled
-- `onEnable()` runs when your plugin is turned on, this is where you register stuff
-- `onDisable()` runs when the server stops or your plugin gets disabled. Your tasks, listeners and commands get removed for you after it
+- `onEnable()` runs after the data folder is created. Register listeners and commands and schedule tasks here.
+- `onDisable()` runs when the server stops or your plugin gets disabled. The server removes your tasks, listeners, commands, and permission attachments afterward.
+
+`Main::getInstance()` returns the plugin instance from `onLoad()` onward. On an ordinary class, `SingletonTrait` constructs the instance on first access when there are no required constructor arguments. If arguments are required, the class must register its instance with the protected `setInstance()` method.
 
 # Events:
 Make a class implement `Listener` and register it with `registerEvents()`. Every public method that takes one event is a handler, the name of the method doesn't matter.
@@ -137,6 +143,8 @@ $this->getServer()->getPluginManager()->registerEvent(PlayerJoinEvent::class, fu
 ```
 
 ### Every event right now
+`PlayerTransferEvent` lets plugins cancel or change the transfer address, port, or message.
+
 - **block**: BlockBreakEvent, BlockBurnEvent, BlockChangeEvent, BlockDetachEvent, BlockFadeEvent, BlockFallEvent, BlockFormEvent, BlockGrowEvent, BlockIgniteEvent, BlockPlaceEvent, BlockSpreadEvent, LeavesDecayEvent, SignChangeEvent, StructureGrowEvent
 - **entity**: EntityBlockChangeEvent, EntityCombustEvent, EntityDamageEvent, EntityDeathEvent, EntityDespawnEvent, EntityEffectAddEvent, EntityEffectRemoveEvent, EntityRegainHealthEvent, EntitySpawnEvent, EntityTeleportEvent, EntityTrampleFarmlandEvent, ExplosionPrimeEvent, ItemSpawnEvent
 - **inventory**: CraftItemEvent, FurnaceBurnEvent, FurnaceSmeltEvent, InventoryCloseEvent, InventoryOpenEvent, InventoryTransactionEvent
@@ -272,6 +280,20 @@ public function onSent(CommandSender $sender, string $label, array $args) : void
 - They're tried in order, the first one that fits wins
 - The 2nd thing in `KeywordArgument` is how it looks in the client, `/time add` is `<mode: TimeModeAdd>`
 
+# Permissions
+
+Check permissions with `hasPermission()`. Under `permissions` in the manifest, `true` grants everyone access, `false` requires an explicit grant, `op` includes the console, `notop` applies to non-operator players, and `console` is for the console. A typed command overload can have its own permission.
+
+Create an attachment when granting or denying a permission for the session. The server refreshes the player's command suggestions when permissions change.
+
+```php
+$attachment = $player->addAttachment($this);
+$attachment->setPermission("helloworld.command.heal", true);
+
+// Call this when the grant expires.
+$attachment->remove();
+```
+
 # Scheduler:
 Tasks run on the server's ticks, 20 ticks is 1 second.
 ```php
@@ -287,9 +309,24 @@ Use `new ClosureTask(fn() => ...)` for small stuff, or extend `Task` and put you
 # Config and files:
 - `getConfig()` gives you `config.yml` from your data folder. The first time it gets copied from `resources/config.yml`
 - Config has `get()`, `getString()`, `getInt()`, `getBool()`, `getArray()`, `set()`, `remove()` and `save()`
-- `saveResource("lang/en.yml")` copies any file from `resources/` to your data folder
-- `getDataFolder()` is `plugin_data/<YourPlugin>/`, put the files your plugin makes there. You can't write inside your .phar
+- `saveDefaultConfig()` copies bundled `config.yml` when the data folder has no config yet. Use `saveConfig()` to save edits.
+- `saveResource("lang/en.yml")` copies one bundled resource. Pass `true` as the second argument to replace an existing copy. `getResource()` and `getResources()` expose bundled paths.
+- `getDataFolder()` returns `plugin_data/<YourPlugin>/` with a trailing slash. For a database, use `$this->getDataFolder() . "database/database.db"` after creating its parent directory.
 - `reloadConfig()` reads the config again if someone changed it while the server is running
+
+# Server, player, and world APIs
+
+| Task | API |
+| --- | --- |
+| Find players or run commands | `Server::getOnlinePlayers()`, `getPlayerByPrefix()`, `dispatchCommand()` |
+| Change the advertised message | `Server::setMotd()` updates the running server. `server-name` sets the startup default. |
+| Change difficulty or default game mode | `Server::setDifficulty()` and `setDefaultGameMode()` save the setting and synchronize it to clients. |
+| Find worlds and dimensions | `Server::getWorldManager()`, then `getDefaultWorld()`, `getWorld()`, or `getDimensionWorld()` |
+| Identify a player | `Player::getUniqueId()` returns a Ramsey `UuidInterface` with `toString()` and `getBytes()`. `getXuid()` returns the Xbox ID. |
+| Check a session or play history | `isConnected()`, `isOnline()`, `getFirstPlayed()`, `getLastPlayed()`, `hasPlayedBefore()` |
+| Access inventories | `getInventory()`, `getArmorInventory()`, `getOffHandInventory()` |
+| Teleport or transfer a player | `Player::teleport($position)` accepts a `raspberry\world\Position` to include the destination world. Use `transfer($address, $port)` for a different server. |
+| Work with packets | `DataPacketReceiveEvent`, `DataPacketSendEvent`, and `getNetworkSession()->sendDataPacket()` |
 
 # Building and installing:
 Build your plugin into a .phar:
@@ -301,4 +338,4 @@ It checks your plugin.yml the same way the server does so a broken one never get
 Drop the .phar into the server's `plugins/` folder and restart. The server only loads plugins from .phar files, not folders.
 
 # Logging:
-`$this->getLogger()` has `info()`, `warning()`, `error()` and `debug()`. Your messages show up with your plugin's name in front, like `[HelloWorld] HelloWorld is on`.
+`$this->getLogger()` has `debug()`, `info()`, `notice()`, `warning()`, `error()`, and `critical()`. The server's `debug-logging` setting controls debug output. Your messages show up with your plugin's name in front, like `[HelloWorld] HelloWorld is on`.
