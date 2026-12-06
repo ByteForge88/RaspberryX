@@ -135,6 +135,11 @@ abstract class Projectile extends Entity{
         return self::aim(-sin($yaw) * cos($pitch), -sin($pitch), cos($yaw) * cos($pitch), $velocity, $inaccuracy);
     }
 
+    /** @return array<string, string|int|float|bool> */
+    public function getSyncedProperties() : array{
+        return [];
+    }
+
     public function createMetadata() : EntityMetadata{
         $metadata = new EntityMetadata();
         $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);

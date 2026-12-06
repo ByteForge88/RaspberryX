@@ -31,7 +31,7 @@ class Snowball extends Throwable{
 
     public function createMetadata() : EntityMetadata{
         $metadata = parent::createMetadata();
-        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE);
+        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->owner !== null);
         return $metadata;
     }
 

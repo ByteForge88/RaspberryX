@@ -1066,6 +1066,10 @@ class NetworkSession{
         $packet->yaw = $entity->getYaw();
         $packet->metadata = $entity->createMetadata();
 
+        if($entity instanceof Projectile){
+            [$packet->intProperties, $packet->floatProperties] = EntityProperties::encode($packet->type, $entity->getSyncedProperties());
+        }
+
         $this->sendDataPacket($packet);
     }
 

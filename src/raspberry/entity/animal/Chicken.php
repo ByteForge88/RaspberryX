@@ -17,6 +17,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\World;
+use raspberry\world\biome\ClimateVariant;
 
 use function mt_rand;
 
@@ -29,9 +30,13 @@ class Chicken extends Animal{
 
     private int $eggTicks;
 
-    public function __construct(World $world, Vector3 $position, float $yaw = 0.0){
+    public function __construct(World $world, Vector3 $position, float $yaw = 0.0, ?ClimateVariant $variant = null){
         parent::__construct($world, $position, $yaw);
-        $this->pickVariant();
+        if($variant === null){
+            $this->pickVariant();
+        }else{
+            $this->variant = $variant;
+        }
         $this->eggTicks = mt_rand(self::MIN_EGG_TICKS, self::MAX_EGG_TICKS);
     }
 

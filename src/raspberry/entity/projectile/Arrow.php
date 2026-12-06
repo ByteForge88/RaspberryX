@@ -132,7 +132,7 @@ class Arrow extends Projectile{
 
     public function createMetadata() : EntityMetadata{
         $metadata = parent::createMetadata();
-        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->stuckIn === null);
+        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->owner !== null && $this->stuckIn === null);
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->critical);
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->burning);
         $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + 2);

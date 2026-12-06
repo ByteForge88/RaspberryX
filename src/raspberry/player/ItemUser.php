@@ -37,6 +37,7 @@ use raspberry\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\Chunk;
+use raspberry\world\biome\ClimateVariant;
 
 use JsonException;
 
@@ -211,7 +212,7 @@ class ItemUser{
             return;
         }
 
-        if($id === ItemIds::SNOWBALL || $id === ItemIds::EGG || $id === ItemIds::ENDER_PEARL){
+        if($id === ItemIds::SNOWBALL || Egg::getVariant($id) !== null || $id === ItemIds::ENDER_PEARL){
             $this->throwItem($held);
             return;
         }
@@ -446,7 +447,7 @@ class ItemUser{
         match($id){
             ItemIds::SNOWBALL => new Snowball($player->getWorld(), $position, $motion, $player),
             ItemIds::ENDER_PEARL => new EnderPearl($player->getWorld(), $position, $motion, $player),
-            default => new Egg($player->getWorld(), $position, $motion, $player)
+            default => new Egg($player->getWorld(), $position, $motion, $player, Egg::getVariant($id) ?? ClimateVariant::TEMPERATE)
         };
 
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $eyes->x, $eyes->y, $eyes->z);

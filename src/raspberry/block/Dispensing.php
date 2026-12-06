@@ -16,6 +16,10 @@ use raspberry\entity\Mob;
 use raspberry\entity\monster\Skeleton;
 use raspberry\entity\monster\Zombie;
 use raspberry\entity\object\ThrownPotion;
+use raspberry\entity\projectile\Arrow;
+use raspberry\entity\projectile\Egg;
+use raspberry\entity\projectile\Snowball;
+use raspberry\entity\projectile\Throwable;
 
 use raspberry\inventory\ArmorInventory;
 
@@ -36,13 +40,17 @@ use raspberry\player\Player;
 
 use raspberry\world\Chunk;
 use raspberry\world\World;
+use raspberry\world\biome\ClimateVariant;
 use raspberry\world\liquid\LiquidEngine;
 
 use JsonException;
 
+use function cos;
+use function log;
 use function mt_getrandmax;
 use function mt_rand;
 use function preg_match;
+use function sqrt;
 
 class Dispensing{
 
@@ -54,6 +62,9 @@ class Dispensing{
         ItemIds::LAVA_BUCKET => [BlockIds::LAVA, LevelSoundEvent::BUCKET_EMPTY_LAVA],
         ItemIds::POWDER_SNOW_BUCKET => [BlockIds::POWDER_SNOW, LevelSoundEvent::BUCKET_EMPTY_POWDER_SNOW]
     ];
+
+    private const float ARROW_SPEED = 1.1;
+    private const float ARROW_SPREAD = 0.145;
 
     private function __construct(){
     }
@@ -68,6 +79,8 @@ class Dispensing{
         [$dx, $dy, $dz] = Facing::offset($facing);
         [$x, $y, $z] = [$dispenser->getX() + $dx, $dispenser->getY() + $dy, $dispenser->getZ() + $dz];
         $id = $item->getId();
+        $egg = Egg::getVariant($id);
+        $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $egg !== null;
 
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
             return null;
@@ -81,13 +94,19 @@ class Dispensing{
             $id === ItemIds::BONE_MEAL => BoneMeal::grow($world, $x, $y, $z) ? $item->setCount($item->getCount() - 1) : null,
             preg_match('/^minecraft:\w+_shulker_box$/D', $id) === 1 => self::placeShulkerBox($world, $item, $x, $y, $z, $facing),
             $id === ItemIds::FLINT_AND_STEEL => self::ignite($world, $item, $x, $y, $z),
+            $shootsProjectile => self::shootProjectile($world, $dispenser, $item, $facing, $egg),
             $id === ItemIds::SPLASH_POTION, $id === ItemIds::LINGERING_POTION => self::shootPotion($world, $dispenser, $item, $facing),
             default => self::dropOne($world, $dispenser, $item, $facing)
         };
 
         if($result !== null){
-            self::playClickSound($world, $dispenser->getX(), $dispenser->getY(), $dispenser->getZ());
-            $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_SHOOT, $dispenser->getX() + 0.5, $dispenser->getY() + 0.5, $dispenser->getZ() + 0.5, ($dx + 1) + ($dz + 1) * 3));
+            [$sx, $sy, $sz] = [$dispenser->getX(), $dispenser->getY(), $dispenser->getZ()];
+            if($shootsProjectile){
+                $world->broadcastPacket($sx, $sz, LevelEventPacket::create(LevelEvent::SOUND_LAUNCH, $sx + 0.5, $sy + 0.5, $sz + 0.5));
+            }else{
+                self::playClickSound($world, $sx, $sy, $sz);
+            }
+            $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_SHOOT, $sx + 0.5, $sy + 0.5, $sz + 0.5, ($dx + 1) + ($dz + 1) * 3));
         }
 
         return $result;
@@ -119,6 +138,35 @@ class Dispensing{
 
     public static function playFailSound(World $world, int $x, int $y, int $z) : void{
         $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_CLICK_FAIL, $x + 0.5, $y + 0.5, $z + 0.5, 1200));
+    }
+
+    private static function shootProjectile(World $world, Dispenser $dispenser, Item $item, int $facing, ?ClimateVariant $egg) : Item{
+        [$dx, $dy, $dz] = Facing::offset($facing);
+        $aimY = $dy === 0 ? 0.1 : $dy;
+        $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.3 + 0.7 * $dy, $dispenser->getZ() + 0.5 + 0.7 * $dz);
+        $shootsArrow = $item->getId() === ItemIds::ARROW;
+        $speed = ($shootsArrow ? self::ARROW_SPEED : Throwable::VELOCITY) / ($dy === 0 ? sqrt(1.01) : 1.0);
+        $motion = new Vector3($dx * $speed, $aimY * $speed, $dz * $speed);
+
+        if($shootsArrow){
+            $motion = $motion->add(self::arrowSpread(), self::arrowSpread(), self::arrowSpread());
+            $arrow = new Arrow($world, $position, $motion, null, Arrow::PICKUP_ANY);
+
+            if($item->getMeta() > 0){
+                $arrow->setPotion($item->getMeta() - 1, allowWater: true);
+            }
+        }elseif($egg !== null){
+            new Egg($world, $position, $motion, null, $egg);
+        }else{
+            new Snowball($world, $position, $motion, null);
+        }
+
+        return $item->setCount($item->getCount() - 1);
+    }
+
+    private static function arrowSpread() : float{
+        $sample = (mt_rand() + 1.0) / (mt_getrandmax() + 1.0);
+        return sqrt(-2.0 * log($sample)) * cos(2.0 * M_PI * self::random()) * self::ARROW_SPREAD;
     }
 
     /**
