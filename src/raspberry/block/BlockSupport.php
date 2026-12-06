@@ -54,7 +54,7 @@ class BlockSupport{
     private const int GROWS_FROM = 20;
     private const int VINE = 21;
     private const int MULTI_FACE = 22;
-    private const int BELL = 23;
+    private const int ATTACHMENT = 23;
     private const int HANGING_SIGN = 24;
     private const int DOOR = 25;
     private const int BED = 26;
@@ -109,7 +109,7 @@ class BlockSupport{
         '/^minecraft:twisting_vines$/D' => self::GROWS_FROM,
         '/^minecraft:vine$/D' => self::VINE,
         '/^minecraft:(glow_lichen|sculk_vein)$/D' => self::MULTI_FACE,
-        '/^minecraft:bell$/D' => self::BELL,
+        '/^minecraft:(bell|grindstone)$/D' => self::ATTACHMENT,
         '/^minecraft:\w+_hanging_sign$/D' => self::HANGING_SIGN
     ];
 
@@ -222,7 +222,7 @@ class BlockSupport{
             self::GROWS_FROM => $solid(Facing::DOWN) || $below()->getName() === $block->getName(),
             self::VINE => self::vineStays($world, $x, $y, $z, $block),
             self::MULTI_FACE => self::getHeldFaces($world, $x, $y, $z, $block) !== 0,
-            self::BELL => match((string) $block->getProperty(BlockProperties::ATTACHMENT)){
+            self::ATTACHMENT => match((string) $block->getProperty(BlockProperties::ATTACHMENT)){
                 "standing" => $solid(Facing::DOWN),
                 "hanging" => $solid(Facing::UP),
                 "side" => $solid(Facing::opposite(Facing::fromLegacyDirection((int) $block->getProperty(BlockProperties::DIRECTION)))),

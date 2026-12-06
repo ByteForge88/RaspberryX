@@ -31,6 +31,7 @@ use raspberry\block\StairsShape;
 use raspberry\block\entity\Sign;
 use raspberry\block\entity\Chest;
 use raspberry\block\entity\Jukebox;
+use raspberry\block\entity\ItemFrame;
 use raspberry\block\entity\Lectern;
 use raspberry\block\entity\FlowerPot;
 use raspberry\block\entity\Campfire;
@@ -79,6 +80,7 @@ use raspberry\world\liquid\LiquidEngine;
 
 use function abs;
 use function floor;
+use function in_array;
 use function mb_check_encoding;
 use function min;
 use function mt_rand;
@@ -200,6 +202,8 @@ class BlockPlacer{
             //a direct click with a bucket still operates these blocks while sneaking
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
                 $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT || $name === BlockIds::FLOWER_POT || $name === BlockIds::CAKE || $candleCake ||
+                in_array($name, [BlockIds::BREWING_STAND, BlockIds::GRINDSTONE, BlockIds::STONECUTTER_BLOCK,
+                    BlockIds::LECTERN, BlockIds::ENCHANTING_TABLE, BlockIds::BED], true) || ItemFrame::isFrame($name) ||
                 $name === BlockIds::HOPPER || $name === BlockIds::LEVER || $clicked->hasProperty(BlockProperties::BUTTON_PRESSED_BIT) ||
                 preg_match('/(?:_repeater|_comparator|shulker_box)$/D', $name) === 1 ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor")) ||
@@ -234,7 +238,7 @@ class BlockPlacer{
                 return;
             }
 
-            if((!$candleCake || !$waterBucketUse) && preg_match(self::USABLE, $name) === 1){
+            if(!($waterBucketUse && ($candleCake || $name === BlockIds::LECTERN)) && preg_match(self::USABLE, $name) === 1){
                 return;
             }
         }
@@ -444,6 +448,10 @@ class BlockPlacer{
 
         if($entity instanceof FlowerPot){
             return $held->getId() !== ItemIds::BUCKET && $held->getId() !== ItemIds::WATER_BUCKET && $this->useFlowerPot($entity);
+        }
+
+        if(ItemFrame::isFrame($name)){
+            return $this->useItemFrame($x, $y, $z, $name, $entity, $held);
         }
 
         if(Campfire::isCampfire($name)){
@@ -960,6 +968,31 @@ class BlockPlacer{
         $world->getRedstoneUpdater()->update($x, $y, $z);
         $this->playSound(LevelSoundEvent::ITEM_BOOK_PUT, $x, $y, $z, null);
 
+        return true;
+    }
+
+    private function useItemFrame(int $x, int $y, int $z, string $name, ?BlockEntity $entity, Item $held) : bool{
+        $world = $this->player->getWorld();
+
+        if($entity instanceof ItemFrame && $entity->getItem() !== null){
+            $entity->rotateItem();
+            $entity->sendUpdate($world);
+            $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_ITEM_FRAME_ROTATE_ITEM, $x + 0.5, $y + 0.5, $z + 0.5));
+            return true;
+        }
+
+        if($held->isNull()){
+            return false;
+        }
+
+        if(!$entity instanceof ItemFrame){
+            $entity = new ItemFrame($x, $y, $z, $name === BlockIds::GLOW_FRAME ? ItemFrame::ID_GLOW : ItemFrame::ID);
+            $world->addBlockEntity($entity);
+        }
+
+        $entity->setItem($held);
+        $entity->sendUpdate($world);
+        $this->useUpHeld($held);
         return true;
     }
 

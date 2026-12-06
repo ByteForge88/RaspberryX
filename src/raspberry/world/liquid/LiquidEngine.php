@@ -230,7 +230,8 @@ class LiquidEngine{
                 '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box|' .
                 'hanging_roots|mangrove_roots|mangrove_propagule|glow_lichen|sculk_vein|vine|big_dripleaf|small_dripleaf_block|' .
                 'amethyst_cluster|(?:small|medium|large)_amethyst_bud|(?:calibrated_)?sculk_sensor|sculk_shrieker|heavy_core|conduit|' .
-                'cake|(?:\w+_)?candle_cake|standing_banner|wall_banner|flower_pot)$/D', $name) === 1 ? 0 : null;
+                'cake|(?:\w+_)?candle_cake|standing_banner|wall_banner|flower_pot|brewing_stand|grindstone|stonecutter_block|lectern|' .
+                'enchanting_table|bed|frame|glow_frame)$/D', $name) === 1 ? 0 : null;
     }
 
     private static function levelOf(BlockState $state, int $kind) : int{

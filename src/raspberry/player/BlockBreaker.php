@@ -15,6 +15,7 @@ use raspberry\block\RedstoneOre;
 use raspberry\block\NoteBlocks;
 use raspberry\block\StairsShape;
 use raspberry\block\Tripwire;
+use raspberry\block\entity\ItemFrame;
 use raspberry\block\entity\Lectern;
 
 use raspberry\entity\object\ExperienceOrb;
@@ -81,7 +82,7 @@ class BlockBreaker{
     private int $inputTicks = 0;
 
     /** @var array{int, int, int, int}|null */
-    private ?array $tookBook = null;
+    private ?array $tookBlockItem = null;
 
     public function __construct(Player $player){
         $this->player = $player;
@@ -161,7 +162,7 @@ class BlockBreaker{
             return;
         }
 
-        if($this->takeBook($x, $y, $z)){
+        if($this->takeBlockItem($x, $y, $z)){
             return;
         }
 
@@ -232,7 +233,7 @@ class BlockBreaker{
             return;
         }
 
-        if($this->tookBook !== null && [$this->tookBook[0], $this->tookBook[1], $this->tookBook[2]] === [$x, $y, $z] && $this->inputTicks - $this->tookBook[3] <= 10){
+        if($this->tookBlockItem !== null && [$this->tookBlockItem[0], $this->tookBlockItem[1], $this->tookBlockItem[2]] === [$x, $y, $z] && $this->inputTicks - $this->tookBlockItem[3] <= 10){
             $this->player->getNetworkSession()->sendBlock($x, $y, $z, $block);
             return;
         }
@@ -296,19 +297,33 @@ class BlockBreaker{
         return $block;
     }
 
-    private function takeBook(int $x, int $y, int $z) : bool{
+    private function takeBlockItem(int $x, int $y, int $z) : bool{
         $world = $this->player->getWorld();
-        $lectern = $world->getBlockEntity($x, $y, $z);
-        $book = $lectern instanceof Lectern ? $lectern->getBook() : null;
+        $entity = $world->getBlockEntity($x, $y, $z);
+
+        if($entity instanceof ItemFrame && $entity->getItem() !== null){
+            $item = $entity->popItem();
+            $entity->sendUpdate($world);
+            $this->tookBlockItem = [$x, $y, $z, $this->inputTicks];
+
+            if($item !== null){
+                $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
+                $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_ITEM_FRAME_REMOVE_ITEM, $x + 0.5, $y + 0.5, $z + 0.5));
+            }
+
+            return true;
+        }
+
+        $book = $entity instanceof Lectern ? $entity->getBook() : null;
 
         if($book === null){
             return false;
         }
 
-        $lectern->setBook(null);
-        $world->sendBlockEntity($lectern);
+        $entity->setBook(null);
+        $world->sendBlockEntity($entity);
         $world->getRedstoneUpdater()->update($x, $y, $z);
-        $this->tookBook = [$x, $y, $z, $this->inputTicks];
+        $this->tookBlockItem = [$x, $y, $z, $this->inputTicks];
 
         foreach($this->player->getInventory()->addItem($book) as $left){
             $world->dropItem(new Vector3($x + 0.5, $y + 1, $z + 0.5), $left);
