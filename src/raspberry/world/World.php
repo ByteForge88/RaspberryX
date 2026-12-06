@@ -10,6 +10,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
+use raspberry\block\Coral;
 use raspberry\block\FenceConnections;
 use raspberry\block\growth\Crops;
 use raspberry\block\NetherPortals;
@@ -904,9 +905,9 @@ class World{
             return;
         }
 
-        if(LiquidEngine::isWaterSource($block)){
-            $primary = $chunk->getBlock($x & 15, $y, $z & 15);
+        $primary = $chunk->getBlock($x & 15, $y, $z & 15);
 
+        if(LiquidEngine::isWaterSource($block)){
             if(Campfire::isCampfire($primary->getName()) && $primary->getProperty(BlockProperties::EXTINGUISHED) === false){
                 $campfire = $chunk->getBlockEntity($x & 15, $y, $z & 15);
 
@@ -921,7 +922,13 @@ class World{
         }
 
         $chunk->setBlock($x & 15, $y, $z & 15, $block, 1);
-        $this->light->update($x, $y, $z);
+
+        if($primary->getName() === BlockIds::SEA_PICKLE && $primary->getProperty(BlockProperties::DEAD_BIT) === LiquidEngine::isWater($block)){
+            $this->setBlock($x, $y, $z, $primary->withProperty(BlockProperties::DEAD_BIT, !LiquidEngine::isWater($block)));
+        }else{
+            $this->light->update($x, $y, $z);
+        }
+
         $this->liquids->onBlockChanged($x, $y, $z);
 
         foreach($this->getPlayersViewing($x >> 4, $z >> 4) as $player){
@@ -929,10 +936,10 @@ class World{
         }
 
         if(LiquidEngine::isWater($old) && !LiquidEngine::isWater($block)){
-            $plant = $chunk->getBlock($x & 15, $y, $z & 15);
+            Coral::onWaterRemoved($this, $x, $y, $z, $primary);
 
-            if($plant->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK){
-                $lowerY = $plant->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true ? $y - 1 : $y;
+            if($primary->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK){
+                $lowerY = $primary->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true ? $y - 1 : $y;
                 $lower = $chunk->getBlock($x & 15, $lowerY, $z & 15);
 
                 if($lower->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK && !BlockSupport::canStay($this, $x, $lowerY, $z, $lower)){
@@ -976,7 +983,9 @@ class World{
             $newSecondary = $oldState;
         }
 
-        if(LiquidEngine::isWaterSource($newSecondary)){
+        if($block->getName() === BlockIds::SEA_PICKLE){
+            $block = $block->withProperty(BlockProperties::DEAD_BIT, !LiquidEngine::isWater($newSecondary));
+        }elseif(LiquidEngine::isWaterSource($newSecondary)){
             if(Campfire::isCampfire($block->getName())){
                 $block = $block->withProperty(BlockProperties::EXTINGUISHED, true);
             }elseif($block->hasProperty(BlockProperties::CANDLES)){

@@ -286,6 +286,8 @@ class BlockSupport{
 
             if($drops !== null){
                 self::popOff($world, $nx, $ny, $nz, $neighbor, $drops);
+            }elseif($kind === self::FLOOR){
+                Coral::scheduleDrying($world, $nx, $ny, $nz, $neighbor);
             }
         }
     }

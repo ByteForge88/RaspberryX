@@ -131,6 +131,10 @@ class BlockBreakInfo{
             return [];
         }
 
+        if($block->getName() === BlockIds::SEA_PICKLE){
+            return [new Item(BlockIds::SEA_PICKLE, $block->getProperty(BlockProperties::CLUSTER_COUNT) + 1)];
+        }
+
         $items = [];
 
         foreach($this->drops as $entry){

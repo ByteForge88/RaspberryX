@@ -20,6 +20,7 @@ use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
 use raspberry\block\Cauldrons;
+use raspberry\block\Coral;
 use raspberry\block\EndPortals;
 use raspberry\block\ItemBlocks;
 use raspberry\block\RedstoneOre;
@@ -617,8 +618,13 @@ class BlockPlacer{
         $attached = null;
         $stackCandles = $clicked->getName() === $blockName && $clicked->hasProperty(BlockProperties::CANDLES) &&
             $clicked->getProperty(BlockProperties::CANDLES) < 3;
+        $stackPickles = $blockName === BlockIds::SEA_PICKLE && $clicked->getName() === $blockName;
 
-        if($stackCandles || (!$lilyPad && $this->isReplaceable($clicked) && $clicked->getName() !== $blockName)){
+        if($stackPickles && $clicked->getProperty(BlockProperties::CLUSTER_COUNT) === 3){
+            return false;
+        }
+
+        if($stackCandles || $stackPickles || (!$lilyPad && $this->isReplaceable($clicked) && $clicked->getName() !== $blockName)){
             $face = Facing::UP;
         }else{
             [$dx, $dy, $dz] = Facing::offset($face);
@@ -649,8 +655,11 @@ class BlockPlacer{
 
         $facing = Facing::fromYaw($this->player->getYaw());
         [$ax, $ay, $az] = Facing::offset(Facing::opposite($face));
-        $state = $stackCandles ? $clicked->withProperty(BlockProperties::CANDLES, $clicked->getProperty(BlockProperties::CANDLES) + 1) :
-            BlockOrientation::orient($registry->getDefaultState($blockName), $face, $facing, Facing::rotationFromYaw($this->player->getYaw()), $clickY, $this->getFaceTowardPlayer($x, $y, $z, $facing), $this->getBlockOrAir($x + $ax, $y + $ay, $z + $az));
+        $state = match(true){
+            $stackCandles => $clicked->withProperty(BlockProperties::CANDLES, $clicked->getProperty(BlockProperties::CANDLES) + 1),
+            $stackPickles => $clicked->withProperty(BlockProperties::CLUSTER_COUNT, $clicked->getProperty(BlockProperties::CLUSTER_COUNT) + 1),
+            default => BlockOrientation::orient($registry->getDefaultState($blockName), $face, $facing, Facing::rotationFromYaw($this->player->getYaw()), $clickY, $this->getFaceTowardPlayer($x, $y, $z, $facing), $this->getBlockOrAir($x + $ax, $y + $ay, $z + $az))
+        };
 
         if($blockName === BlockIds::POINTED_DRIPSTONE){
             $state = PointedDripstone::getPlacedState($world, $x, $y, $z, $face, !$this->player->isSneaking());
@@ -674,16 +683,28 @@ class BlockPlacer{
             $state = $attached->withProperty($property, $existing | $bits);
         }
 
-        if(($blockName === BlockIds::REDSTONE_WIRE || $state->hasProperty(BlockProperties::CANDLES)) &&
-            LiquidEngine::isWater($world->getBlock($x, $y, $z))){
+        $replaced = $world->getBlock($x, $y, $z);
+
+        if(LiquidEngine::isWater($replaced) && ($blockName === BlockIds::REDSTONE_WIRE || $state->hasProperty(BlockProperties::CANDLES) ||
+            (!LiquidEngine::isWaterSource($replaced) && ($blockName === BlockIds::SEA_PICKLE || Coral::canWaterlog($blockName))))){
             return false;
+        }
+
+        if($blockName === BlockIds::SEA_PICKLE || Coral::isLivingFan($blockName)){
+            $wet = LiquidEngine::isWaterSource($replaced) || LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z));
+
+            if($blockName === BlockIds::SEA_PICKLE){
+                $state = $state->withProperty(BlockProperties::DEAD_BIT, !$wet);
+            }elseif(!$wet){
+                $state = Coral::dead($state);
+            }
         }
 
         if($state->hasProperty(BlockProperties::PERSISTENT_BIT)){
             $state = $state->withProperty(BlockProperties::PERSISTENT_BIT, true);
         }
 
-        if(Campfire::isCampfire($blockName) && LiquidEngine::isWaterSource($world->getBlock($x, $y, $z))){
+        if(Campfire::isCampfire($blockName) && LiquidEngine::isWaterSource($replaced)){
             $state = $state->withProperty(BlockProperties::EXTINGUISHED, true);
         }
 

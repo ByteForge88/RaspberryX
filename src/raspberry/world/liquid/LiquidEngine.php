@@ -14,6 +14,7 @@ use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 use raspberry\block\BlockStateIds;
 use raspberry\block\BlockStateRegistry;
+use raspberry\block\Coral;
 use raspberry\block\Rails;
 use raspberry\block\growth\Leaves;
 
@@ -59,8 +60,11 @@ class LiquidEngine{
     private const int SOUL_SOIL = 12;
     private const int BLUE_ICE = 13;
     private const int WATERLOGGABLE = 14;
+    private const int CORAL_BLOCK = 15;
+    private const int SEA_PICKLE = 16;
 
     private const int WATERLOGS_FROM_ABOVE = 1 << 6;
+    private const int WASHES_AWAY_WHEN_DRY = 1 << 7;
 
     private const int DROPS = 1;
     private const int FIZZ = 2;
@@ -75,6 +79,7 @@ class LiquidEngine{
         BlockIds::KELP => self::WATERY,
         BlockIds::SEAGRASS => self::WATERY,
         BlockIds::BUBBLE_COLUMN => self::BUBBLE_COLUMN,
+        BlockIds::SEA_PICKLE => self::SEA_PICKLE,
         "minecraft:soul_sand" => self::SOUL_SAND,
         "minecraft:magma" => self::MAGMA,
         "minecraft:soul_soil" => self::SOUL_SOIL,
@@ -82,7 +87,7 @@ class LiquidEngine{
     ];
 
     private const string KEEPS_OUT = '/^minecraft:(\w*_banner|reeds|portal|end_portal|end_gateway|structure_void|light_block_\d+|powder_snow|' .
-    '(dead_)?\w+_coral(_wall)?(_fan)?|sea_pickle|frog_spawn|underwater_torch)$/D';
+    'frog_spawn|underwater_torch)$/D';
 
     private static bool $taught = false;
 
@@ -126,7 +131,10 @@ class LiquidEngine{
             if($kind === null){
                 $default = $registry->getDefaultState($name);
 
-                if(self::canWaterlog($default)){
+                if(Coral::isLivingBlock($name)){
+                    $kind = self::CORAL_BLOCK;
+                    $extra = BlockStateIds::get(Coral::dead($default));
+                }elseif(self::canWaterlog($default)){
                     $kind = self::WATERLOGGABLE;
                 }elseif(BlockCollision::isSolid($default) || preg_match(self::KEEPS_OUT, $name) === 1){
                     continue;
@@ -135,13 +143,18 @@ class LiquidEngine{
                 }
             }
 
+            $waterFlags = match(true){
+                $name === BlockIds::BIG_DRIPLEAF, $name === BlockIds::SMALL_DRIPLEAF_BLOCK => self::WATERLOGS_FROM_ABOVE,
+                Coral::canWaterlog($name) => self::WASHES_AWAY_WHEN_DRY,
+                default => 0
+            };
+
             foreach($registry->getAllStates($name) as $state){
-                $stateExtra = $kind === self::WATERLOGGABLE ? self::waterBlockedFaces($state) : $extra;
-
-                if($name === BlockIds::BIG_DRIPLEAF || $name === BlockIds::SMALL_DRIPLEAF_BLOCK){
-                    $stateExtra |= self::WATERLOGS_FROM_ABOVE;
-                }
-
+                $stateExtra = match($kind){
+                    self::WATERLOGGABLE => self::waterBlockedFaces($state) | $waterFlags,
+                    self::SEA_PICKLE => BlockStateIds::get($state->withProperty(BlockProperties::DEAD_BIT, !$state->getProperty(BlockProperties::DEAD_BIT))),
+                    default => $extra
+                };
                 $entries[] = [BlockStateIds::get($state), $kind, self::levelOf($state, $kind), $stateExtra];
             }
         }
@@ -210,8 +223,8 @@ class LiquidEngine{
         }
 
         //doors, gates and trapdoors let water out the same sides whether open or closed
-        return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN], true) ||
-            Rails::isRail($name) || Leaves::isLeaves($name) ||
+        return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN, BlockIds::SEA_PICKLE], true) ||
+            Rails::isRail($name) || Leaves::isLeaves($name) || Coral::canWaterlog($name) ||
             preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone|' .
                 '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box|' .
                 'hanging_roots|mangrove_roots|mangrove_propagule|glow_lichen|sculk_vein|vine|big_dripleaf|small_dripleaf_block)$/D', $name) === 1 ? 0 : null;
@@ -221,6 +234,7 @@ class LiquidEngine{
         return match($kind){
             self::WATER, self::FLOWING_WATER, self::LAVA, self::FLOWING_LAVA => $state->getProperty("liquid_depth"),
             self::BUBBLE_COLUMN => $state->getProperty("drag_down") === true ? 1 : 0,
+            self::SEA_PICKLE => $state->getProperty(BlockProperties::DEAD_BIT) === true ? 1 : 0,
             default => 0
         };
     }
@@ -312,8 +326,10 @@ class LiquidEngine{
         if(($flags & self::DROPS) !== 0){
             $old = $world->getBlock($x, $y, $z);
 
-            foreach(BlockBreakInfo::get($old->getName())->getDrops($old, Item::air()) as $item){
-                $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
+            if(!Coral::canWaterlog($old->getName())){
+                foreach(BlockBreakInfo::get($old->getName())->getDrops($old, Item::air()) as $item){
+                    $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
+                }
             }
         }
 

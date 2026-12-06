@@ -7,6 +7,7 @@ namespace raspberry\world;
 use raspberry\block\Fire;
 use raspberry\block\BlockState;
 use raspberry\block\BigDripleaf;
+use raspberry\block\Coral;
 use raspberry\block\Scaffolding;
 use raspberry\block\FallingBlocks;
 use raspberry\block\BlockCollision;
@@ -79,6 +80,8 @@ class BlockTicker{
                     PointedDripstone::tick($this->world, $x, $y, $z, $block);
                 }elseif(BigDripleaf::is($block)){
                     BigDripleaf::tick($this->world, $x, $y, $z, $block);
+                }elseif(Coral::isLivingPlant($block->getName())){
+                    Coral::tick($this->world, $x, $y, $z, $block);
                 }
             }
         }

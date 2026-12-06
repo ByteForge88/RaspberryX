@@ -30,6 +30,8 @@ pub const MAGMA: u8 = 11;
 pub const SOUL_SOIL: u8 = 12;
 pub const BLUE_ICE: u8 = 13;
 pub const WATERLOGGABLE: u8 = 14;
+pub const CORAL_BLOCK: u8 = 15;
+pub const SEA_PICKLE: u8 = 16;
 
 pub const DROPS: u8 = 1;
 
@@ -41,6 +43,9 @@ const WATER_DELAY: u64 = 5;
 const LAVA_DELAY: u64 = 30;
 const NETHER_LAVA_DELAY: u64 = 10;
 const POWDER_DELAY: u64 = 1;
+const CORAL_PLACED_DELAY: u64 = 45;
+const CORAL_DRY_MIN: u64 = 40;
+const CORAL_DRY_RANGE: u64 = 40;
 
 const WATER_SLOPE: i32 = 4;
 const LAVA_SLOPE: i32 = 2;
@@ -50,6 +55,7 @@ const MAX_UPDATES: usize = 8192;
 const DOWN: usize = 0;
 const FIRST_HORIZONTAL: usize = 2;
 const WATERLOGS_FROM_ABOVE: u32 = 1 << 6;
+const WASHES_AWAY_WHEN_DRY: u32 = 1 << 7;
 pub(crate) const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 const AROUND: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];
 
@@ -219,7 +225,16 @@ impl<V: View> Batch<'_, V> {
     }
 
     fn is_blocked(&self, x: i32, y: i32, z: i32) -> bool {
-        !matches!(self.info(x, y, z).kind, EMPTY | FLOODABLE | WATER | FLOWING_WATER | LAVA | FLOWING_LAVA | WATERY | BUBBLE_COLUMN)
+        !matches!(self.flow_kind(self.info(x, y, z), x, y, z), EMPTY | FLOODABLE | WATER | FLOWING_WATER | LAVA | FLOWING_LAVA | WATERY | BUBBLE_COLUMN)
+    }
+
+    fn flow_kind(&self, info: Info, x: i32, y: i32, z: i32) -> u8 {
+        if (info.kind == SEA_PICKLE || (info.kind == WATERLOGGABLE && info.extra & WASHES_AWAY_WHEN_DRY != 0)) &&
+            self.secondary_water(x, y, z).is_none() {
+            FLOODABLE
+        } else {
+            info.kind
+        }
     }
 
     fn write(&mut self, x: i32, y: i32, z: i32, state: u32, flags: u8) {
@@ -253,11 +268,11 @@ impl LiquidWorld {
             self.ticking = Some(chunks);
         }
 
-    fn chance(&mut self, one_in: u64) -> bool {
+    fn random_below(&mut self, end: u64) -> u64 {
         self.random ^= self.random << 13;
         self.random ^= self.random >> 7;
         self.random ^= self.random << 17;
-        self.random % one_in == 0
+        self.random % end
     }
 
     fn schedule(&mut self, x: i32, y: i32, z: i32, due: u64) {
@@ -277,6 +292,8 @@ impl LiquidWorld {
             LAVA | FLOWING_LAVA if self.mixes(batch, x, y, z) => 1,
             LAVA | FLOWING_LAVA => Fluid::Lava.delay(self.nether),
             CONCRETE_POWDER => POWDER_DELAY,
+            CORAL_BLOCK if AROUND.iter().any(|&(dx, dy, dz)| batch.is_water(x + dx, y + dy, z + dz)) => return,
+            CORAL_BLOCK => CORAL_DRY_MIN + self.random_below(CORAL_DRY_RANGE),
             _ if batch.secondary_water(x, y, z).is_some() => WATER_DELAY,
             _ => return,
         };
@@ -294,7 +311,11 @@ impl LiquidWorld {
         let table = table();
         let batch = Batch { view, table: &table, written: Default::default(), changes: Vec::new() };
 
-        self.wake(&batch, x, y, z, now);
+        if batch.info(x, y, z).kind == CORAL_BLOCK {
+            self.schedule(x, y, z, now + CORAL_PLACED_DELAY);
+        } else {
+            self.wake(&batch, x, y, z, now);
+        }
         self.wake_around(&batch, x, y, z, now);
     }
 
@@ -312,6 +333,8 @@ impl LiquidWorld {
                     match (layer, info.kind) {
                         (0, FLOWING_WATER) => Some(WATER_DELAY),
                         (0, FLOWING_LAVA) => Some(lava_delay),
+                        (0, CORAL_BLOCK) => Some(CORAL_PLACED_DELAY),
+                        (0, SEA_PICKLE) => Some(WATER_DELAY),
                         (1, WATER | FLOWING_WATER) => Some(WATER_DELAY),
                         _ => None,
                     }
@@ -418,6 +441,24 @@ impl LiquidWorld {
                 }
             }
             WATERY => self.spread(batch, x, y, z, Fluid::Water, 0, now),
+            SEA_PICKLE if (info.level != 0) == batch.secondary_water(x, y, z).is_some() => {
+                batch.write(x, y, z, info.extra, 0);
+
+                if info.level != 0 {
+                    self.schedule(x, y, z, now + WATER_DELAY);
+                }
+            }
+            CORAL_BLOCK => {
+                if AROUND.iter().any(|&(dx, dy, dz)| batch.is_water(x + dx, y + dy, z + dz)) {
+                    return;
+                }
+
+                if AROUND.iter().any(|&(dx, dy, dz)| (MIN_Y..=MAX_Y).contains(&(y + dy)) && batch.state(x + dx, y + dy, z + dz).is_none()) {
+                    self.schedule(x, y, z, now + FROZEN_DELAY);
+                } else {
+                    batch.write(x, y, z, info.extra, 0);
+                }
+            }
             CONCRETE_POWDER => {
                 let touched = AROUND.iter().any(|&(dx, dy, dz)| dy != -1 && batch.is_water(x + dx, y + dy, z + dz));
 
@@ -534,7 +575,7 @@ impl LiquidWorld {
 
             let mut delay = fluid.delay(self.nether);
 
-            if fluid == Fluid::Lava && level < 8 && new_level < 8 && new_level > level && !self.chance(4) {
+            if fluid == Fluid::Lava && level < 8 && new_level < 8 && new_level > level && self.random_below(4) != 0 {
                 delay *= 4;
             }
 
@@ -595,11 +636,11 @@ impl LiquidWorld {
             return false;
         }
 
-        match info.kind {
+        match batch.flow_kind(info, x, y, z) {
             EMPTY | FLOODABLE => {
-                let flags = match (fluid, info.kind) {
-                    (Fluid::Water, FLOODABLE) => DROPS,
-                    (Fluid::Lava, FLOODABLE) => FIZZ,
+                let flags = match fluid {
+                    Fluid::Water if info.kind != EMPTY => DROPS,
+                    Fluid::Lava if info.kind != EMPTY => FIZZ,
                     _ => 0,
                 };
 
