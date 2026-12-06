@@ -71,7 +71,7 @@ class Others implements RandomTickBehavior{
         $name = $target->getName();
 
         $next = match(true){
-            $name === "minecraft:air" || Nearby::isWaterSource($target) => "minecraft:small_amethyst_bud",
+            $name === "minecraft:air" || Nearby::isWater($target) => "minecraft:small_amethyst_bud",
             isset(self::BUDS[$name]) && $target->getProperty("minecraft:block_face") === $face => self::BUDS[$name],
             default => null
         };

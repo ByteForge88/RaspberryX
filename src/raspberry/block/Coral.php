@@ -11,6 +11,8 @@ use raspberry\math\Facing;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
+use JsonException;
+
 use function in_array;
 use function preg_match;
 use function substr;
@@ -66,6 +68,9 @@ class Coral{
         }
     }
 
+    /**
+     * @throws JsonException
+     */
     public static function tick(World $world, int $x, int $y, int $z, BlockState $block) : void{
         if(LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z))){
             return;
