@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace raspberry\entity\projectile;
 
+use raspberry\block\BlockIds;
+use raspberry\block\Fire;
+use raspberry\block\TNT;
+use raspberry\block\growth\Nearby;
+
 use raspberry\entity\Human;
 use raspberry\entity\Living;
 use raspberry\entity\EntityIds;
 use raspberry\entity\damage\DamageSource;
-
-use raspberry\block\TNT;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -29,6 +32,7 @@ use raspberry\player\GameMode;
 
 use raspberry\world\GameRules;
 use raspberry\world\World;
+use raspberry\world\liquid\LiquidEngine;
 
 use function ceil;
 use function intdiv;
@@ -52,13 +56,16 @@ class Arrow extends Projectile{
 
     private const int FIRE_SECONDS = 5;
 
+    private const int CONTACT_FIRE_TICKS = 160;
+
     private float $baseDamage = self::BASE_DAMAGE;
 
     private bool $critical = false;
 
     private int $punch = 0;
 
-    private bool $burning = false;
+    /** Null keeps a Flame arrow burning until it is extinguished. */
+    private ?int $fireTicks = 0;
 
     private int $pickup;
 
@@ -119,7 +126,12 @@ class Arrow extends Projectile{
     }
 
     public function setBurning(bool $burning) : void{
-        $this->burning = $burning;
+        $wasBurning = $this->fireTicks !== 0;
+        $this->fireTicks = $burning ? null : 0;
+
+        if($wasBurning !== $burning){
+            $this->sendMetadata();
+        }
     }
 
     public function setPotion(int $potion, bool $allowWater = false) : void{
@@ -134,13 +146,19 @@ class Arrow extends Projectile{
         $metadata = parent::createMetadata();
         $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->owner !== null && $this->stuckIn === null);
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->critical);
-        $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->burning);
+        $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->fireTicks !== 0);
         $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + 2);
         return $metadata;
     }
 
     public function tick(int $currentTick) : void{
-        if($this->closed || $this->stuckIn === null){
+        if($this->closed){
+            return;
+        }
+
+        $this->tickFire();
+
+        if($this->stuckIn === null){
             parent::tick($currentTick);
             return;
         }
@@ -167,6 +185,46 @@ class Arrow extends Projectile{
         $this->tryPickup();
     }
 
+    private function tickFire() : void{
+        [$x, $y, $z] = [$this->position->getFloorX(), $this->position->getFloorY(), $this->position->getFloorZ()];
+        $block = Nearby::block($this->world, $x, $y, $z);
+
+        if($block === null){
+            return;
+        }
+
+        $wasBurning = $this->fireTicks !== 0;
+
+        if($this->fireTicks !== null){
+            if(Fire::isFire($block) || $block->getName() === BlockIds::LAVA || $block->getName() === BlockIds::FLOWING_LAVA){
+                $this->fireTicks = self::CONTACT_FIRE_TICKS;
+            }
+
+            if($this->fireTicks > 0){
+                --$this->fireTicks;
+            }
+        }
+
+        if($this->fireTicks !== 0 && (LiquidEngine::isWater($block) ||
+            LiquidEngine::isWater($this->world->getSecondaryBlock($x, $y, $z)) ||
+            $this->world->isRainingAt($x, $y, $z) || $this->isStuckInWater())){
+            $this->fireTicks = 0;
+        }
+
+        if($wasBurning !== ($this->fireTicks !== 0)){
+            $this->sendMetadata();
+        }
+    }
+
+    private function isStuckInWater() : bool{
+        if($this->stuckIn === null){
+            return false;
+        }
+
+        [$x, $y, $z] = $this->stuckIn;
+        return $this->world->isChunkLoaded($x >> 4, $z >> 4) && LiquidEngine::isWater($this->world->getSecondaryBlock($x, $y, $z));
+    }
+
     protected function onHitEntity(Living $target, Vector3 $point) : void{
         $speed = $this->motion->length();
         $damage = (int) ceil(max(0.0, $speed * $this->baseDamage));
@@ -175,7 +233,7 @@ class Arrow extends Projectile{
             $damage += mt_rand(0, intdiv($damage, 2) + 1);
         }
 
-        if($this->burning){
+        if($this->fireTicks !== 0){
             $target->setOnFire(self::FIRE_SECONDS);
         }
 
@@ -203,19 +261,24 @@ class Arrow extends Projectile{
     }
 
     protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
-        $length = $this->motion->length();
-        $back = $length > 0.0 ? 0.05 / $length : 0.0;
-
         $this->stuckIn = [$x, $y, $z];
         $this->shake = self::SHAKE_TICKS;
         $this->critical = false;
-        $this->move($point->add(-$this->motion->x * $back, -$this->motion->y * $back, -$this->motion->z * $back), $this->yaw, $this->pitch);
+        $from = $this->position;
+        $at = $from->getFloorX() === $x && $from->getFloorY() === $y && $from->getFloorZ() === $z
+            ? $from
+            : self::getEntryPoint($x, $y, $z, $point, $this->motion);
+        $this->move($at, $this->yaw, $this->pitch);
         $this->motion = new Vector3(0.0, 0.0, 0.0);
+
+        if($this->fireTicks !== 0 && $this->isStuckInWater()){
+            $this->fireTicks = 0;
+        }
 
         $this->sendMetadata();
         $this->playSound(LevelSoundEvent::BOW_HIT);
 
-        if($this->burning && $this->world->getGameRules()->getBool(GameRules::TNT_EXPLODES)){
+        if($this->fireTicks !== 0 && $this->world->getGameRules()->getBool(GameRules::TNT_EXPLODES)){
             TNT::ignite($this->world, $x, $y, $z);
         }
 
