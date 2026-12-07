@@ -23,6 +23,8 @@ use raspberry\entity\projectile\SmallFireball;
 use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
 
+use raspberry\event\block\BlockIgniteEvent;
+
 use raspberry\inventory\ArmorInventory;
 
 use raspberry\item\Durability;
@@ -41,6 +43,7 @@ use raspberry\player\GameMode;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
+use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\biome\ClimateVariant;
 use raspberry\world\liquid\LiquidEngine;
@@ -58,6 +61,9 @@ class Dispensing{
 
     /** blocks a liquid or a shulker box can be put in */
     private const string REPLACEABLE = '/^minecraft:(air|flowing_water|flowing_lava|fire|soul_fire|short_grass|short_dry_grass|fern|deadbush|bush|vine|glow_lichen|seagrass|snow_layer|structure_void|crimson_roots|warped_roots|nether_sprouts|leaf_litter)$/D';
+
+    private const string FIRE_TARGETS = '/^minecraft:(air|(short|tall)_(dry_)?grass|fern|large_fern|deadbush|bush|vine|\w+_sapling|' .
+        'dandelion|poppy|blue_orchid|allium|azure_bluet|\w+_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|torchflower)$/D';
 
     private const array FILLED_BUCKETS = [
         ItemIds::WATER_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_WATER],
@@ -96,7 +102,7 @@ class Dispensing{
             $id === ItemIds::BUCKET => self::fillBucket($world, $dispenser, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
             $id === ItemIds::BONE_MEAL => BoneMeal::grow($world, $x, $y, $z) ? $item->setCount($item->getCount() - 1) : null,
             preg_match('/^minecraft:\w+_shulker_box$/D', $id) === 1 => self::placeShulkerBox($world, $item, $x, $y, $z, $facing),
-            $id === ItemIds::FLINT_AND_STEEL => self::ignite($world, $item, $x, $y, $z),
+            $id === ItemIds::FLINT_AND_STEEL => self::ignite($world, $dispenser, $item, $x, $y, $z),
             $shootsProjectile => self::shootProjectile($world, $dispenser, $item, $facing, $egg),
             $id === ItemIds::SPLASH_POTION, $id === ItemIds::LINGERING_POTION => self::shootPotion($world, $dispenser, $item, $facing),
             default => self::dropOne($world, $dispenser, $item, $facing)
@@ -351,26 +357,46 @@ class Dispensing{
     }
 
     /**
-     * Lights a candle, candle cake or campfire in front. Fire comes with fire spreading.
+     * Lights the block in front and applies tool wear when the dispenser uses the flint and steel.
      *
      * @throws JsonException
      */
-    private static function ignite(World $world, Item $item, int $x, int $y, int $z) : ?Item{
+    private static function ignite(World $world, Dispenser $dispenser, Item $item, int $x, int $y, int $z) : ?Item{
         $block = $world->getBlock($x, $y, $z);
         $name = $block->getName();
 
-        $lit = match(true){
-            preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) !== true &&
-                !LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z)) => $block->withProperty(BlockProperties::LIT, true),
-            Campfire::canLight($world, $x, $y, $z, $block) => $block->withProperty(BlockProperties::EXTINGUISHED, false),
-            default => null
-        };
+        if($name === BlockIds::TNT){
+            if($world->getGameRules()->getBool(GameRules::TNT_EXPLODES)){
+                TNT::ignite($world, $x, $y, $z);
+            }else{
+                // Bedrock still removes the block when the rule suppresses priming.
+                $world->setBlock($x, $y, $z, RedstoneUpdater::air());
+            }
+        }elseif(preg_match(self::FIRE_TARGETS, $name) === 1 && !LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z))){
+            if(!Fire::canSurviveAt($world, $x, $y, $z) && !NetherPortals::wouldLight($world, $x, $y, $z)){
+                // A spark in unsupported air still uses the tool.
+                return Durability::wear($item, 1);
+            }
 
-        if($lit === null){
-            return null;
+            $source = new Vector3($dispenser->getX(), $dispenser->getY(), $dispenser->getZ());
+            if(!BlockIgniteEvent::ignite($world, $x, $y, $z, Fire::stateAt($world, $x, $y, $z), BlockIgniteEvent::CAUSE_FLINT_AND_STEEL, source: $source)){
+                return null;
+            }
+        }else{
+            $lit = match(true){
+                preg_match('/^minecraft:(\w+_)?candle(_cake)?$/D', $name) === 1 && $block->getProperty(BlockProperties::LIT) !== true &&
+                    !LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z)) => $block->withProperty(BlockProperties::LIT, true),
+                Campfire::canLight($world, $x, $y, $z, $block) => $block->withProperty(BlockProperties::EXTINGUISHED, false),
+                default => null
+            };
+
+            if($lit === null){
+                return null;
+            }
+
+            $world->setBlock($x, $y, $z, $lit);
         }
 
-        $world->setBlock($x, $y, $z, $lit);
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::IGNITE, $x + 0.5, $y + 0.5, $z + 0.5));
 
         return Durability::wear($item, 1);
