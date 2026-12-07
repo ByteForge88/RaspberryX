@@ -47,7 +47,9 @@ class DamageSource{
 
     private float $armorEffectiveness;
 
-    public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0){
+    private bool $fire;
+
+    public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0, bool $fire = false){
         if($cause < self::CAUSE_CONTACT || $cause > self::CAUSE_STALAGMITE){
             throw new InvalidArgumentException("Unknown damage cause {$cause}");
         }
@@ -64,6 +66,7 @@ class DamageSource{
         $this->amount = $amount;
         $this->attacker = $attacker;
         $this->armorEffectiveness = $armorEffectiveness;
+        $this->fire = $fire;
     }
 
     public function getCause() : int{
@@ -95,7 +98,7 @@ class DamageSource{
     }
 
     public function isFire() : bool{
-        return $this->cause === self::CAUSE_FIRE || $this->cause === self::CAUSE_FIRE_TICK || $this->cause === self::CAUSE_LAVA || $this->cause === self::CAUSE_MAGMA;
+        return $this->fire || $this->cause === self::CAUSE_FIRE || $this->cause === self::CAUSE_FIRE_TICK || $this->cause === self::CAUSE_LAVA || $this->cause === self::CAUSE_MAGMA;
     }
 
     public function isReducedByArmor() : bool{

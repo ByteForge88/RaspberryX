@@ -19,6 +19,7 @@ use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\Egg;
 use raspberry\entity\projectile\ExperienceBottle;
+use raspberry\entity\projectile\SmallFireball;
 use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
 
@@ -66,6 +67,7 @@ class Dispensing{
 
     private const float ARROW_SPEED = 1.1;
     private const float ARROW_SPREAD = 0.145;
+    private const float FIRE_CHARGE_SPREAD = 0.11;
 
     private function __construct(){
     }
@@ -81,7 +83,7 @@ class Dispensing{
         [$x, $y, $z] = [$dispenser->getX() + $dx, $dispenser->getY() + $dy, $dispenser->getZ() + $dz];
         $id = $item->getId();
         $egg = Egg::getVariant($id);
-        $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $id === ItemIds::EXPERIENCE_BOTTLE || $egg !== null;
+        $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $id === ItemIds::EXPERIENCE_BOTTLE || $id === ItemIds::FIRE_CHARGE || $egg !== null;
 
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
             return null;
@@ -103,7 +105,8 @@ class Dispensing{
         if($result !== null){
             [$sx, $sy, $sz] = [$dispenser->getX(), $dispenser->getY(), $dispenser->getZ()];
             if($shootsProjectile){
-                $world->broadcastPacket($sx, $sz, LevelEventPacket::create(LevelEvent::SOUND_LAUNCH, $sx + 0.5, $sy + 0.5, $sz + 0.5));
+                $sound = $id === ItemIds::FIRE_CHARGE ? LevelEvent::SOUND_BLAZE_FIREBALL : LevelEvent::SOUND_LAUNCH;
+                $world->broadcastPacket($sx, $sz, LevelEventPacket::create($sound, $sx + 0.5, $sy + 0.5, $sz + 0.5));
             }else{
                 self::playClickSound($world, $sx, $sy, $sz);
             }
@@ -143,18 +146,21 @@ class Dispensing{
 
     private static function shootProjectile(World $world, Dispenser $dispenser, Item $item, int $facing, ?ClimateVariant $egg) : Item{
         [$dx, $dy, $dz] = Facing::offset($facing);
-        $aimY = $dy === 0 ? 0.1 : $dy;
-        $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.3 + 0.7 * $dy, $dispenser->getZ() + 0.5 + 0.7 * $dz);
         $id = $item->getId();
+        $lift = $dy === 0 && $id !== ItemIds::FIRE_CHARGE;
+        $aimY = $lift ? 0.1 : $dy;
+        $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.3 + 0.7 * $dy, $dispenser->getZ() + 0.5 + 0.7 * $dz);
         $speed = match($id){
             ItemIds::ARROW => self::ARROW_SPEED,
             ItemIds::EXPERIENCE_BOTTLE => ExperienceBottle::VELOCITY,
+            ItemIds::FIRE_CHARGE => SmallFireball::VELOCITY,
             default => Throwable::VELOCITY
-        } / ($dy === 0 ? sqrt(1.01) : 1.0);
+        } / ($lift ? sqrt(1.01) : 1.0);
         $motion = new Vector3($dx * $speed, $aimY * $speed, $dz * $speed);
 
         if($id === ItemIds::ARROW){
-            $motion = $motion->add(self::arrowSpread(), self::arrowSpread(), self::arrowSpread());
+            $spread = self::ARROW_SPREAD;
+            $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
             $arrow = new Arrow($world, $position, $motion, null, Arrow::PICKUP_ANY);
 
             if($item->getMeta() > 0){
@@ -164,6 +170,10 @@ class Dispensing{
             new Egg($world, $position, $motion, null, $egg);
         }elseif($id === ItemIds::EXPERIENCE_BOTTLE){
             new ExperienceBottle($world, $position, $motion, null);
+        }elseif($id === ItemIds::FIRE_CHARGE){
+            $spread = self::FIRE_CHARGE_SPREAD;
+            $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
+            new SmallFireball($world, $position, $motion, null);
         }else{
             new Snowball($world, $position, $motion, null);
         }
@@ -171,9 +181,9 @@ class Dispensing{
         return $item->setCount($item->getCount() - 1);
     }
 
-    private static function arrowSpread() : float{
+    private static function projectileSpread(float $spread) : float{
         $sample = (mt_rand() + 1.0) / (mt_getrandmax() + 1.0);
-        return sqrt(-2.0 * log($sample)) * cos(2.0 * M_PI * self::random()) * self::ARROW_SPREAD;
+        return sqrt(-2.0 * log($sample)) * cos(2.0 * M_PI * self::random()) * $spread;
     }
 
     /**
