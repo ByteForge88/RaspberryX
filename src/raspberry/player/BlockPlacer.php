@@ -226,7 +226,7 @@ class BlockPlacer{
             if(RedstoneOre::isOre($clicked->getName())){
                 RedstoneOre::light($world, $x, $y, $z);
 
-                if($held->getId() !== ItemIds::TRIDENT &&
+                if($held->getId() !== ItemIds::TRIDENT && $held->getId() !== ItemIds::EXPERIENCE_BOTTLE &&
                     ($held->isNull() || ItemBlocks::get($held->getId(), $player->getNetworkSession()->getServer()->getBlockStateRegistry()) === null)){
                     $player->swingArm(AnimatePacket::SWING_INTERACT);
                     return;
@@ -247,7 +247,7 @@ class BlockPlacer{
             return;
         }
 
-        if($held->getId() === ItemIds::TRIDENT){
+        if($held->getId() === ItemIds::TRIDENT || $held->getId() === ItemIds::EXPERIENCE_BOTTLE){
             $player->getItemUser()->useInAir();
             return;
         }

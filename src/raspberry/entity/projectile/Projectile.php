@@ -30,6 +30,7 @@ use function cos;
 use function deg2rad;
 use function floor;
 use function max;
+use function min;
 use function mt_getrandmax;
 use function mt_rand;
 use function rad2deg;
@@ -53,6 +54,7 @@ abstract class Projectile extends Entity{
     private const float HIT_MARGIN = 0.3;
 
     private const float STEP = 0.25;
+    private const float SURFACE_GAP = 0.001;
 
     protected Vector3 $motion;
 
@@ -133,6 +135,29 @@ abstract class Projectile extends Entity{
         $yaw = deg2rad($yaw);
         $pitch = deg2rad($pitch);
         return self::aim(-sin($yaw) * cos($pitch), -sin($pitch), cos($yaw) * cos($pitch), $velocity, $inaccuracy);
+    }
+
+    /**
+     * Where a path that moves by $motion each tick came into the block at x y z, a hair outside it.
+     */
+    public static function getEntryPoint(int $x, int $y, int $z, Vector3 $point, Vector3 $motion) : Vector3{
+        $back = null;
+
+        foreach([[$point->x, $motion->x, $x], [$point->y, $motion->y, $y], [$point->z, $motion->z, $z]] as [$at, $speed, $block]){
+            if(abs($speed) < 1.0e-7){
+                continue;
+            }
+
+            $out = $speed > 0 ? ($at - $block) / $speed : ($at - $block - 1) / $speed;
+            $back = $back === null ? $out : min($back, $out);
+        }
+
+        if($back === null){
+            return $point;
+        }
+
+        $back += self::SURFACE_GAP / $motion->length();
+        return new Vector3($point->x - $motion->x * $back, $point->y - $motion->y * $back, $point->z - $motion->z * $back);
     }
 
     /** @return array<string, string|int|float|bool> */
@@ -228,8 +253,12 @@ abstract class Projectile extends Entity{
     }
 
     protected function isInWater() : bool{
-        $name = $this->world->isChunkLoaded($this->position->getChunkX(), $this->position->getChunkZ()) && $this->position->y >= Chunk::MIN_Y && $this->position->y <= Chunk::MAX_Y
-            ? $this->world->getBlock($this->position->getFloorX(), $this->position->getFloorY(), $this->position->getFloorZ())->getName()
+        return $this->isWaterAt($this->position);
+    }
+
+    protected function isWaterAt(Vector3 $point) : bool{
+        $name = $this->world->isChunkLoaded($point->getChunkX(), $point->getChunkZ()) && $point->y >= Chunk::MIN_Y && $point->y <= Chunk::MAX_Y
+            ? $this->world->getBlock($point->getFloorX(), $point->getFloorY(), $point->getFloorZ())->getName()
             : "";
 
         return $name === "minecraft:water" || $name === "minecraft:flowing_water";

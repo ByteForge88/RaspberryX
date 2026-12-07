@@ -12,6 +12,7 @@ use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\Egg;
 use raspberry\entity\projectile\EnderPearl;
+use raspberry\entity\projectile\ExperienceBottle;
 use raspberry\entity\projectile\FishingHook;
 use raspberry\entity\projectile\Projectile;
 use raspberry\entity\projectile\Snowball;
@@ -212,7 +213,7 @@ class ItemUser{
             return;
         }
 
-        if($id === ItemIds::SNOWBALL || Egg::getVariant($id) !== null || $id === ItemIds::ENDER_PEARL){
+        if($id === ItemIds::SNOWBALL || Egg::getVariant($id) !== null || $id === ItemIds::ENDER_PEARL || $id === ItemIds::EXPERIENCE_BOTTLE){
             $this->throwItem($held);
             return;
         }
@@ -442,11 +443,14 @@ class ItemUser{
 
         $eyes = $player->getEyePosition();
         $position = new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z);
-        $motion = Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), $id === ItemIds::ENDER_PEARL ? EnderPearl::VELOCITY : Throwable::VELOCITY, 1.0);
+        $motion = $id === ItemIds::EXPERIENCE_BOTTLE
+            ? Projectile::aimFromRotation($player->getYaw(), $player->getPitch() + ExperienceBottle::ANGLE_OFFSET, ExperienceBottle::VELOCITY, 0.0)
+            : Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), $id === ItemIds::ENDER_PEARL ? EnderPearl::VELOCITY : Throwable::VELOCITY, 1.0);
 
         match($id){
             ItemIds::SNOWBALL => new Snowball($player->getWorld(), $position, $motion, $player),
             ItemIds::ENDER_PEARL => new EnderPearl($player->getWorld(), $position, $motion, $player),
+            ItemIds::EXPERIENCE_BOTTLE => new ExperienceBottle($player->getWorld(), $position, $motion, $player),
             default => new Egg($player->getWorld(), $position, $motion, $player, Egg::getVariant($id) ?? ClimateVariant::TEMPERATE)
         };
 

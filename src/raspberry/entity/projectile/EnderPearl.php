@@ -18,8 +18,6 @@ use raspberry\player\Player;
 
 use raspberry\world\GameRules;
 
-use function abs;
-use function min;
 use function mt_rand;
 
 class EnderPearl extends Projectile{
@@ -31,8 +29,6 @@ class EnderPearl extends Projectile{
     private const float TELEPORT_DAMAGE = 5.0;
 
     private const int ENDERMITE_CHANCE = 20;
-
-    private const float SURFACE_GAP = 0.001;
 
     public function getNetworkTypeId() : string{
         return EntityIds::ENDER_PEARL;
@@ -52,29 +48,6 @@ class EnderPearl extends Projectile{
 
     protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
         $this->land(self::getEntryPoint($x, $y, $z, $point, $this->motion));
-    }
-
-    /**
-     * Where a path that moves by $motion each tick came into the block at x y z, a hair outside it.
-     */
-    public static function getEntryPoint(int $x, int $y, int $z, Vector3 $point, Vector3 $motion) : Vector3{
-        $back = null;
-
-        foreach([[$point->x, $motion->x, $x], [$point->y, $motion->y, $y], [$point->z, $motion->z, $z]] as [$at, $speed, $block]){
-            if(abs($speed) < 1.0e-7){
-                continue;
-            }
-
-            $out = $speed > 0 ? ($at - $block) / $speed : ($at - $block - 1) / $speed;
-            $back = $back === null ? $out : min($back, $out);
-        }
-
-        if($back === null){
-            return $point;
-        }
-
-        $back += self::SURFACE_GAP / $motion->length();
-        return new Vector3($point->x - $motion->x * $back, $point->y - $motion->y * $back, $point->z - $motion->z * $back);
     }
 
     private function land(Vector3 $at) : void{
