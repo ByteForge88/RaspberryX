@@ -67,6 +67,8 @@ class ItemUser{
     /** a bow is held drawn for as long as the player likes */
     private const int BOW_TICKS = 72000;
 
+    private const int SPYGLASS_TICKS = 72000;
+
     private const int TRIDENT_CHARGE_TICKS = 10;
     private const int RIPTIDE_TICKS = 20;
 
@@ -144,14 +146,25 @@ class ItemUser{
 
         $using = $this->using;
 
-        if($using !== null && $using[1] === ItemIds::GOAT_HORN){
+        if($using !== null && ($using[1] === ItemIds::GOAT_HORN || $using[1] === ItemIds::SPYGLASS)){
             $inventory = $this->player->getInventory();
 
             if($this->getTick() - $using[2] >= $using[3] || $inventory->getHeldSlot() !== $using[0] ||
-                $inventory->getItemInHand()->getId() !== ItemIds::GOAT_HORN || !$this->player->getGameMode()->allowsInteraction()){
-                $this->using = null;
-                $this->player->onUsingItemChanged();
+                $inventory->getItemInHand()->getId() !== $using[1] || !$this->player->getGameMode()->allowsInteraction()){
+                $this->cancelUse();
             }
+        }
+    }
+
+    /**
+     * Stops the active item use without firing or consuming the held item.
+     */
+    public function cancelUse() : void{
+        $this->chargedTrident = null;
+
+        if($this->using !== null){
+            $this->using = null;
+            $this->player->onUsingItemChanged();
         }
     }
 
@@ -256,6 +269,17 @@ class ItemUser{
             return;
         }
 
+        if($id === ItemIds::SPYGLASS){
+            $slot = $player->getInventory()->getHeldSlot();
+
+            if(($this->using[1] ?? null) !== $id || $this->using[0] !== $slot){
+                $this->using = [$slot, $id, $this->getTick(), self::SPYGLASS_TICKS];
+                $player->onUsingItemChanged();
+            }
+
+            return;
+        }
+
         if($id === ItemIds::TRIDENT){
             if($held->getDamage() < $held->getMaxDurability() &&
                 ($held->getEnchantmentLevel(Enchantment::RIPTIDE) === 0 || $this->canRiptide()) &&
@@ -292,13 +316,8 @@ class ItemUser{
     public function release(int $action) : void{
         $using = $this->using;
         $chargedTrident = $this->chargedTrident;
-        $this->using = null;
-        $this->chargedTrident = null;
+        $this->cancelUse();
         $player = $this->player;
-
-        if($using !== null){
-            $player->onUsingItemChanged();
-        }
 
         if($action === self::RELEASE && $using !== null && $using[1] === ItemIds::BOW && $player->getInventory()->getHeldSlot() === $using[0]){
             $this->shootBow($this->getTick() - $using[2]);
@@ -326,7 +345,7 @@ class ItemUser{
             return;
         }
 
-        if($action !== self::CONSUME || $using === null || $using[1] === ItemIds::GOAT_HORN){
+        if($action !== self::CONSUME || $using === null || $using[1] === ItemIds::GOAT_HORN || $using[1] === ItemIds::SPYGLASS){
             return;
         }
 

@@ -1171,6 +1171,7 @@ class Player extends Human implements CommandSender{
     protected function onDeath() : void{
         $this->blockBreaker->abort();
         $this->itemUser->stopRiptide();
+        $this->itemUser->cancelUse();
         $source = $this->lastDamageSource;
         $cause = $this->deathCause ?? $source?->getDeathMessageKey() ?? "death.attack.generic";
         $parameters = [$this->getName()];
