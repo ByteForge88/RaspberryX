@@ -108,7 +108,7 @@ class BlockSupport{
         '/^minecraft:(cave_vines\w*|weeping_vines)$/D' => self::HANGS_FROM,
         '/^minecraft:twisting_vines$/D' => self::GROWS_FROM,
         '/^minecraft:vine$/D' => self::VINE,
-        '/^minecraft:(glow_lichen|sculk_vein)$/D' => self::MULTI_FACE,
+        '/^minecraft:(glow_lichen|sculk_vein|resin_clump)$/D' => self::MULTI_FACE,
         '/^minecraft:(bell|grindstone)$/D' => self::ATTACHMENT,
         '/^minecraft:\w+_hanging_sign$/D' => self::HANGING_SIGN
     ];
@@ -234,7 +234,7 @@ class BlockSupport{
             default => true
         };
 
-        return $stays ? null : !$upper && $kind !== self::BED;
+        return $stays ? null : !$upper && $kind !== self::BED && $kind !== self::SNOW;
     }
 
     /**

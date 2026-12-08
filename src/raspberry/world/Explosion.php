@@ -295,13 +295,16 @@ class Explosion{
 
         $center = new Vector3($x + 0.5, $y + 0.5, $z + 0.5);
         $drops = $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS);
+        $entity = $world->getBlockEntity($x, $y, $z);
 
-        foreach($world->getBlockEntity($x, $y, $z)?->onBreak($world) ?? [] as $content){
+        foreach($entity?->onBreak($world) ?? [] as $content){
             $world->dropItem($center, $content);
         }
 
-        if($drops && mt_rand() / mt_getrandmax() < $this->dropChance){
-            foreach(BlockBreakInfo::get($block->getName())->getDrops($block, Item::air(), true) as $item){
+        if($drops && $this->dropChance > 0.0 && ($this->dropChance >= 1.0 || mt_rand() / mt_getrandmax() < $this->dropChance)){
+            $items = BlockBreakInfo::get($block->getName())->getDrops($block, Item::air(), true);
+
+            foreach($entity?->getDrops($items) ?? $items as $item){
                 $world->dropItem($center, $item);
             }
         }

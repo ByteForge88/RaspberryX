@@ -6,9 +6,9 @@ namespace raspberry\world\liquid;
 
 use raspberry\Server;
 
-use raspberry\block\BlockBreakInfo;
 use raspberry\block\BlockCollision;
 use raspberry\block\BlockIds;
+use raspberry\block\BlockLoot;
 use raspberry\block\BlockOrientation;
 use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
@@ -19,8 +19,6 @@ use raspberry\block\Rails;
 use raspberry\block\entity\Skull;
 use raspberry\block\growth\Leaves;
 
-use raspberry\item\Item;
-
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
@@ -30,6 +28,7 @@ use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 
 use raspberry\world\Chunk;
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use FFI;
@@ -340,13 +339,9 @@ class LiquidEngine{
             return;
         }
 
-        if(($flags & self::DROPS) !== 0){
-            $old = $world->getBlock($x, $y, $z);
-
-            if(!Coral::canWaterlog($old->getName())){
-                foreach(BlockBreakInfo::get($old->getName())->getDrops($old, Item::air()) as $item){
-                    $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
-                }
+        if(($flags & self::DROPS) !== 0 && $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS)){
+            foreach(BlockLoot::getWaterDrops($world->getBlock($x, $y, $z)) as $item){
+                $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
             }
         }
 

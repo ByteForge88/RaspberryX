@@ -78,7 +78,7 @@ class Pistons{
     public static function breaksWhenPushed(BlockState $block) : bool{
         $name = $block->getName();
 
-        if(Rails::isRail($name)){
+        if(Rails::isRail($name) || $block->hasProperty(BlockProperties::CANDLES)){
             return false;
         }
 

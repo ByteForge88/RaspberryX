@@ -24,7 +24,7 @@
     "minecraft:allium": {"hardness": 0, "tool": null, "tier": null, "drops": [{"item": "minecraft:allium", "min": 1, "max": 1}]},
     "minecraft:allow": {"hardness": -1, "tool": null, "tier": null, "drops": []},
     "minecraft:amethyst_block": {"hardness": 1.5, "tool": "pickaxe", "tier": "wooden", "drops": [{"item": "minecraft:amethyst_block", "min": 1, "max": 1}]},
-    "minecraft:amethyst_cluster": {"hardness": 1.5, "tool": "pickaxe", "tier": null, "drops": [{"item": "minecraft:amethyst_shard", "min": 4, "max": 4}]},
+    "minecraft:amethyst_cluster": {"hardness": 1.5, "tool": "pickaxe", "tier": null, "drops": [{"item": "minecraft:amethyst_shard", "min": 2, "max": 2}]},
     "minecraft:ancient_debris": {"hardness": 30, "tool": "pickaxe", "tier": "diamond", "drops": [{"item": "minecraft:ancient_debris", "min": 1, "max": 1}]},
     "minecraft:andesite": {"hardness": 1.5, "tool": "pickaxe", "tier": "wooden", "drops": [{"item": "minecraft:andesite", "min": 1, "max": 1}]},
     "minecraft:andesite_double_slab": {"hardness": 1.5, "tool": "pickaxe", "tier": "wooden", "drops": [{"item": "minecraft:andesite_slab", "min": 2, "max": 2}]},

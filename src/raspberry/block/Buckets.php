@@ -20,6 +20,7 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\Player;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
@@ -114,8 +115,11 @@ class Buckets{
         if($waterlog){
             $world->setSecondaryBlock($x, $y, $z, $state);
         }else{
-            if(!str_starts_with($clicked->getName(), "minecraft:flowing_") && $clicked->getName() !== BlockIds::AIR && $clicked->getName() !== BlockIds::WATER && $clicked->getName() !== BlockIds::LAVA){
-                foreach(BlockBreakInfo::get($clicked->getName())->getDrops($clicked, Item::air()) as $item){
+            if($world->getGameRules()->getBool(GameRules::DO_TILE_DROPS) && !str_starts_with($clicked->getName(), "minecraft:flowing_") &&
+                $clicked->getName() !== BlockIds::AIR && $clicked->getName() !== BlockIds::WATER && $clicked->getName() !== BlockIds::LAVA){
+                $drops = LiquidEngine::isWater($state) ? BlockLoot::getWaterDrops($clicked) : BlockBreakInfo::get($clicked->getName())->getDrops($clicked, Item::air());
+
+                foreach($drops as $item){
                     $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $item);
                 }
             }

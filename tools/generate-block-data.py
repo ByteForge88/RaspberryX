@@ -1231,7 +1231,7 @@ BLOCK_RULES = [
     (r"^(pointed_dripstone|packed_mud|sulfur_spike)$", 1.5, "pickaxe", None, None),
     (r"^(small|medium|large)_amethyst_bud$", 1.5, "pickaxe", None, NOTHING),
     (r"^budding_amethyst$", 1.5, "pickaxe", "wooden", NOTHING),
-    (r"^amethyst_cluster$", 1.5, "pickaxe", None, [drop("amethyst_shard", 4)]),
+    (r"^amethyst_cluster$", 1.5, "pickaxe", None, [drop("amethyst_shard", 2)]),
     (r"^(ice|packed_ice|frosted_ice)$", 0.5, "pickaxe", None, NOTHING),
     (r"^(ice_crystal|icicle)$", 0.5, "pickaxe", None, None),
     (r"^blue_ice$", 2.8, "pickaxe", None, NOTHING),

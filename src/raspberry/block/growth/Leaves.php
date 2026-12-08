@@ -15,6 +15,7 @@ use raspberry\item\Item;
 
 use raspberry\math\Vector3;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use raspberry\event\block\LeavesDecayEvent;
@@ -52,6 +53,10 @@ class Leaves implements RandomTickBehavior{
         }
 
         if(!LeavesDecayEvent::set($world, $x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR))){
+            return;
+        }
+
+        if(!$world->getGameRules()->getBool(GameRules::DO_TILE_DROPS)){
             return;
         }
 

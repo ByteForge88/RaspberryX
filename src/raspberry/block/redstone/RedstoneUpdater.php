@@ -18,7 +18,6 @@ use raspberry\block\Bells;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockState;
 use raspberry\block\BlockStateIds;
-use raspberry\block\BlockBreakInfo;
 use raspberry\block\BlockCollision;
 use raspberry\block\BlockProperties;
 use raspberry\block\BlockSupport;
@@ -30,8 +29,6 @@ use raspberry\block\entity\BlockEntityFactory;
 use raspberry\entity\Entity;
 use raspberry\entity\Living;
 use raspberry\entity\object\ItemEntity;
-
-use raspberry\item\Item;
 
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
@@ -304,7 +301,7 @@ class RedstoneUpdater{
         $name = $block->getName();
 
         if(!$this->hasSupport($x, $y, $z, $block)){
-            $this->popOff($x, $y, $z, $block);
+            BlockSupport::popOff($this->world, $x, $y, $z, $block);
             return;
         }
 
@@ -933,15 +930,6 @@ class RedstoneUpdater{
         }
 
         return true;
-    }
-
-    private function popOff(int $x, int $y, int $z, BlockState $block) : void{
-        $drops = BlockBreakInfo::get($block->getName())->getDrops($block, Item::air());
-        $this->world->setBlock($x, $y, $z, self::air());
-
-        foreach($drops as $drop){
-            $this->world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $drop);
-        }
     }
 
     private function playSound(string $sound, int $x, int $y, int $z) : void{

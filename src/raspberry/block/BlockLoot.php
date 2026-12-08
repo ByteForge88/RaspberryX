@@ -190,6 +190,19 @@ class BlockLoot{
         return $drops;
     }
 
+    /**
+     * @return list<Item>
+     */
+    public static function getWaterDrops(BlockState $block) : array{
+        $name = $block->getName();
+
+        if($name === BlockIds::SNOW_LAYER || $name === BlockIds::CHORUS_FLOWER || Coral::canWaterlog($name)){
+            return [];
+        }
+
+        return BlockBreakInfo::get($name)->getDrops($block, Item::air());
+    }
+
     private static function oreMultiplier(int $fortune) : int{
         return $fortune === 0 ? 1 : max(0, mt_rand(0, $fortune + 1) - 1) + 1;
     }

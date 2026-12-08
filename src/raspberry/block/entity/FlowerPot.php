@@ -13,6 +13,7 @@ use raspberry\item\Item;
 
 use raspberry\nbt\tag\CompoundTag;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use function preg_match;
@@ -59,6 +60,6 @@ class FlowerPot extends BlockEntity{
     public function onBreak(World $world) : array{
         $plant = $this->plant;
         $this->plant = null;
-        return $plant === null ? [] : [new Item($plant->getName())];
+        return $plant === null || !$world->getGameRules()->getBool(GameRules::DO_TILE_DROPS) ? [] : [new Item($plant->getName())];
     }
 }
