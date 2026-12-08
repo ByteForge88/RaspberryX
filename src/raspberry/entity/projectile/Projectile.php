@@ -83,6 +83,10 @@ abstract class Projectile extends Entity{
         return true;
     }
 
+    protected function hasPierced(Living $target) : bool{
+        return false;
+    }
+
     /** how much speed it keeps each tick */
     protected function getDrag() : float{
         return $this->isInWater() ? 0.8 : 0.99;
@@ -207,16 +211,20 @@ abstract class Projectile extends Entity{
      * Steps along this tick's path, so a fast shot does not go through a wall or a mob.
      */
     protected function fly() : void{
+        $from = $this->position;
         $steps = (int) max(1, ceil($this->motion->length() / self::STEP));
 
         for($step = 1; $step <= $steps; ++$step){
-            $point = $this->position->add($this->motion->x * $step / $steps, $this->motion->y * $step / $steps, $this->motion->z * $step / $steps);
+            $point = $from->add($this->motion->x * $step / $steps, $this->motion->y * $step / $steps, $this->motion->z * $step / $steps);
             $target = $this->hitsEntities() ? $this->getLivingAt($point) : null;
 
             if($target !== null){
                 $this->move($point, $this->yaw, $this->pitch);
                 $this->onHitEntity($target, $point);
-                return;
+
+                if($this->closed || !$this->hasPierced($target)){
+                    return;
+                }
             }
 
             [$bx, $by, $bz] = [(int) floor($point->x), (int) floor($point->y), (int) floor($point->z)];
@@ -225,8 +233,8 @@ abstract class Projectile extends Entity{
                 $hit = $this->world->getBlock($bx, $by, $bz)->getName();
 
                 if($hit === BlockIds::TARGET){
-                    $from = $this->position->add($this->motion->x * ($step - 1) / $steps, $this->motion->y * ($step - 1) / $steps, $this->motion->z * ($step - 1) / $steps);
-                    $this->world->getRedstoneUpdater()->hitTarget($bx, $by, $bz, $from, $point, $this instanceof Arrow);
+                    $previous = $from->add($this->motion->x * ($step - 1) / $steps, $this->motion->y * ($step - 1) / $steps, $this->motion->z * ($step - 1) / $steps);
+                    $this->world->getRedstoneUpdater()->hitTarget($bx, $by, $bz, $previous, $point, $this instanceof Arrow);
                 }elseif($hit === BlockIds::BELL){
                     $face = abs($this->motion->x) > abs($this->motion->z) ? ($this->motion->x > 0 ? Facing::WEST : Facing::EAST) : ($this->motion->z > 0 ? Facing::NORTH : Facing::SOUTH);
                     Bells::ring($this->world, $bx, $by, $bz, $face);
@@ -238,7 +246,7 @@ abstract class Projectile extends Entity{
         }
 
         $drag = $this->getDrag();
-        $this->move($this->position->add($this->motion->x, $this->motion->y, $this->motion->z), $this->yaw, $this->pitch);
+        $this->move($from->add($this->motion->x, $this->motion->y, $this->motion->z), $this->yaw, $this->pitch);
         $this->motion = new Vector3($this->motion->x * $drag, $this->motion->y * $drag - $this->getGravity(), $this->motion->z * $drag);
         $this->updateRotation();
     }
@@ -266,7 +274,7 @@ abstract class Projectile extends Entity{
 
     private function getLivingAt(Vector3 $point) : ?Living{
         foreach($this->world->getEntities() as $entity){
-            if(!$entity instanceof Living || $entity->isClosed() || !$entity->isAlive() || ($entity === $this->owner && $this->age <= self::OWNER_SAFE_TICKS)){
+            if(!$entity instanceof Living || $entity->isClosed() || !$entity->isAlive() || ($entity === $this->owner && $this->age <= self::OWNER_SAFE_TICKS) || $this->hasPierced($entity)){
                 continue;
             }
 

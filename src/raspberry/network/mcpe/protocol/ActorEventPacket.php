@@ -16,6 +16,7 @@ class ActorEventPacket implements Packet{
     public const int EAT_GRASS = 10;
     public const int RESPAWN = 18;
     public const int LOVE_PARTICLES = 21;
+    public const int FIREWORKS_EXPLODE = 25;
     public const int SILVERFISH_MERGE = 27;
     public const int SHAKE = 39;
     public const int EATING_ITEM = 57;

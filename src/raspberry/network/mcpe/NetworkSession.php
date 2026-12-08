@@ -110,11 +110,13 @@ use raspberry\entity\object\LightningBolt;
 use raspberry\entity\object\PrimedTNT;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\Painting;
+use raspberry\entity\projectile\FireworkRocket;
 use raspberry\entity\projectile\Projectile;
 
 use raspberry\inventory\PlayerInventory;
 
 use raspberry\item\Item;
+use raspberry\item\ItemIds;
 use raspberry\item\Potion;
 
 use raspberry\lang\Translation;
@@ -931,7 +933,7 @@ class NetworkSession{
             return;
         }
 
-        if($entity instanceof LightningBolt || $entity instanceof FallingBlock || $entity instanceof PrimedTNT || $entity instanceof Projectile || $entity instanceof ExperienceOrb){
+        if($entity instanceof LightningBolt || $entity instanceof FallingBlock || $entity instanceof PrimedTNT || $entity instanceof Projectile || $entity instanceof FireworkRocket || $entity instanceof ExperienceOrb){
             $this->spawnBlockActor($entity);
             return;
         }
@@ -1049,7 +1051,7 @@ class NetworkSession{
     /**
      * Lightning, falling blocks and lit TNT: plain actors that carry their own metadata.
      */
-    private function spawnBlockActor(LightningBolt|FallingBlock|PrimedTNT|Projectile|ExperienceOrb $entity) : void{
+    private function spawnBlockActor(LightningBolt|FallingBlock|PrimedTNT|Projectile|FireworkRocket|ExperienceOrb $entity) : void{
         $position = $entity->getPosition();
         $motion = $entity->getMotion();
 
@@ -1506,7 +1508,9 @@ class NetworkSession{
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_BLOCK){
             $player->getBlockPlacer()->useItemOn($packet->useItem);
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_AIR){
-            $player->getItemUser()->useInAir();
+            if($packet->useItem->triggerType !== UseItemData::TRIGGER_SIMULATION_TICK || $player->getInventory()->getItemInHand()->getId() !== ItemIds::CROSSBOW){
+                $player->getItemUser()->useInAir();
+            }
         }elseif($packet->releaseAction !== null){
             $player->getItemUser()->release($packet->releaseAction);
         }elseif($packet->useItemOnEntity !== null){

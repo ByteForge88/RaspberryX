@@ -46,6 +46,7 @@ use JsonException;
 use function cos;
 use function deg2rad;
 use function floor;
+use function intdiv;
 use function min;
 use function mt_getrandmax;
 use function mt_rand;
@@ -120,6 +121,8 @@ class ItemUser{
 
     private ?Item $chargedTrident = null;
 
+    private ?Item $chargingCrossbow = null;
+
     private int $riptideTicks = 0;
 
     private ?Vector3 $riptideMotion = null;
@@ -146,6 +149,22 @@ class ItemUser{
 
         $using = $this->using;
 
+        if($using !== null && $using[1] === ItemIds::CROSSBOW){
+            [$slot, , $started, $duration] = $using;
+            $elapsed = $this->getTick() - $started;
+
+            if(!$this->isHoldingCrossbow($slot, $this->chargingCrossbow)){
+                $this->cancelUse();
+            }elseif($elapsed >= $duration){
+                $this->release(self::RELEASE);
+            }elseif($elapsed === intdiv($duration, 2)){
+                $quick = ($this->chargingCrossbow?->getEnchantmentLevel(Enchantment::QUICK_CHARGE) ?? 0) > 0;
+                Crossbow::playSound($this->player, $quick ? LevelSoundEvent::CROSSBOW_QUICK_CHARGE_MIDDLE : LevelSoundEvent::CROSSBOW_LOADING_MIDDLE);
+            }
+
+            return;
+        }
+
         if($using !== null && ($using[1] === ItemIds::GOAT_HORN || $using[1] === ItemIds::SPYGLASS)){
             $inventory = $this->player->getInventory();
 
@@ -161,6 +180,7 @@ class ItemUser{
      */
     public function cancelUse() : void{
         $this->chargedTrident = null;
+        $this->chargingCrossbow = null;
 
         if($this->using !== null){
             $this->using = null;
@@ -301,6 +321,11 @@ class ItemUser{
             return;
         }
 
+        if($id === ItemIds::CROSSBOW){
+            $this->useCrossbow($held);
+            return;
+        }
+
         $ticks = $this->getUseTicks($held);
 
         if($ticks !== null){
@@ -316,8 +341,17 @@ class ItemUser{
     public function release(int $action) : void{
         $using = $this->using;
         $chargedTrident = $this->chargedTrident;
+        $chargingCrossbow = $this->chargingCrossbow;
         $this->cancelUse();
         $player = $this->player;
+
+        if($using !== null && $using[1] === ItemIds::CROSSBOW){
+            if($this->getTick() - $using[2] >= $using[3] && $this->isHoldingCrossbow($using[0], $chargingCrossbow)){
+                Crossbow::load($player, $player->getInventory()->getItemInHand());
+            }
+
+            return;
+        }
 
         if($action === self::RELEASE && $using !== null && $using[1] === ItemIds::BOW && $player->getInventory()->getHeldSlot() === $using[0]){
             $this->shootBow($this->getTick() - $using[2]);
@@ -615,6 +649,35 @@ class ItemUser{
         }
 
         $player->wearHeld(1);
+    }
+
+    private function useCrossbow(Item $held) : void{
+        $player = $this->player;
+        $ammo = Crossbow::getChargedItem($held);
+
+        if($ammo !== null){
+            $this->cancelUse();
+            Crossbow::shoot($player, $held, $ammo);
+            return;
+        }
+
+        if($this->isHoldingCrossbow($this->using[0] ?? -1, $this->chargingCrossbow) ||
+            (!$player->getGameMode()->hasInstantBuild() && Crossbow::findAmmo($player) === null)){
+            return;
+        }
+
+        $this->chargingCrossbow = clone $held;
+        $this->using = [$player->getInventory()->getHeldSlot(), ItemIds::CROSSBOW, $this->getTick(), Crossbow::getChargeTicks($held)];
+        $player->onUsingItemChanged();
+        Crossbow::playSound($player, $held->getEnchantmentLevel(Enchantment::QUICK_CHARGE) > 0 ? LevelSoundEvent::CROSSBOW_QUICK_CHARGE_START : LevelSoundEvent::CROSSBOW_LOADING_START);
+    }
+
+    private function isHoldingCrossbow(int $slot, ?Item $crossbow) : bool{
+        $player = $this->player;
+        $inventory = $player->getInventory();
+
+        return !$player->isDead() && $player->getGameMode()->allowsInteraction() && $slot === $inventory->getHeldSlot() &&
+            $crossbow?->equals($inventory->getItemInHand()) === true;
     }
 
     private function canRiptide() : bool{

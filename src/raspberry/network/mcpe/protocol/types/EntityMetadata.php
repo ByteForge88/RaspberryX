@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace raspberry\network\mcpe\protocol\types;
 
+use raspberry\nbt\NbtSerializer;
+use raspberry\nbt\tag\CompoundTag;
+
 use raspberry\network\encoding\BinaryWriter;
 
 use function ksort;
@@ -26,6 +29,8 @@ class EntityMetadata{
     public const int KEY_PADDLE_TIME_LEFT = 13;
     public const int KEY_PADDLE_TIME_RIGHT = 14;
     public const int KEY_EXPERIENCE_VALUE = 15;
+    public const int KEY_DISPLAY_FIREWORK = 16;
+    public const int KEY_FIREWORK_DIRECTION = 17;
     public const int KEY_CUSTOM_DISPLAY = 18;
     public const int KEY_CARRY_BLOCK_STATE = 23;
     public const int KEY_PLAYER_FLAGS = 26;
@@ -66,6 +71,7 @@ class EntityMetadata{
     public const int TYPE_INT = 2;
     public const int TYPE_FLOAT = 3;
     public const int TYPE_STRING = 4;
+    public const int TYPE_NBT = 5;
     public const int TYPE_POSITION = 6;
     public const int TYPE_LONG = 7;
     public const int TYPE_VECTOR3 = 8;
@@ -129,6 +135,10 @@ class EntityMetadata{
         $this->values[$key] = [self::TYPE_STRING, $value];
     }
 
+    public function setCompoundTag(int $key, CompoundTag $value) : void{
+        $this->values[$key] = [self::TYPE_NBT, $value];
+    }
+
     public function setLong(int $key, int $value) : void{
         $this->values[$key] = [self::TYPE_LONG, $value];
     }
@@ -174,6 +184,7 @@ class EntityMetadata{
                 self::TYPE_INT => $writer->writeVarInt($value),
                 self::TYPE_FLOAT => $writer->writeFloat($value),
                 self::TYPE_STRING => $writer->writeString($value),
+                self::TYPE_NBT => $writer->writeBytes(NbtSerializer::network()->write($value)),
                 self::TYPE_POSITION => $this->writePosition($writer, $value),
                 self::TYPE_LONG => $writer->writeVarLong($value),
                 self::TYPE_VECTOR3 => $this->writeVector3($writer, $value)

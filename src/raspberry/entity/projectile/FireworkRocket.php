@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace raspberry\entity\projectile;
+
+use raspberry\entity\Entity;
+use raspberry\entity\EntityIds;
+use raspberry\entity\Living;
+use raspberry\entity\damage\DamageSource;
+use raspberry\entity\object\BlockPhysics;
+
+use raspberry\item\Item;
+
+use raspberry\math\Vector3;
+
+use raspberry\nbt\NbtException;
+use raspberry\nbt\tag\CompoundTag;
+use raspberry\nbt\tag\ListTag;
+use raspberry\nbt\tag\Tag;
+
+use raspberry\network\mcpe\protocol\ActorEventPacket;
+use raspberry\network\mcpe\protocol\SetActorMotionPacket;
+use raspberry\network\mcpe\protocol\types\EntityMetadata;
+
+use raspberry\player\Player;
+
+use raspberry\world\World;
+
+use function ceil;
+use function max;
+use function min;
+use function mt_rand;
+use function sqrt;
+
+final class FireworkRocket extends Entity{
+    use BlockPhysics;
+
+    private const float DAMAGE_RADIUS = 5.0;
+
+    private int $age = 0;
+
+    private int $lifetime;
+
+    private Vector3 $direction;
+
+    private CompoundTag $fireworks;
+
+    private int $stars;
+
+    public function __construct(World $world, Vector3 $position, private Player $shooter, Item $item, float $yaw, float $pitch){
+        $this->direction = Projectile::aimFromRotation($yaw, $pitch, 1.0, 0.0);
+        $this->motion = Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
+
+        try{
+            $tag = $item->getExtraTags()->getCompoundTag("Fireworks");
+            $flight = max(1, min(3, $tag?->getByte("Flight", 1) ?? 1));
+            $explosions = $tag?->getListTag("Explosions") ?? new ListTag([], Tag::TAG_COMPOUND);
+
+            if($explosions->getTagType() !== Tag::TAG_COMPOUND){
+                $explosions = new ListTag([], Tag::TAG_COMPOUND);
+            }
+        }catch(NbtException){
+            $flight = 1;
+            $explosions = new ListTag([], Tag::TAG_COMPOUND);
+        }
+
+        $this->fireworks = (new CompoundTag())->setTag("Fireworks", (new CompoundTag())->setByte("Flight", $flight)->setTag("Explosions", $explosions));
+        $this->stars = min(7, $explosions->count());
+        $this->lifetime = 10 * ($flight + 1) + mt_rand(0, 5) + mt_rand(0, 6);
+        parent::__construct($world, $position);
+        $this->setRotation(-$yaw, -$pitch);
+    }
+
+    public function getNetworkTypeId() : string{
+        return EntityIds::FIREWORKS_ROCKET;
+    }
+
+    public function getWidth() : float{
+        return 0.25;
+    }
+
+    public function getHeight() : float{
+        return 0.25;
+    }
+
+    public function createMetadata() : EntityMetadata{
+        $metadata = new EntityMetadata();
+        $metadata->setFlag(EntityMetadata::FLAG_HAS_COLLISION);
+        $metadata->setFlag(EntityMetadata::FLAG_HAS_GRAVITY);
+        $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);
+        $metadata->setFloat(EntityMetadata::KEY_SCALE, 1.0);
+        $metadata->setFloat(EntityMetadata::KEY_WIDTH, $this->getWidth());
+        $metadata->setFloat(EntityMetadata::KEY_HEIGHT, $this->getHeight());
+        $metadata->setCompoundTag(EntityMetadata::KEY_DISPLAY_FIREWORK, $this->fireworks);
+        $metadata->setVector3(EntityMetadata::KEY_FIREWORK_DIRECTION, $this->direction->x, $this->direction->y, $this->direction->z);
+        return $metadata;
+    }
+
+    public function tick(int $currentTick) : void{
+        if($this->closed){
+            return;
+        }
+
+        if(++$this->age > $this->lifetime){
+            $this->burst();
+            return;
+        }
+
+        if(!$this->world->isChunkLoaded($this->position->getChunkX(), $this->position->getChunkZ())){
+            return;
+        }
+
+        if($this->age === 1 || $currentTick % 20 === 0){
+            $this->updateViewers();
+        }
+
+        $direction = $this->direction;
+        $dx = $this->motion->x * 1.05 + $direction->x * 0.03;
+        $dy = $this->motion->y * 1.05 + $direction->y * 0.03;
+        $dz = $this->motion->z * 1.05 + $direction->z * 0.03;
+        [$x, $y, $z] = $this->collide($dx, $dy, $dz);
+
+        // Bedrock adds two small forward impulses at the start of a crossbow launch.
+        $boost = match($this->age){
+            2 => 0.04,
+            3 => 0.0575,
+            default => 0.0
+        };
+
+        $this->motion = new Vector3($x === $dx ? $x + $direction->x * $boost : 0.0,
+            $y === $dy ? $y + $direction->y * $boost : 0.0, $z === $dz ? $z + $direction->z * $boost : 0.0);
+        $this->move($this->position->add($x, $y, $z), $this->yaw, $this->pitch);
+
+        if($x !== $dx || $y !== $dy || $z !== $dz){
+            $packet = SetActorMotionPacket::create($this->id, $this->motion->x, $this->motion->y, $this->motion->z, 0);
+
+            foreach($this->viewers as $viewer){
+                $viewer->getNetworkSession()->sendDataPacket($packet);
+            }
+        }
+    }
+
+    private function burst() : void{
+        $packet = ActorEventPacket::create($this->id, ActorEventPacket::FIREWORKS_EXPLODE);
+
+        foreach($this->getViewers() as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+
+        if($this->stars > 0){
+            foreach($this->world->getEntities() as $entity){
+                if(!$entity instanceof Living || $entity->isClosed() || ($entity instanceof Player && (!$entity->isSpawned() ||
+                    ($entity !== $this->shooter && !$this->shooter->getNetworkSession()->getServer()->isPvpEnabled())))){
+                    continue;
+                }
+
+                $position = $entity->getPosition();
+                $distance = $this->position->distance($position);
+
+                if($distance < self::DAMAGE_RADIUS && $this->hasClearPath($position->add(0, $entity->getHeight() / 2, 0))){
+                    $damage = (5 + 2 * $this->stars) * sqrt(1 - $distance / self::DAMAGE_RADIUS);
+                    $entity->damage(new DamageSource(DamageSource::CAUSE_ENTITY_EXPLOSION, $damage, $this->shooter));
+                }
+            }
+        }
+
+        $this->close();
+    }
+
+    private function hasClearPath(Vector3 $target) : bool{
+        $from = $this->position;
+        $steps = (int) ceil($from->distance($target) * 4);
+
+        for($i = 1; $i < $steps; ++$i){
+            $fraction = $i / $steps;
+            $point = $from->add(($target->x - $from->x) * $fraction, ($target->y - $from->y) * $fraction, ($target->z - $from->z) * $fraction);
+
+            if($this->isSolidAt($point->getFloorX(), $point->getFloorY(), $point->getFloorZ())){
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

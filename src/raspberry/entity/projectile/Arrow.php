@@ -29,12 +29,14 @@ use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\GameMode;
+use raspberry\player\Player;
 
 use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
 use function ceil;
+use function count;
 use function intdiv;
 use function max;
 use function mt_rand;
@@ -61,6 +63,13 @@ class Arrow extends Projectile{
     private float $baseDamage = self::BASE_DAMAGE;
 
     private bool $critical = false;
+
+    private bool $crossbowShot = false;
+
+    private int $piercing = 0;
+
+    /** @var array<int, true> */
+    private array $pierced = [];
 
     private int $punch = 0;
 
@@ -121,6 +130,16 @@ class Arrow extends Projectile{
         $this->critical = $critical;
     }
 
+    public function setCrossbowShot(int $piercing) : void{
+        $this->crossbowShot = true;
+        $this->critical = true;
+        $this->piercing = $piercing;
+    }
+
+    protected function hasPierced(Living $target) : bool{
+        return isset($this->pierced[$target->getId()]);
+    }
+
     public function setPunch(int $level) : void{
         $this->punch = $level;
     }
@@ -147,7 +166,7 @@ class Arrow extends Projectile{
         $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->owner !== null && $this->stuckIn === null);
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->critical);
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->fireTicks !== 0);
-        $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + 2);
+        $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + ($this->crossbowShot ? 1 : 2));
         return $metadata;
     }
 
@@ -226,6 +245,12 @@ class Arrow extends Projectile{
     }
 
     protected function onHitEntity(Living $target, Vector3 $point) : void{
+        if($this->crossbowShot && $target instanceof Player && $this->owner instanceof Player && $target !== $this->owner &&
+            !$this->owner->getNetworkSession()->getServer()->isPvpEnabled()){
+            $this->close();
+            return;
+        }
+
         $speed = $this->motion->length();
         $damage = (int) ceil(max(0.0, $speed * $this->baseDamage));
 
@@ -257,6 +282,15 @@ class Arrow extends Projectile{
         }
 
         $this->playSound(LevelSoundEvent::BOW_HIT);
+
+        if($this->piercing > 0){
+            $this->pierced[$target->getId()] = true;
+
+            if(count($this->pierced) <= $this->piercing){
+                return;
+            }
+        }
+
         $this->close();
     }
 

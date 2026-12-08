@@ -15,7 +15,11 @@ class UseItemData{
     public const int ACTION_CLICK_AIR = 1;
     public const int ACTION_BREAK_BLOCK = 2;
 
+    public const int TRIGGER_SIMULATION_TICK = 2;
+
     public int $action;
+
+    public int $triggerType = 0;
 
     public int $x;
     public int $y;
@@ -59,7 +63,7 @@ class UseItemData{
 
     public static function read(BinaryReader $reader) : self{
         $action = $reader->readVarInt();
-        $reader->readByte(); //trigger type
+        $triggerType = $reader->readByte();
         $x = $reader->readVarInt();
         $y = $reader->readVarInt();
         $z = $reader->readVarInt();
@@ -76,6 +80,8 @@ class UseItemData{
         $blockRuntimeId = $reader->readUnsignedVarInt();
         $reader->readByte(); //client prediction
         $reader->readByte(); //cooldown state
-        return new self($action, $x, $y, $z, $face, $hotbarSlot, $heldItem, $playerX, $playerY, $playerZ, $clickX, $clickY, $clickZ, $blockRuntimeId);
+        $data = new self($action, $x, $y, $z, $face, $hotbarSlot, $heldItem, $playerX, $playerY, $playerZ, $clickX, $clickY, $clickZ, $blockRuntimeId);
+        $data->triggerType = $triggerType;
+        return $data;
     }
 }
