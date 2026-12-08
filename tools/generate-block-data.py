@@ -448,7 +448,11 @@ def block_light_json(version, light):
 
 def read_block_resistance(blocks, source):
     known = {"minecraft:" + entry["name"]: entry for entry in source}
-    return {name: float(known[name]["resistance"]) for name in sorted(blocks) if name in known}
+    return {
+        name: float(known[name]["resistance"])
+        for name in sorted(blocks)
+        if name in known and name not in TECHNICAL_BLOCKS
+    }
 
 
 def block_resistance_json(version, resistance):
@@ -713,8 +717,15 @@ def php_class(namespace, class_name, description, version, constants, source="be
         "",
     ]
 
+    value_types = {str: "string", int: "int"}
+
     for const, value in constants.items():
-        lines.append(f"    public const {const} = {json.dumps(value)};")
+        value_type = value_types.get(type(value))
+
+        if value_type is None:
+            fail(f"cannot generate {class_name}::{const} from {type(value).__name__}")
+
+        lines.append(f"    public const {value_type} {const} = {json.dumps(value)};")
 
     lines.append("}")
 

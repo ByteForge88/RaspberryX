@@ -24,7 +24,7 @@ use function str_replace;
 class BlockLoot{
 
     private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|grass_block|mycelium|podzol|crimson_nylium|warped_nylium|' .
-    '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|snow|stone|deepslate|web|campfire|soul_campfire|ender_chest|' .
+    '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|gilded_blackstone|snow|stone|deepslate|web|campfire|soul_campfire|ender_chest|' .
     'brown_mushroom_block|red_mushroom_block|turtle_egg|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
     '(small|medium|large)_amethyst_bud|beehive|bee_nest)$/D';
 
@@ -50,7 +50,8 @@ class BlockLoot{
 
     private const float CROP_BONUS_CHANCE = 0.5714286;
 
-    private const array FLINT_CHANCES = [0.1, 0.14285715, 0.25, 1.0];
+    /** flint from gravel and gold nuggets from gilded blackstone */
+    private const array FORTUNE_CHANCES = [0.1, 0.14285715, 0.25, 1.0];
 
     private const array LEAF_CHANCES = [
         "0.05" => [0.05, 0.0625, 0.083333336, 0.1],
@@ -70,6 +71,10 @@ class BlockLoot{
         $name = $block->getName();
         $info = BlockBreakInfo::get($name);
 
+        if(!$info->canHarvest($tool)){
+            return [];
+        }
+
         if($tool->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0 && preg_match(self::SILK_TOUCH, $name) === 1){
             $self = self::itemOf($name);
 
@@ -88,21 +93,25 @@ class BlockLoot{
 
         $fortune = $tool->getEnchantmentLevel(Enchantment::FORTUNE);
 
-        if($name === BlockIds::GRAVEL){
-            $chance = self::FLINT_CHANCES[min($fortune, 3)];
+        if($name === BlockIds::GRAVEL || $name === BlockIds::GILDED_BLACKSTONE){
+            $chance = self::FORTUNE_CHANCES[min($fortune, 3)];
 
-            return [new Item($chance === 1.0 || mt_rand() / mt_getrandmax() < $chance ? ItemIds::FLINT : BlockIds::GRAVEL)];
+            if($chance === 1.0 || mt_rand() / mt_getrandmax() < $chance){
+                return [$name === BlockIds::GRAVEL ? new Item(ItemIds::FLINT) : new Item(ItemIds::GOLD_NUGGET, mt_rand(2, 5))];
+            }
+
+            return [new Item($name)];
         }
 
         if($name === BlockIds::MELON_BLOCK){
-            return $info->canHarvest($tool) ? [self::uniformBonus(new Item(ItemIds::MELON_SLICE, mt_rand(3, 7)), $fortune)] : [];
+            return [self::uniformBonus(new Item(ItemIds::MELON_SLICE, mt_rand(3, 7)), $fortune)];
         }
 
         if($fortune > 0 && preg_match('/_leaves(_flowered)?$/D', $name) === 1){
             return self::rollLeaves($info, $fortune);
         }
 
-        $drops = $info->getDrops($block, $tool);
+        $drops = $info->getDrops($block, $tool, anyTool: true);
 
         if($fortune <= 0){
             return $drops;

@@ -342,8 +342,10 @@ class BlockBreaker{
         $info = BlockBreakInfo::get($block->getName());
         $held = $player->getInventory()->getItemInHand();
         $entity = $world->getBlockEntity($x, $y, $z);
+        $tileDrops = $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS);
 
-        $event = new BlockBreakEvent($player, $block, new Vector3($x, $y, $z), $player->getGameMode()->hasInstantBuild() ? [] : BlockLoot::getDrops($block, $held));
+        $drops = $tileDrops && !$player->getGameMode()->hasInstantBuild() ? BlockLoot::getDrops($block, $held) : [];
+        $event = new BlockBreakEvent($player, $block, new Vector3($x, $y, $z), $drops);
         $event->call();
 
         if($event->isCancelled()){
@@ -385,7 +387,7 @@ class BlockBreaker{
 
         $drops = $event->getDrops();
 
-        if(InfestedBlocks::isInfested($block) && $held->getEnchantmentLevel(Enchantment::SILK_TOUCH) === 0 && $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS)){
+        if($tileDrops && InfestedBlocks::isInfested($block) && $held->getEnchantmentLevel(Enchantment::SILK_TOUCH) === 0){
             InfestedBlocks::release($world, $x, $y, $z);
         }
 
@@ -393,7 +395,9 @@ class BlockBreaker{
             $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $drop);
         }
 
-        ExperienceOrb::award($world, new Vector3($x + 0.5, $y + 0.5, $z + 0.5), BlockExperience::get($block, $held, $drops !== []));
+        if($tileDrops){
+            ExperienceOrb::award($world, new Vector3($x + 0.5, $y + 0.5, $z + 0.5), BlockExperience::get($block, $held, $drops !== []));
+        }
 
         $player->exhaust(self::EXHAUSTION);
 
