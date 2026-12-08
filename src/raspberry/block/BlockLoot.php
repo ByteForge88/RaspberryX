@@ -6,6 +6,9 @@ namespace raspberry\block;
 
 use raspberry\Server;
 
+use raspberry\block\entity\BlockEntityFactory;
+use raspberry\block\entity\Skull;
+
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\ToolInfo;
@@ -22,6 +25,7 @@ use function min;
 use function mt_getrandmax;
 use function mt_rand;
 use function preg_match;
+use function str_ends_with;
 use function str_replace;
 use function substr;
 use function substr_count;
@@ -72,11 +76,11 @@ class BlockLoot{
      * @return list<Item>
      * @throws JsonException
      */
-    public static function getDrops(BlockState $block, Item $tool) : array{
+    public static function getDrops(BlockState $block, Item $tool, bool $anyTool = false) : array{
         $name = $block->getName();
         $info = BlockBreakInfo::get($name);
 
-        if(!$info->canHarvest($tool)){
+        if(!$anyTool && !$info->canHarvest($tool)){
             return [];
         }
 
@@ -115,7 +119,7 @@ class BlockLoot{
             }
         }
 
-        if($name === BlockIds::WEB && $toolType !== "sword"){
+        if(!$anyTool && $name === BlockIds::WEB && $toolType !== "sword"){
             return [];
         }
 
@@ -201,6 +205,26 @@ class BlockLoot{
         }
 
         return BlockBreakInfo::get($name)->getDrops($block, Item::air());
+    }
+
+    /**
+     * The probability that each item from this block survives explosion decay.
+     */
+    public static function getExplosionDropChance(BlockState $block, float $chance) : float{
+        if($chance >= 1.0){
+            return 1.0;
+        }
+
+        $name = $block->getName();
+
+        return match(true){
+            $name === BlockIds::BARREL, Skull::isSkull($name) => $chance,
+            $name === BlockIds::BEEHIVE, BlockEntityFactory::getSaveId($name) !== null => 1.0,
+            $name === BlockIds::AMETHYST_CLUSTER, $name === BlockIds::GLOWSTONE, $name === BlockIds::GRAVEL,
+            $name === BlockIds::GILDED_BLACKSTONE, $name === BlockIds::SNOW,
+            preg_match(self::ORES, $name) === 1 && !str_ends_with($name, "redstone_ore") => $chance * $chance,
+            default => $chance
+        };
     }
 
     private static function oreMultiplier(int $fortune) : int{

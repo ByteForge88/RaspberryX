@@ -6,9 +6,9 @@ namespace raspberry\world;
 
 use raspberry\Server;
 
-use raspberry\block\BlockBreakInfo;
 use raspberry\block\BlockCollision;
 use raspberry\block\BlockIds;
+use raspberry\block\BlockLoot;
 use raspberry\block\BlockStateIds;
 use raspberry\block\InfestedBlocks;
 use raspberry\block\TNT;
@@ -17,10 +17,12 @@ use raspberry\entity\Entity;
 use raspberry\entity\Living;
 use raspberry\entity\Vehicle;
 use raspberry\entity\damage\DamageSource;
+use raspberry\entity\monster\Creeper;
 use raspberry\entity\object\FallingBlock;
 use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\Painting;
 use raspberry\entity\object\PrimedTNT;
+use raspberry\entity\object\TNTMinecart;
 
 use raspberry\event\world\ExplosionEvent;
 
@@ -218,8 +220,15 @@ class Explosion{
             $this->hit($entity, $exposures[$i]);
         }
 
+        $decay = match(true){
+            $this->source instanceof PrimedTNT, $this->source instanceof TNTMinecart => $world->getGameRules()->getBool(GameRules::TNT_EXPLOSION_DROP_DECAY),
+            $this->source instanceof Creeper => true,
+            default => false
+        };
+        $survival = $decay && $this->radius > 1.0 ? 1.0 / $this->radius : 1.0;
+
         foreach($event->getBlocks() as $block){
-            $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ());
+            $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ(), $survival);
         }
 
         $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::EXPLODE, $center->x, $center->y, $center->z));
@@ -273,7 +282,8 @@ class Explosion{
             }
 
             $cause = $this->source instanceof PrimedTNT || $this->source === null ? DamageSource::CAUSE_BLOCK_EXPLOSION : DamageSource::CAUSE_ENTITY_EXPLOSION;
-            $entity->damage(new DamageSource($cause, (float) (int) (($impact * $impact + $impact) / 2 * 7 * $diameter + 1)));
+            $attacker = $cause === DamageSource::CAUSE_ENTITY_EXPLOSION ? $this->source : null;
+            $entity->damage(new DamageSource($cause, (float) (int) (($impact * $impact + $impact) / 2 * 7 * $diameter + 1), $attacker));
 
             $push = $impact * (1 - $entity->getKnockbackResistance());
             $motion = $entity->getMotion();
@@ -284,7 +294,7 @@ class Explosion{
         }
     }
 
-    private function breakBlock(int $x, int $y, int $z) : void{
+    private function breakBlock(int $x, int $y, int $z, float $survival) : void{
         $world = $this->world;
         $block = $world->getBlock($x, $y, $z);
 
@@ -302,9 +312,26 @@ class Explosion{
         }
 
         if($drops && $this->dropChance > 0.0 && ($this->dropChance >= 1.0 || mt_rand() / mt_getrandmax() < $this->dropChance)){
-            $items = BlockBreakInfo::get($block->getName())->getDrops($block, Item::air(), true);
+            $items = BlockLoot::getDrops($block, Item::air(), anyTool: true);
+            $chance = BlockLoot::getExplosionDropChance($block, $survival);
 
             foreach($entity?->getDrops($items) ?? $items as $item){
+                if($chance < 1.0){
+                    $kept = 0;
+
+                    for($i = 0, $count = $item->getCount(); $i < $count; ++$i){
+                        if(mt_rand() / mt_getrandmax() < $chance){
+                            ++$kept;
+                        }
+                    }
+
+                    if($kept === 0){
+                        continue;
+                    }
+
+                    $item = (clone $item)->setCount($kept);
+                }
+
                 $world->dropItem($center, $item);
             }
         }
