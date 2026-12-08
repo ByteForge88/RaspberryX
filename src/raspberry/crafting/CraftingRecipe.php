@@ -56,6 +56,14 @@ abstract class CraftingRecipe{
         return array_map(fn(Item $item) => clone $item, $this->output);
     }
 
+    /**
+     * @param list<Item> $grid the matched grid before consumption
+     * @return list<Item>
+     */
+    public function getCraftedOutput(array $grid) : array{
+        return $this->getOutput();
+    }
+
     public function getUnlock() : ?RecipeUnlock{
         return $this->unlock;
     }

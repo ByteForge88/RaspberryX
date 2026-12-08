@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace raspberry\entity\projectile;
 
 use raspberry\block\BlockIds;
+use raspberry\block\BlockSupport;
 use raspberry\block\Bells;
 use raspberry\block\BlockCollision;
 
 use raspberry\entity\Entity;
 use raspberry\entity\Human;
 use raspberry\entity\Living;
+
+use raspberry\item\Item;
+use raspberry\item\ItemIds;
 
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
@@ -230,7 +234,8 @@ abstract class Projectile extends Entity{
             [$bx, $by, $bz] = [(int) floor($point->x), (int) floor($point->y), (int) floor($point->z)];
 
             if($this->isSolidAt($bx, $by, $bz)){
-                $hit = $this->world->getBlock($bx, $by, $bz)->getName();
+                $block = $this->world->getBlock($bx, $by, $bz);
+                $hit = $block->getName();
 
                 if($hit === BlockIds::TARGET){
                     $previous = $from->add($this->motion->x * ($step - 1) / $steps, $this->motion->y * ($step - 1) / $steps, $this->motion->z * ($step - 1) / $steps);
@@ -238,6 +243,8 @@ abstract class Projectile extends Entity{
                 }elseif($hit === BlockIds::BELL){
                     $face = abs($this->motion->x) > abs($this->motion->z) ? ($this->motion->x > 0 ? Facing::WEST : Facing::EAST) : ($this->motion->z > 0 ? Facing::NORTH : Facing::SOUTH);
                     Bells::ring($this->world, $bx, $by, $bz, $face);
+                }elseif($hit === BlockIds::DECORATED_POT){
+                    BlockSupport::popOff($this->world, $bx, $by, $bz, $block, dropOverride: [new Item(ItemIds::BRICK, 4)]);
                 }
 
                 $this->onHitBlock($bx, $by, $bz, $point);

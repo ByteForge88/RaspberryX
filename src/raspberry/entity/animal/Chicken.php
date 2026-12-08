@@ -89,7 +89,7 @@ class Chicken extends Animal{
     protected function getDrops(int $looting) : array{
         return [
             new Item(ItemIds::FEATHER, self::lootCount(0, 2, $looting)),
-            new Item($this->isOnFire() ? ItemIds::COOKED_CHICKEN : ItemIds::CHICKEN, 1)
+            new Item($this->isOnFire() ? ItemIds::COOKED_CHICKEN : ItemIds::CHICKEN, self::lootCount(1, 1, $looting))
         ];
     }
 

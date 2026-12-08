@@ -142,7 +142,7 @@ class Crafter extends ContainerBlockEntity{
         $target = Hopper::getTransferTarget($world, $x + $dx, $y + $dy, $z + $dz);
 
         //the empty buckets of a cake are outputs of the recipe too
-        foreach($recipe->getOutput() as $output){
+        foreach($recipe->getCraftedOutput($grid) as $output){
             $item = clone $output;
 
             while($target !== null && !$item->isNull() && Hopper::insertOne($world, $target, $item, $facing === Facing::DOWN)){

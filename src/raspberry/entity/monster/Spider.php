@@ -137,7 +137,7 @@ class Spider extends Monster{
         }
 
         if($this->getKiller() !== null){
-            $eyes = mt_rand(-1, 1) + mt_rand(0, $looting);
+            $eyes = self::lootCount(0, 1, $looting);
 
             if($eyes > 0){
                 $drops[] = new Item(ItemIds::SPIDER_EYE, $eyes);

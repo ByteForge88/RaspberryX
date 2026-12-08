@@ -37,7 +37,7 @@ class Skeleton extends Monster{
 
     public const float SHOOT_RADIUS = 15.0;
 
-    private const float BOW_DROP_CHANCE = 0.085;
+    private const float BOW_DROP_CHANCE = 0.25;
 
     private bool $drawing = false;
 

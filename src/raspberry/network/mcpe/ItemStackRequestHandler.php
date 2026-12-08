@@ -10,6 +10,7 @@ use raspberry\block\entity\BrewingStand;
 
 use raspberry\crafting\FurnaceData;
 use raspberry\crafting\CraftingRecipe;
+use raspberry\crafting\DecoratedPotRecipe;
 
 use raspberry\entity\object\ExperienceOrb;
 
@@ -401,19 +402,21 @@ class ItemStackRequestHandler{
             throw new UnexpectedValueException("A plugin cancelled crafting {$recipe->getId()}");
         }
 
+        $output = $recipe->getOutput();
+
         if($recipe->getBlock() !== CraftingRecipe::BLOCK_CRAFTING_TABLE){
             $this->consumeWorkBlock($recipe, $times);
-        }elseif($auto){
+        }elseif($auto && !$recipe instanceof DecoratedPotRecipe){
             if(!$this->player->getRecipeBook()->isUnlocked($recipe)){
                 throw new UnexpectedValueException("Recipe {$recipe->getId()} is not unlocked");
             }
 
             $this->consumeAnywhere($recipe, $times);
         }else{
-            $this->consumeGrid($recipe, $times);
+            $output = $this->consumeGrid($recipe, $times);
         }
 
-        foreach($recipe->getOutput() as $item){
+        foreach($output as $item){
             $this->pendingResults[] = [$item, $item->getCount() * $times];
         }
 
@@ -434,7 +437,8 @@ class ItemStackRequestHandler{
         $this->createdCount = $count;
     }
 
-    private function consumeGrid(CraftingRecipe $recipe, int $times) : void{
+    /** @return list<Item> */
+    private function consumeGrid(CraftingRecipe $recipe, int $times) : array{
         [$offset, $size] = $this->getCraftingGrid();
         $ui = $this->player->getUIInventory();
         $grid = [];
@@ -444,11 +448,14 @@ class ItemStackRequestHandler{
         }
 
         $matched = $recipe->match($grid, $size, $times) ?? throw new UnexpectedValueException("The crafting grid does not hold recipe {$recipe->getId()} x{$times}");
+        $output = $recipe->getCraftedOutput($grid);
 
         foreach($matched as $index => $ingredient){
             $item = $grid[$index];
             $this->setItem(new StackRequestSlot(ContainerIds::CRAFTING_INPUT, null, $offset + $index, 0), $item->setCount($item->getCount() - $ingredient->getCount() * $times));
         }
+
+        return $output;
     }
 
     /**

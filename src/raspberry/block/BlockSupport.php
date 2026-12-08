@@ -65,6 +65,7 @@ class BlockSupport{
     private const int LILY_PAD = 31;
     private const int SMALL_DRIPLEAF = 32;
     private const int FLOWER_POT = 33;
+    private const int CHORUS = 34;
 
     /** what plants grow on */
     private const string SOIL_BLOCKS = '/^minecraft:(grass_block|dirt|coarse_dirt|podzol|dirt_with_roots|farmland|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots)$/D';
@@ -94,6 +95,7 @@ class BlockSupport{
         '/^minecraft:(kelp|seagrass)$/D' => self::UNDERWATER,
         '/^minecraft:(\w*carpet|cake|\w*candle_cake)$/D' => self::FLOOR_ANY,
         '/^minecraft:flower_pot$/D' => self::FLOWER_POT,
+        '/^minecraft:chorus_(plant|flower)$/D' => self::CHORUS,
         '/^minecraft:(\w*standing_sign|standing_banner|\w*rail|redstone_wire|(powered|unpowered)_(repeater|comparator)|\w*pressure_plate|\w*candle|sea_pickle|' .
         '(dead_)?\w+_coral(_fan)?|(brown|red)_mushroom|(crimson|warped)_(fungus|roots)|nether_sprouts|cactus_flower|turtle_egg|leaf_litter)$/D' => self::FLOOR,
         '/^minecraft:(torch|soul_torch|copper_torch|underwater_torch|colored_torch_\w+|(unlit_)?redstone_torch)$/D' => self::TORCH,
@@ -192,6 +194,7 @@ class BlockSupport{
             self::FLOOR => $solid(Facing::DOWN),
             self::FLOOR_ANY => $below()->getName() !== BlockIds::AIR,
             self::FLOWER_POT => self::flowerPotStays($below()),
+            self::CHORUS => self::chorusStays($world, $x, $y, $z, $block, $below()),
             self::SOIL => preg_match(self::SOIL_BLOCKS, $below()->getName()) === 1,
             self::SMALL_DRIPLEAF => self::smallDripleafStays($world, $x, $y, $z, $below(), $placing),
             self::FARMLAND => $below()->getName() === BlockIds::FARMLAND,
@@ -234,7 +237,7 @@ class BlockSupport{
             default => true
         };
 
-        return $stays ? null : !$upper && $kind !== self::BED && $kind !== self::SNOW;
+        return $stays ? null : !$upper && $kind !== self::BED && $kind !== self::SNOW && $block->getName() !== BlockIds::CHORUS_FLOWER;
     }
 
     /**
@@ -297,12 +300,14 @@ class BlockSupport{
 
     /**
      * Breaks the block the way it falls off, with its drops and the breaking particles.
+     *
+     * @param list<Item>|null $dropOverride
      */
-    public static function popOff(World $world, int $x, int $y, int $z, BlockState $block, bool $drops = true) : void{
+    public static function popOff(World $world, int $x, int $y, int $z, BlockState $block, bool $drops = true, ?array $dropOverride = null) : void{
         $items = [];
 
         if($drops && $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS)){
-            $items = BlockBreakInfo::get($block->getName())->getDrops($block, Item::air(), true);
+            $items = $dropOverride ?? BlockBreakInfo::get($block->getName())->getDrops($block, Item::air(), true);
         }
 
         $event = new BlockDetachEvent($world, new Vector3($x, $y, $z), $block, $items);
@@ -437,6 +442,41 @@ class BlockSupport{
         }
 
         return false;
+    }
+
+    private static function chorusStays(World $world, int $x, int $y, int $z, BlockState $block, BlockState $below) : bool{
+        if(in_array($below->getName(), [BlockIds::END_STONE, BlockIds::CHORUS_PLANT], true)){
+            return true;
+        }
+
+        $flower = $block->getName() === BlockIds::CHORUS_FLOWER;
+
+        if($flower && $below->getName() !== BlockIds::AIR){
+            return false;
+        }
+
+        if(!$flower && BlockCollision::isSolid($below) && BlockCollision::isSolid(self::at($world, $x, $y + 1, $z))){
+            return false;
+        }
+
+        $branches = 0;
+
+        foreach(Facing::HORIZONTAL as $face){
+            $neighbor = self::side($world, $x, $y, $z, $face);
+
+            if($flower){
+                if($neighbor->getName() !== BlockIds::AIR && $neighbor->getName() !== BlockIds::CHORUS_PLANT){
+                    return false;
+                }
+
+                $branches += $neighbor->getName() === BlockIds::CHORUS_PLANT ? 1 : 0;
+            }elseif($neighbor->getName() === BlockIds::CHORUS_PLANT &&
+                in_array(self::side($world, $x, $y - 1, $z, $face)->getName(), [BlockIds::CHORUS_PLANT, BlockIds::END_STONE], true)){
+                return true;
+            }
+        }
+
+        return $flower && $branches === 1;
     }
 
     private static function bedStays(World $world, int $x, int $y, int $z, BlockState $block) : bool{

@@ -918,6 +918,9 @@ def build_item_tags(items):
 
         tags[tag] = sorted(names)
 
+    tags["minecraft:decorated_pot_sherds"] = sorted(
+        name for name in items if name == "minecraft:brick" or name.endswith("_pottery_sherd")
+    )
     return tags
 
 
@@ -1102,6 +1105,21 @@ def read_recipes(files, items, potion_source):
 
             seen.add(recipe["id"])
             recipes[kind].append(recipe)
+
+    # Bedrock builds this recipe dynamically from four pot decorations.
+    if "minecraft:decorated_pot" not in seen:
+        for recipe_id, ingredient in (
+            ("minecraft:decorated_pot_bricks", {"item": "minecraft:brick"}),
+            ("minecraft:decorated_pot", {"tag": "minecraft:decorated_pot_sherds"}),
+        ):
+            recipes["shaped"].append(read_recipe("shaped", {
+                "description": {"identifier": recipe_id},
+                "tags": ["crafting_table"],
+                "pattern": [" B ", "B B", " B "],
+                "key": {"B": ingredient},
+                "result": {"item": "minecraft:decorated_pot"},
+                "unlock": [{"item": "minecraft:brick"}] if "item" in ingredient else []
+            }, items, tags))
 
     for entries in recipes.values():
         entries.sort(key=lambda recipe: recipe["id"])

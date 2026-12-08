@@ -40,14 +40,14 @@ class BlockExperience{
     }
 
     public static function get(BlockState $block, Item $tool, bool $harvested) : int{
-        if($tool->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0){
-            return 0;
-        }
-
         $name = $block->getName();
 
         if($name === BlockIds::MOB_SPAWNER){
-            return 15 + mt_rand(0, 14) + mt_rand(0, 14);
+            return BlockBreakInfo::get($name)->canHarvest($tool) ? 15 + mt_rand(0, 14) + mt_rand(0, 14) : 0;
+        }
+
+        if($tool->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0){
+            return 0;
         }
 
         if(isset(self::SCULK[$name])){

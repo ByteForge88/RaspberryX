@@ -34,6 +34,8 @@ use raspberry\block\entity\Jukebox;
 use raspberry\block\entity\ItemFrame;
 use raspberry\block\entity\Lectern;
 use raspberry\block\entity\FlowerPot;
+use raspberry\block\entity\ChiseledBookshelf;
+use raspberry\block\entity\DecoratedPot;
 use raspberry\block\entity\Campfire;
 use raspberry\block\entity\Spawner;
 use raspberry\block\entity\BlockEntity;
@@ -231,7 +233,7 @@ class BlockPlacer{
                 }
             }
 
-            if($this->useBlock($x, $y, $z, $clicked, $held)){
+            if($this->useBlock($x, $y, $z, $clicked, $held, $data)){
                 $player->swingArm(AnimatePacket::SWING_INTERACT);
                 return;
             }
@@ -386,7 +388,7 @@ class BlockPlacer{
     /**
      * Opens and closes doors, trapdoors and fence gates, flips levers and presses buttons.
      */
-    private function useBlock(int $x, int $y, int $z, BlockState $block, Item $held) : bool{
+    private function useBlock(int $x, int $y, int $z, BlockState $block, Item $held, UseItemData $data) : bool{
         $name = $block->getName();
         $entity = $this->player->getWorld()->getBlockEntity($x, $y, $z);
 
@@ -442,6 +444,51 @@ class BlockPlacer{
 
         if($entity instanceof Lectern){
             return $this->useLectern($entity);
+        }
+
+        if($name === BlockIds::DECORATED_POT || $name === BlockIds::CHISELED_BOOKSHELF){
+            $world = $this->player->getWorld();
+
+            if($entity === null){
+                $entity = BlockEntityFactory::create($name, $x, $y, $z);
+                $world->addBlockEntity($entity);
+            }
+
+            if($entity instanceof DecoratedPot){
+                if($entity->insert($held)){
+                    $this->useUpHeld($held);
+                    $world->sendBlockEntity($entity);
+                    $world->getRedstoneUpdater()->update($x, $y, $z);
+                    $this->playSound(LevelSoundEvent::BLOCK_DECORATED_POT_INSERT, $x, $y, $z, $block);
+                    return true;
+                }
+
+                if(!$held->isNull()){
+                    $this->playSound(LevelSoundEvent::BLOCK_DECORATED_POT_INSERT_FAIL, $x, $y, $z, $block);
+                }
+
+                return false;
+            }
+
+            if($entity instanceof ChiseledBookshelf){
+                $slot = ChiseledBookshelf::getClickedSlot($block, $data->face, $data->clickX, $data->clickY, $data->clickZ);
+
+                if($slot !== null){
+                    $book = $entity->takeBook($world, $slot);
+
+                    if($book !== null){
+                        $this->give($book);
+                        return true;
+                    }
+
+                    if($entity->putBook($world, $slot, $held)){
+                        $this->useUpHeld($held);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         if($entity instanceof FlowerPot){
@@ -652,7 +699,7 @@ class BlockPlacer{
                 if($target->getName() !== BlockIds::AIR || $chunk->getBlock($x & 15, $y, $z & 15, 1)->getName() !== BlockIds::AIR){
                     return false;
                 }
-            }elseif($target->getName() === $blockName && ($blockName === BlockIds::VINE || $blockName === BlockIds::GLOW_LICHEN || $blockName === BlockIds::SCULK_VEIN)){
+            }elseif($target->getName() === $blockName && in_array($blockName, [BlockIds::VINE, BlockIds::GLOW_LICHEN, BlockIds::SCULK_VEIN, BlockIds::RESIN_CLUMP], true)){
                 $attached = $target;
             }elseif(!$this->isReplaceable($target) || $target->getName() === $blockName){
                 return false;

@@ -14,6 +14,7 @@ use raspberry\entity\ai\Behavior;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\damage\DamageSource;
+use raspberry\entity\monster\Creeper;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\LeashKnot;
 
@@ -37,6 +38,7 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
+use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\spawn\SpawnRules;
 
@@ -48,7 +50,9 @@ use function ceil;
 use function crc32;
 use function floor;
 use function max;
+use function mt_getrandmax;
 use function mt_rand;
+use function round;
 
 abstract class Mob extends Living{
 
@@ -763,7 +767,27 @@ abstract class Mob extends Living{
         $killer = $this->getKiller();
         $looting = $killer?->getInventory()->getItemInHand()->getEnchantmentLevel(Enchantment::LOOTING) ?? 0;
 
-        $event = new EntityDeathEvent($this, $this->getDrops($looting), $killer !== null ? $this->getXpReward() : 0, $killer);
+        $loot = $this->world->getGameRules()->getBool(GameRules::DO_MOB_LOOT);
+        $drops = $loot ? $this->getDrops($looting) : [];
+
+        if($loot && $this->lastDamageSource?->getCause() === DamageSource::CAUSE_ENTITY_EXPLOSION){
+            $source = $this->lastDamageSource->getAttacker();
+
+            if($source instanceof Creeper && $source->isPowered()){
+                $head = match($this->getNetworkTypeId()){
+                    EntityIds::ZOMBIE => ItemIds::ZOMBIE_HEAD,
+                    EntityIds::SKELETON => ItemIds::SKELETON_SKULL,
+                    EntityIds::CREEPER => ItemIds::CREEPER_HEAD,
+                    default => null
+                };
+
+                if($head !== null){
+                    $drops[] = new Item($head);
+                }
+            }
+        }
+
+        $event = new EntityDeathEvent($this, $drops, $loot && $killer !== null ? $this->getXpReward() : 0, $killer);
         $event->call();
 
         foreach($event->getDrops() as $item){
@@ -781,7 +805,8 @@ abstract class Mob extends Living{
      * How many of an item to drop: between $min and $max, and up to one more per level of looting.
      */
     protected static function lootCount(int $min, int $max, int $looting = 0) : int{
-        return mt_rand($min, $max + $looting);
+        $count = mt_rand($min, $max);
+        return $looting > 0 ? $count + (int) round($looting * mt_rand() / mt_getrandmax()) : $count;
     }
 
     /**

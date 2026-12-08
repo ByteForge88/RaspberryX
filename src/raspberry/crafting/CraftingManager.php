@@ -79,7 +79,9 @@ class CraftingManager{
                 $input[] = $cell === null ? null : $this->ingredient($cell);
             }
 
-            $this->addCraftingRecipe(new ShapedRecipe($entry["id"], $entry["block"], $entry["priority"], $entry["width"], $entry["height"], $input, $this->items($entry["output"]), $this->unlock($entry["unlock"]), $this->nextNetworkId++));
+            $class = $entry["id"] === DecoratedPotRecipe::ID && $entry["width"] === 3 && $entry["height"] === 3 ?
+                DecoratedPotRecipe::class : ShapedRecipe::class;
+            $this->addCraftingRecipe(new $class($entry["id"], $entry["block"], $entry["priority"], $entry["width"], $entry["height"], $input, $this->items($entry["output"]), $this->unlock($entry["unlock"]), $this->nextNetworkId++));
         }
 
         foreach($data["shapeless"] ?? [] as $entry){

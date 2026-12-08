@@ -15,6 +15,8 @@ use raspberry\block\entity\Chest;
 use raspberry\block\entity\Crafter;
 use raspberry\block\entity\Jukebox;
 use raspberry\block\entity\Lectern;
+use raspberry\block\entity\ChiseledBookshelf;
+use raspberry\block\entity\DecoratedPot;
 use raspberry\block\entity\Comparator;
 use raspberry\block\entity\ContainerBlockEntity;
 
@@ -344,7 +346,8 @@ class RedstoneSignal{
 
         $entity = $this->world->isChunkLoaded($x >> 4, $z >> 4) ? $this->world->getBlockEntity($x, $y, $z) : null;
 
-        if($entity instanceof Jukebox || $entity instanceof Lectern || $entity instanceof Crafter){
+        if($entity instanceof Jukebox || $entity instanceof Lectern || $entity instanceof Crafter ||
+            $entity instanceof ChiseledBookshelf || $entity instanceof DecoratedPot){
             return $entity->getSignal();
         }
 

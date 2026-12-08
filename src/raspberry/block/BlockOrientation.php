@@ -8,6 +8,7 @@ use raspberry\block\growth\Vines;
 
 use raspberry\math\Facing;
 
+use function in_array;
 use function preg_match;
 use function substr;
 
@@ -55,7 +56,7 @@ class BlockOrientation{
                 BlockProperties::RAIL_DIRECTION => Facing::axis($facing) === "z" ? 0 : 1,
                 BlockProperties::HANGING => preg_match('/^suspicious_/', $name) === 1 ? $current : $face === Facing::DOWN,
                 BlockProperties::VINE_DIRECTION_BITS => Vines::BITS[Facing::opposite($face)] ?? 0,
-                BlockProperties::MULTI_FACE_DIRECTION_BITS => $name === "glow_lichen" || $name === "sculk_vein" ? BlockSupport::MULTI_FACE_BITS[Facing::opposite($face)] : $current,
+                BlockProperties::MULTI_FACE_DIRECTION_BITS => in_array($name, ["glow_lichen", "sculk_vein", "resin_clump"], true) ? BlockSupport::MULTI_FACE_BITS[Facing::opposite($face)] : $current,
                 BlockProperties::CORAL_FAN_DIRECTION => $facing === Facing::NORTH || $facing === Facing::EAST ? 1 : 0,
                 BlockProperties::CORAL_DIRECTION => match($face){
                     Facing::WEST => 0,
