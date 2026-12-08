@@ -836,6 +836,7 @@ pub struct World {
     index: HashMap<u64, usize>,
     players: Vec<Player>,
     leashes: HashMap<u64, [f64; 3]>,
+    riders: HashMap<u64, (u64, f32, f32)>,
     random: JavaRandom,
     tick: u64,
     ticking: Option<HashSet<(i32, i32)>>,
@@ -885,10 +886,11 @@ const COMMAND_PLAYERS: u8 = 7;
 const COMMAND_TICKING: u8 = 8;
 const COMMAND_DAYLIGHT: u8 = 9;
 const COMMAND_LEASHES: u8 = 10;
+const COMMAND_RIDERS: u8 = 11;
 
 impl World {
     pub fn new(seed: i64) -> Self {
-        World { mobs: Vec::new(), index: HashMap::new(), players: Vec::new(), leashes: HashMap::new(), random: JavaRandom::new(seed), tick: 0, ticking: None, daylight: false }
+        World { mobs: Vec::new(), index: HashMap::new(), players: Vec::new(), leashes: HashMap::new(), riders: HashMap::new(), random: JavaRandom::new(seed), tick: 0, ticking: None, daylight: false }
     }
 
     fn is_ticking(&self, mob: &Mob) -> bool {
@@ -1052,6 +1054,15 @@ impl World {
                         self.leashes.insert(reader.u64()?, [reader.f64()?, reader.f64()?, reader.f64()?]);
                     }
                 }
+                COMMAND_RIDERS => {
+                    self.riders.clear();
+
+                    for _ in 0..reader.u32()? {
+                        let (id, rider) = (reader.u64()?, reader.u64()?);
+                        let (yaw, speed) = (reader.f32()?, reader.f32()?);
+                        self.riders.insert(id, (rider, yaw, speed));
+                    }
+                }
                 _ => return None,
             }
         }
@@ -1115,8 +1126,19 @@ impl World {
             let mut forward = 0.0;
             let external_motion = std::mem::take(&mut mob.motion_changed);
             let following_leash = mob.follow_leash(view, self.leashes.get(&mob.id).copied(), self.tick);
+            let rider = self.riders.get(&mob.id).copied();
 
-            if !mob.has(NO_AI) {
+            if let Some((_, yaw, speed)) = rider.filter(|&(_, _, speed)| speed > 0.0) {
+                mob.nav.stop();
+                mob.swimming = false;
+                mob.yaw = turn(mob.yaw, yaw, 5.0);
+                mob.head_yaw = mob.yaw;
+
+                if !external_motion {
+                    forward = mob.speed * speed;
+                    mob.jump = mob.hit_wall;
+                }
+            } else if !mob.has(NO_AI) {
                 if !following_leash {
                     let mut context = goals::Context { view, infos: &infos, index: &self.index, grid: &grid, players: &self.players, random: &mut self.random, events: &mut events, out_of_love: &mut out_of_love, daylight: self.daylight };
 
@@ -1169,7 +1191,7 @@ impl World {
             });
 
             for player in &self.players {
-                if player.flags & PLAYER_SPECTATOR == 0 {
+                if player.flags & PLAYER_SPECTATOR == 0 && rider.map(|(id, _, _)| id) != Some(player.id) {
                     push(player.x, player.y, player.z, 0.6, 1.8);
                 }
             }

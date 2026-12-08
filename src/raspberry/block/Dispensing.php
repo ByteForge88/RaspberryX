@@ -13,6 +13,7 @@ use raspberry\block\entity\BlockEntityFactory;
 use raspberry\block\redstone\RedstoneUpdater;
 
 use raspberry\entity\Mob;
+use raspberry\entity\animal\Pig;
 use raspberry\entity\monster\Skeleton;
 use raspberry\entity\monster\Zombie;
 use raspberry\entity\object\Boat;
@@ -111,6 +112,7 @@ class Dispensing{
             $id === ItemIds::BONE_MEAL => BoneMeal::grow($world, $x, $y, $z) ? $item->setCount($item->getCount() - 1) : null,
             preg_match('/^minecraft:\w+_shulker_box$/D', $id) === 1 => self::placeShulkerBox($world, $item, $x, $y, $z, $facing),
             $id === ItemIds::FLINT_AND_STEEL => self::ignite($world, $dispenser, $item, $x, $y, $z),
+            $id === ItemIds::SADDLE => self::saddlePig($world, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
             $shootsProjectile => self::shootProjectile($world, $dispenser, $item, $facing, $egg),
             $id === ItemIds::SPLASH_POTION, $id === ItemIds::LINGERING_POTION => self::shootPotion($world, $dispenser, $item, $facing),
             $cart !== null && self::placeCart($world, $x, $y, $z, $facing, $cart),
@@ -304,6 +306,18 @@ class Dispensing{
                 $position = $entity->getPosition();
                 $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::ARMOR_EQUIP_GENERIC, $position->x, $position->y, $position->z));
 
+                return $item->setCount($item->getCount() - 1);
+            }
+        }
+
+        return null;
+    }
+
+    private static function saddlePig(World $world, Item $item, int $x, int $y, int $z) : ?Item{
+        foreach($world->getEntities() as $entity){
+            if($entity instanceof Pig && !$entity->isBaby() && !$entity->isSaddled() && self::isInBlock($entity, $x, $y, $z)){
+                $entity->setSaddled(true);
+                $entity->playSound(LevelSoundEvent::SADDLE);
                 return $item->setCount($item->getCount() - 1);
             }
         }

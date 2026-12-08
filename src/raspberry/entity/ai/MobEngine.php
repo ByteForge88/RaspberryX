@@ -13,6 +13,7 @@ use raspberry\math\Vector3;
 use raspberry\native\Native;
 
 use raspberry\player\GameMode;
+use raspberry\player\Player;
 
 use raspberry\world\Chunk;
 use raspberry\world\World;
@@ -38,6 +39,7 @@ class MobEngine{
     private const int COMMAND_TICKING = 8;
     private const int COMMAND_DAYLIGHT = 9;
     private const int COMMAND_LEASHES = 10;
+    private const int COMMAND_RIDERS = 11;
 
     private const int PLAYER_SPECTATOR = 1;
     private const int PLAYER_NO_TARGET = 2;
@@ -67,6 +69,11 @@ class MobEngine{
 
     /** @var array<int, Mob> */
     private array $leashed = [];
+
+    /** @var array<int, array{Player, float}> */
+    private array $riders = [];
+
+    private bool $sentRiders = false;
 
     private string $commands = "";
 
@@ -108,7 +115,7 @@ class MobEngine{
             $this->removed[$id] = true;
         }
 
-        unset($this->mobs[$id], $this->added[$id], $this->updated[$id], $this->leashed[$id]);
+        unset($this->mobs[$id], $this->added[$id], $this->updated[$id], $this->leashed[$id], $this->riders[$id]);
     }
 
     public function updateLeash(Mob $mob) : void{
@@ -140,6 +147,16 @@ class MobEngine{
     public function setMotion(Mob $mob, Vector3 $motion) : void{
         if(isset($this->mobs[$mob->getId()])){
             $this->commands .= pack("CPggg", self::COMMAND_MOTION, $mob->getId(), $motion->x, $motion->y, $motion->z);
+        }
+    }
+
+    public function setRider(Mob $mob, ?Player $rider, float $speed) : void{
+        $id = $mob->getId();
+
+        if($rider !== null && isset($this->mobs[$id])){
+            $this->riders[$id] = [$rider, $speed];
+        }else{
+            unset($this->riders[$id]);
         }
     }
 
@@ -228,6 +245,14 @@ class MobEngine{
             $input .= pack("Peee", $id, $holder->x, $holder->y, $holder->z);
         }
 
+        if($this->sentRiders || $this->riders !== []){
+            $input .= pack("CV", self::COMMAND_RIDERS, count($this->riders));
+
+            foreach($this->riders as $id => [$rider, $speed]){
+                $input .= pack("PPgg", $id, $rider->getId(), $rider->getYaw(), $speed);
+            }
+        }
+
         $work = $this->ffi->rx_mobs_tick($this->handle, $input, strlen($input));
 
         if($work === 0){
@@ -238,6 +263,7 @@ class MobEngine{
         $this->removed = [];
         $this->updated = [];
         $this->commands = "";
+        $this->sentRiders = $this->riders !== [];
         $this->ticking = true;
 
         Native::await($work, function(string $result) : void{

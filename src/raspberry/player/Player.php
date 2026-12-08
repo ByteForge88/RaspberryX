@@ -9,6 +9,7 @@ use raspberry\entity\Human;
 use raspberry\entity\Living;
 use raspberry\entity\Skin;
 use raspberry\entity\Vehicle;
+use raspberry\entity\Rideable;
 use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\ItemEntity;
@@ -304,7 +305,7 @@ class Player extends Human implements CommandSender{
         }
     }
 
-    private ?Vehicle $vehicle = null;
+    private ?Rideable $vehicle = null;
 
     private ?MovementCheck $movementCheck = null;
 
@@ -599,14 +600,14 @@ class Player extends Human implements CommandSender{
         return $this->itemUser;
     }
 
-    public function getVehicle() : ?Vehicle{
+    public function getVehicle() : ?Rideable{
         return $this->vehicle;
     }
 
     /**
      * @internal
      */
-    public function setVehicle(?Vehicle $vehicle) : void{
+    public function setVehicle(?Rideable $vehicle) : void{
         $this->vehicle = $vehicle;
         $this->fallDistance = 0.0;
         $this->broadcastEffectVisuals();

@@ -89,6 +89,7 @@ class EntityMetadata{
     public const int FLAG_USING_ITEM = 4;
     public const int FLAG_INVISIBLE = 5;
     public const int FLAG_IN_LOVE = 7;
+    public const int FLAG_SADDLED = 8;
     public const int FLAG_POWERED = 9;
     public const int FLAG_IGNITED = 10;
     public const int FLAG_BABY = 11;

@@ -99,6 +99,7 @@ use raspberry\entity\EntityProperties;
 use raspberry\entity\Human;
 use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
+use raspberry\entity\Rideable;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\object\AreaEffectCloud;
 use raspberry\entity\object\Boat;
@@ -1123,6 +1124,10 @@ class NetworkSession{
 
         $this->sendDataPacket($packet);
 
+        if($mob instanceof Rideable && $this->player !== null){
+            $mob->sendLinksTo($this->player);
+        }
+
         $vehicle = $mob->getVehicle();
 
         if($vehicle !== null && $this->player !== null && isset($vehicle->getViewers()[$this->player->getId()])){
@@ -1551,7 +1556,9 @@ class NetworkSession{
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_BLOCK){
             $player->getBlockPlacer()->useItemOn($packet->useItem);
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_AIR){
-            if($packet->useItem->triggerType !== UseItemData::TRIGGER_SIMULATION_TICK || $player->getInventory()->getItemInHand()->getId() !== ItemIds::CROSSBOW){
+            $held = $player->getInventory()->getItemInHand()->getId();
+
+            if($packet->useItem->triggerType !== UseItemData::TRIGGER_SIMULATION_TICK || ($held !== ItemIds::CROSSBOW && $held !== ItemIds::CARROT_ON_A_STICK)){
                 $player->getItemUser()->useInAir();
             }
         }elseif($packet->releaseAction !== null){
@@ -2163,7 +2170,7 @@ class NetworkSession{
         $this->updateChunkQueue(false);
     }
 
-    private function handleRiding(Player $player, Vehicle $vehicle, PlayerAuthInputPacket $packet) : void{
+    private function handleRiding(Player $player, Rideable $vehicle, PlayerAuthInputPacket $packet) : void{
         if($packet->hasFlag(PlayerAuthInputPacket::FLAG_START_SNEAKING)){
             $vehicle->removePassenger($player);
             return;

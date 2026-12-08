@@ -7,6 +7,7 @@ namespace raspberry\player;
 use raspberry\block\BlockCollision;
 
 use raspberry\entity\EntityIds;
+use raspberry\entity\animal\Pig;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\object\ThrownPotion;
@@ -281,6 +282,16 @@ class ItemUser{
 
         if($id === ItemIds::FISHING_ROD){
             $this->useFishingRod($held);
+            return;
+        }
+
+        if($id === ItemIds::CARROT_ON_A_STICK){
+            $mount = $player->getVehicle();
+
+            if($mount instanceof Pig){
+                $mount->boost($player);
+            }
+
             return;
         }
 
