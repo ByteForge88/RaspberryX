@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\player;
 
 use raspberry\block\BlockBreakInfo;
+use raspberry\block\BlockCollision;
 use raspberry\block\BlockExperience;
 use raspberry\block\BlockLoot;
 use raspberry\block\BlockIds;
@@ -38,7 +39,9 @@ use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\Chunk;
+use raspberry\world\Dimension;
 use raspberry\world\GameRules;
+use raspberry\world\liquid\LiquidEngine;
 
 use JsonException;
 
@@ -83,6 +86,12 @@ class BlockBreaker{
 
     /** @var array{int, int, int, int}|null */
     private ?array $tookBlockItem = null;
+
+    private const array TURTLE_EGGS = [
+        "four_egg" => "three_egg",
+        "three_egg" => "two_egg",
+        "two_egg" => "one_egg"
+    ];
 
     public function __construct(Player $player){
         $this->player = $player;
@@ -344,7 +353,9 @@ class BlockBreaker{
         $entity = $world->getBlockEntity($x, $y, $z);
         $tileDrops = $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS);
 
-        $drops = $tileDrops && !$player->getGameMode()->hasInstantBuild() ? BlockLoot::getDrops($block, $held) : [];
+        $creative = $player->getGameMode()->hasInstantBuild();
+        $silkTouch = $held->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0;
+        $drops = $tileDrops && !$creative ? BlockLoot::getDrops($block, $held) : [];
         $event = new BlockBreakEvent($player, $block, new Vector3($x, $y, $z), $drops);
         $event->call();
 
@@ -357,7 +368,26 @@ class BlockBreaker{
             Tripwire::disarm($world, $x, $y, $z);
         }
 
-        $world->setBlock($x, $y, $z, $this->air());
+        $name = $block->getName();
+        $replacement = $this->air();
+
+        if($name === BlockIds::TURTLE_EGG){
+            $eggs = self::TURTLE_EGGS[$block->getProperty(BlockProperties::TURTLE_EGG_COUNT)] ?? null;
+
+            if($eggs !== null){
+                $replacement = $block->withProperty(BlockProperties::TURTLE_EGG_COUNT, $eggs);
+            }
+        }elseif(!$creative && !$silkTouch && ($name === BlockIds::ICE || $name === BlockIds::FROSTED_ICE) &&
+            $world->getDimension() !== Dimension::NETHER && $y > $world->getMinY()){
+            $below = $world->getBlock($x, $y - 1, $z);
+
+            if(BlockCollision::isSolid($below) || LiquidEngine::isWater($below) ||
+                $below->getName() === BlockIds::LAVA || $below->getName() === BlockIds::FLOWING_LAVA){
+                $replacement = $player->getNetworkSession()->getServer()->getBlockStateRegistry()->getDefaultState(BlockIds::WATER);
+            }
+        }
+
+        $world->setBlock($x, $y, $z, $replacement);
         $particles = LevelEventPacket::create(LevelEvent::PARTICLES_DESTROY_BLOCK, $x + 0.5, $y + 0.5, $z + 0.5, $this->getNetworkId($block));
         $this->broadcastToAll($particles, $x, $z);
 
@@ -381,13 +411,13 @@ class BlockBreaker{
             $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $content);
         }
 
-        if($player->getGameMode()->hasInstantBuild()){
+        if($creative){
             return;
         }
 
         $drops = $event->getDrops();
 
-        if($tileDrops && InfestedBlocks::isInfested($block) && $held->getEnchantmentLevel(Enchantment::SILK_TOUCH) === 0){
+        if($tileDrops && InfestedBlocks::isInfested($block) && !$silkTouch){
             InfestedBlocks::release($world, $x, $y, $z);
         }
 
@@ -414,6 +444,14 @@ class BlockBreaker{
     private function getOtherHalf(BlockState $block, int $x, int $y, int $z) : ?array{
         if($block->hasProperty(BlockProperties::UPPER_BLOCK_BIT)){
             return [$x, $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true ? $y - 1 : $y + 1, $z];
+        }
+
+        if($block->getName() === BlockIds::SEAGRASS){
+            return match($block->getProperty(BlockProperties::SEA_GRASS_TYPE)){
+                "double_top" => [$x, $y - 1, $z],
+                "double_bot" => [$x, $y + 1, $z],
+                default => null
+            };
         }
 
         if($block->hasProperty(BlockProperties::HEAD_PIECE_BIT)){

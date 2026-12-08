@@ -1203,17 +1203,18 @@ BLOCK_RULES = [
     (r"^(obsidian|crying_obsidian)$", 50, "pickaxe", "diamond", None),
     (r"^respawn_anchor$", 50, "pickaxe", "diamond", None),
     (r"^(waxed_)?((exposed|weathered|oxidized)_)?(copper|copper_block|cut_copper|chiseled_copper)$", 3, "pickaxe", "stone", None),
-    (r"^(waxed_)?((exposed|weathered|oxidized)_)?copper_(grate|bulb|door|trapdoor|chest|golem_statue)$", 3, "pickaxe", "stone", None),
+    (r"^(waxed_)?((exposed|weathered|oxidized)_)?copper_(door|golem_statue)$", 3, "pickaxe", None, None),
+    (r"^(waxed_)?((exposed|weathered|oxidized)_)?copper_(grate|bulb|trapdoor|chest)$", 3, "pickaxe", "stone", None),
     (r"^(waxed_)?((exposed|weathered|oxidized)_)?(copper_bars|copper_chain)$", 5, "pickaxe", "wooden", None),
-    (r"^(waxed_)?((exposed|weathered|oxidized)_)?(copper_lantern)$", 3.5, "pickaxe", "wooden", None),
+    (r"^(waxed_)?((exposed|weathered|oxidized)_)?(copper_lantern)$", 3.5, "pickaxe", None, None),
     (r"^(waxed_)?((exposed|weathered|oxidized)_)?lightning_rod$", 3, "pickaxe", "stone", None),
-    (r"^(waxed_)?((exposed|weathered|oxidized)_)?double_cut_copper_slab$", 3, "pickaxe", "stone", [drop("cut_copper_slab", 2)]),
+    (r"^(waxed_)?((exposed|weathered|oxidized)_)?(double_)?cut_copper_slab$", 3, "pickaxe", "stone", None),
 
     # stone and friends
     (r"^stone$", 1.5, "pickaxe", "wooden", [drop("cobblestone")]),
     (r"^deepslate$", 3, "pickaxe", "wooden", [drop("cobbled_deepslate")]),
     (r"^infested_\w+$", 0.75, "pickaxe", None, NOTHING),
-    (r"^(granite|diorite|andesite|polished_granite|polished_diorite|polished_andesite|stone_bricks|mossy_stone_bricks|cracked_stone_bricks|chiseled_stone_bricks|tuff|polished_tuff|tuff_bricks|chiseled_tuff|chiseled_tuff_bricks|dripstone_block|pointed_dripstone|prismarine|dark_prismarine|prismarine_bricks|purpur_block|purpur_pillar|blackstone|polished_blackstone|polished_blackstone_bricks|cracked_polished_blackstone_bricks|chiseled_polished_blackstone|mud_bricks|packed_mud|resin_bricks|chiseled_resin_bricks|amethyst_block|budding_amethyst)$", 1.5, "pickaxe", "wooden", None),
+    (r"^(granite|diorite|andesite|polished_granite|polished_diorite|polished_andesite|stone_bricks|mossy_stone_bricks|cracked_stone_bricks|chiseled_stone_bricks|tuff|polished_tuff|tuff_bricks|chiseled_tuff|chiseled_tuff_bricks|dripstone_block|prismarine|dark_prismarine|prismarine_bricks|purpur_block|purpur_pillar|blackstone|polished_blackstone|polished_blackstone_bricks|cracked_polished_blackstone_bricks|chiseled_polished_blackstone|mud_bricks|resin_bricks|chiseled_resin_bricks|amethyst_block)$", 1.5, "pickaxe", "wooden", None),
     (r"^(cobblestone|mossy_cobblestone|smooth_stone|brick_block|nether_brick|red_nether_brick|cracked_nether_bricks|chiseled_nether_bricks|smooth_sandstone|smooth_red_sandstone|smooth_quartz|grindstone)$", 2, "pickaxe", "wooden", None),
     (r"^(cobbled_deepslate|polished_deepslate|deepslate_bricks|deepslate_tiles|cracked_deepslate_bricks|cracked_deepslate_tiles|chiseled_deepslate)$", 3.5, "pickaxe", "wooden", None),
     (r"^(end_stone|end_bricks)$", 3, "pickaxe", "wooden", None),
@@ -1227,29 +1228,34 @@ BLOCK_RULES = [
     (r"^magma$", 0.5, "pickaxe", "wooden", None),
     (r"^bone_block$", 2, "pickaxe", "wooden", None),
     (r"^(\w+_)?(cinnabar|sulfur)(_bricks)?$|^(polished|chiseled)_(cinnabar|sulfur)$|^potent_sulfur$", 1.5, "pickaxe", "wooden", None),
-    (r"^sulfur_spike$", 1.5, "pickaxe", "wooden", None),
+    (r"^(pointed_dripstone|packed_mud|sulfur_spike)$", 1.5, "pickaxe", None, None),
     (r"^(small|medium|large)_amethyst_bud$", 1.5, "pickaxe", None, NOTHING),
-    (r"^amethyst_cluster$", 1.5, "pickaxe", "wooden", [drop("amethyst_shard", 4)]),
-    (r"^(ice|packed_ice|frosted_ice|ice_crystal|icicle)$", 0.5, "pickaxe", None, NOTHING),
+    (r"^budding_amethyst$", 1.5, "pickaxe", "wooden", NOTHING),
+    (r"^amethyst_cluster$", 1.5, "pickaxe", None, [drop("amethyst_shard", 4)]),
+    (r"^(ice|packed_ice|frosted_ice)$", 0.5, "pickaxe", None, NOTHING),
+    (r"^(ice_crystal|icicle)$", 0.5, "pickaxe", None, None),
     (r"^blue_ice$", 2.8, "pickaxe", None, NOTHING),
 
     # metal and machines
     (r"^(anvil|chipped_anvil|damaged_anvil|enchanting_table)$", 5, "pickaxe", "wooden", None),
-    (r"^(iron_bars|iron_door|iron_trapdoor|iron_chain|bell)$", 5, "pickaxe", "wooden", None),
+    (r"^(iron_bars|iron_trapdoor|iron_chain)$", 5, "pickaxe", "wooden", None),
+    (r"^(iron_door|bell)$", 5, "pickaxe", None, None),
     (r"^lit_(furnace|blast_furnace|smoker)$", 3.5, "pickaxe", "wooden", "unlit"),
-    (r"^(furnace|blast_furnace|smoker|dispenser|dropper|lantern|soul_lantern|stonecutter_block|lodestone)$", 3.5, "pickaxe", "wooden", None),
-    (r"^(observer|hopper|conduit)$", 3, "pickaxe", "wooden", None),
+    (r"^(furnace|blast_furnace|smoker|dispenser|dropper|stonecutter_block|lodestone)$", 3.5, "pickaxe", "wooden", None),
+    (r"^(lantern|soul_lantern)$", 3.5, "pickaxe", None, None),
+    (r"^(observer|hopper)$", 3, "pickaxe", "wooden", None),
+    (r"^conduit$", 3, "pickaxe", None, None),
     (r"^(cauldron)$", 2, "pickaxe", "wooden", None),
-    (r"^(brewing_stand)$", 0.5, "pickaxe", "wooden", None),
+    (r"^(brewing_stand)$", 0.5, "pickaxe", None, None),
     (r"^ender_chest$", 22.5, "pickaxe", "wooden", [drop("obsidian", 8)]),
     (r"^mob_spawner$", 5, "pickaxe", "wooden", NOTHING),
     (r"^(trial_spawner|vault)$", 50, "pickaxe", None, NOTHING),
     (r"^heavy_core$", 10, "pickaxe", None, None),
-    (r"^crafter$", 1.5, "pickaxe", "wooden", None),
+    (r"^crafter$", 1.5, "pickaxe", None, None),
     (r"^(\w+_)?shulker_box$", 2, "pickaxe", None, None),
     (r"^(rail|golden_rail|detector_rail|activator_rail)$", 0.7, "pickaxe", None, None),
     (r"^(stone_button|polished_blackstone_button)$", 0.5, "pickaxe", None, None),
-    (r"^(stone_pressure_plate|polished_blackstone_pressure_plate|light_weighted_pressure_plate|heavy_weighted_pressure_plate)$", 0.5, "pickaxe", "wooden", None),
+    (r"^(stone_pressure_plate|polished_blackstone_pressure_plate|light_weighted_pressure_plate|heavy_weighted_pressure_plate)$", 0.5, "pickaxe", None, None),
     (r"^(piston|sticky_piston)$", 1.5, "pickaxe", None, None),
     (r"^(daylight_detector|daylight_detector_inverted)$", 0.2, "axe", None, [drop("daylight_detector")]),
     (r"^dragon_egg$", 3, None, None, None),
@@ -1259,9 +1265,11 @@ BLOCK_RULES = [
     # Match crop stems before the wood rule.
     (r"^melon_stem$", 0, None, None, stem_drops("melon_seeds")),
     (r"^pumpkin_stem$", 0, None, None, stem_drops("pumpkin_seeds")),
+    (r"^mushroom_stem$", 0.2, "axe", None, NOTHING),
     (r"^(stripped_)?\w+_(log|wood|stem|hyphae)$", 2, "axe", None, None),
     (r"^(stripped_)?bamboo_block$", 2, "axe", None, None),
     (r"^\w+_planks$|^bamboo_mosaic$", 2, "axe", None, None),
+    (r"^nether_brick_fence$", 2, "pickaxe", "wooden", None),
     (r"^(\w+_)?fence(_gate)?$", 2, "axe", None, None),
     (r"^(\w+_)?door$", 3, "axe", None, None),
     (r"^(\w+_)?trapdoor$", 3, "axe", None, None),
@@ -1272,7 +1280,7 @@ BLOCK_RULES = [
     (r"^\w+_shelf$", 2, "axe", None, None),
     (r"^(chest|trapped_chest|barrel|crafting_table|cartography_table|fletching_table|smithing_table|loom|lectern)$", 2.5, "axe", None, None),
     (r"^bookshelf$", 1.5, "axe", None, [drop("book", 3)]),
-    (r"^chiseled_bookshelf$", 1.5, "axe", None, None),
+    (r"^chiseled_bookshelf$", 1.5, "axe", None, NOTHING),
     (r"^jukebox$", 2, "axe", None, None),
     (r"^campfire$", 2, "axe", None, [drop("charcoal", 2)]),
     (r"^soul_campfire$", 2, "axe", None, [drop("soul_soil")]),
@@ -1282,10 +1290,14 @@ BLOCK_RULES = [
     (r"^ladder$", 0.4, "axe", None, None),
     (r"^(pumpkin|carved_pumpkin|lit_pumpkin|melon_block)$", 1, "axe", None, None),
     (r"^(mangrove_roots)$", 0.7, "axe", None, None),
-    (r"^(chorus_plant|chorus_flower)$", 0.4, "axe", None, NOTHING),
-    (r"^cocoa$", 0.2, "axe", None, [drop("cocoa_beans"), drop("cocoa_beans", 1, 2, states={"age": 2})]),
-    (r"^(brown_mushroom_block|red_mushroom_block|mushroom_stem)$", 0.2, "axe", None, NOTHING),
-    (r"^creaking_heart$", 10, "axe", None, None),
+    (r"^chorus_plant$", 0.4, "axe", None, [drop("chorus_fruit", chance=0.5)]),
+    (r"^chorus_flower$", 0.4, "axe", None, None),
+    (r"^cocoa$", 0.2, "axe", None, [
+        drop("cocoa_beans", 3 if age == 2 else 1, states={"age": age}) for age in range(3)
+    ]),
+    (r"^brown_mushroom_block$", 0.2, "axe", None, [drop("brown_mushroom", 1, 2, chance=0.2)]),
+    (r"^red_mushroom_block$", 0.2, "axe", None, [drop("red_mushroom", 1, 2, chance=0.2)]),
+    (r"^creaking_heart$", 10, "axe", None, [drop("resin_clump", 1, 3)]),
 
     # dirt and sand
     (r"^(grass_block|grass_path|farmland)$", 0.6, "shovel", None, [drop("dirt")]),
@@ -1297,7 +1309,9 @@ BLOCK_RULES = [
     (r"^muddy_mangrove_roots$", 0.7, "shovel", None, None),
     (r"^(suspicious_sand|suspicious_gravel)$", 0.25, "shovel", None, NOTHING),
     (r"^snow$", 0.2, "shovel", "wooden", [drop("snowball", 4)]),
-    (r"^snow_layer$", 0.1, "shovel", "wooden", [drop("snowball")]),
+    (r"^snow_layer$", 0.1, "shovel", "wooden", [
+        drop("snowball", max(1, (height + 1) // 2), states={"height": height}) for height in range(8)
+    ]),
     (r"^powder_snow$", 0.25, None, None, NOTHING),
 
     # leaves and soft blocks
@@ -1308,22 +1322,27 @@ BLOCK_RULES = [
     (r"^(moss_block|pale_moss_block)$", 0.1, "hoe", None, None),
     (r"^(moss_carpet|pale_moss_carpet)$", 0.1, None, None, None),
     (r"^(sculk|sculk_vein)$", 0.2, "hoe", None, NOTHING),
-    (r"^(sculk_sensor|calibrated_sculk_sensor|sculk_catalyst|sculk_shrieker)$", 1.5, "hoe", None, None),
+    (r"^(sculk_sensor|calibrated_sculk_sensor|sculk_catalyst|sculk_shrieker)$", 1.5, "hoe", None, NOTHING),
     (r"^\w+_wool$", 0.8, "shears", None, None),
     (r"^\w+_carpet$", 0.1, None, None, None),
     (r"^web$", 4, "sword", None, [drop("string")]),
-    (r"^(vine|glow_lichen|weeping_vines|twisting_vines|cave_vines\w*|pale_hanging_moss)$", 0.2, "shears", None, NOTHING),
+    (r"^cave_vines_(body|head)_with_berries$", 0.2, "shears", None, [drop("glow_berries")]),
+    (r"^weeping_vines$", 0.2, "shears", None, [drop("weeping_vines", chance=1 / 3)]),
+    (r"^twisting_vines$", 0.2, "shears", None, [drop("twisting_vines", chance=1 / 3)]),
+    (r"^(vine|glow_lichen|cave_vines\w*|pale_hanging_moss)$", 0.2, "shears", None, NOTHING),
 
     # glass and light
-    (r"^(hard_)?(\w+_)?(stained_)?glass(_pane)?$", 0.3, None, None, NOTHING),
-    (r"^tinted_glass$", 0.3, None, None, None),
+    (r"^(tinted_glass|hard_(\w+_)?glass(_pane)?)$", 0.3, None, None, None),
+    (r"^(\w+_)?glass(_pane)?$", 0.3, None, None, NOTHING),
     (r"^glowstone$", 0.3, None, None, [drop("glowstone_dust", 2, 4)]),
     (r"^sea_lantern$", 0.3, None, None, [drop("prismarine_crystals", 2, 3)]),
     (r"^(redstone_lamp|lit_redstone_lamp)$", 0.3, None, None, [drop("redstone_lamp")]),
     (r"^\w+_froglight$", 0.3, None, None, None),
 
     # plants and small things that break at once
-    (r"^(short_grass|tall_grass|fern|large_fern|short_dry_grass|tall_dry_grass|seagrass)$", 0, None, None, [drop("wheat_seeds", 1, 1, 0.125)]),
+    (r"^(short_grass|tall_grass|fern|large_fern)$", 0, None, None, [drop("wheat_seeds", chance=0.125)]),
+    (r"^(short_dry_grass|tall_dry_grass|seagrass|bush|nether_sprouts|hanging_roots|small_dripleaf_block|turtle_egg|frog_spawn)$", 0, None, None, NOTHING),
+    (r"^bamboo_sapling$", 0, None, None, [drop("bamboo")]),
     (r"^deadbush$", 0, None, None, [drop("stick", 0, 2)]),
     # Mature Bedrock wheat rolls seeds three times, plus once per Fortune level.
     (r"^wheat$", 0, None, None, [
@@ -1343,9 +1362,17 @@ BLOCK_RULES = [
         drop("beetroot", 1, 2),
         drop("beetroot_seeds", 0, 3, binomial=CROP_ROLL_CHANCE)
     )),
-    (r"^nether_wart$", 0, None, None, [drop("nether_wart"), drop("nether_wart", 1, 3, states={"age": 3})]),
-    (r"^sweet_berry_bush$", 0, None, None, [drop("sweet_berries", 1, 2, states={"growth": 7})]),
-    (r"^(torchflower_crop|pitcher_crop)$", 0, None, None, NOTHING),
+    (r"^nether_wart$", 0, None, None, [
+        drop("nether_wart", states={"age": age}) for age in range(3)
+    ] + [drop("nether_wart", 2, 4, states={"age": 3})]),
+    (r"^sweet_berry_bush$", 0, None, None, [
+        drop("sweet_berries", 1, 2, states={"growth": 2}),
+        drop("sweet_berries", 2, 3, states={"growth": 3})
+    ]),
+    (r"^torchflower_crop$", 0, None, None, [drop("torchflower_seeds")]),
+    (r"^pitcher_crop$", 0, None, None, [
+        drop("pitcher_plant" if growth == 4 else "pitcher_pod", states={"growth": growth}) for growth in range(5)
+    ]),
     (r"^reeds$", 0, None, None, [drop("sugar_cane")]),
     (r"^redstone_wire$", 0, None, None, [drop("redstone")]),
     (r"^(unlit_)?redstone_torch$", 0, None, None, [drop("redstone_torch")]),
@@ -1363,17 +1390,22 @@ BLOCK_RULES = [
     (r"^cactus$", 0.4, None, None, None),
     (r"^(bamboo)$", 1, "axe", None, None),
     (r"^(big_dripleaf)$", 0.1, "axe", None, None),
-    (r"^(scaffolding|slime|honey_block|tnt|underwater_tnt|frog_spawn|turtle_egg|sniffer_egg|decorated_pot)$", 0, None, None, None),
+    (r"^(scaffolding|slime|honey_block|tnt|sniffer_egg|decorated_pot)$", 0, None, None, None),
+    (r"^underwater_tnt$", 0, None, None, [drop("tnt")]),
     (r"^honeycomb_block$", 0.6, None, None, None),
-    (r"^(end_rod|torch|soul_torch|copper_torch|underwater_torch|colored_torch_\w+|tripwire_hook|sea_pickle|waterlily|spore_blossom|hanging_roots|small_dripleaf_block|resin_clump|leaf_litter|pink_petals|wildflowers|firefly_bush|bush|cactus_flower|azalea|flowering_azalea|mangrove_propagule|shelf_mushroom|red_shrub|dried_ghast)$", 0, None, None, None),
-    (r"^(\w+_)?(sapling|tulip|orchid|mushroom|fungus|roots|sprouts|coral|coral_fan|coral_wall_fan|eyeblossom|dandelion)$", 0, None, None, None),
-    (r"^(\w+_)?coral_block$", 1.5, "pickaxe", "wooden", None),
+    (r"^(end_rod|torch|soul_torch|copper_torch|underwater_torch|colored_torch_\w+|tripwire_hook|sea_pickle|waterlily|spore_blossom|resin_clump|leaf_litter|pink_petals|wildflowers|firefly_bush|cactus_flower|azalea|flowering_azalea|mangrove_propagule|shelf_mushroom|red_shrub|dried_ghast)$", 0, None, None, None),
+    (r"^(\w+_)?(sapling|tulip|orchid|mushroom|fungus|roots|sprouts|eyeblossom|dandelion)$", 0, None, None, None),
+    (r"^\w+_coral(_(wall_)?fan)?$", 0, None, None, NOTHING),
+    (r"^dead_\w+_coral_block$", 1.5, "pickaxe", "wooden", None),
+    (r"^\w+_coral_block$", 1.5, "pickaxe", "wooden", "dead_coral"),
     (r"^(allium|azure_bluet|cornflower|poppy|oxeye_daisy|lily_of_the_valley|wither_rose|torchflower|sunflower|lilac|rose_bush|peony|pitcher_plant)$", 0, None, None, None),
-    (r"^(element_\d+|element_constructor|compound_creator|lab_table|material_reducer|chemical_heat)$", 0, None, None, None),
+    (r"^chemical_heat$", 0, "pickaxe", "wooden", None),
+    (r"^(element_\d+|element_constructor|compound_creator|lab_table|material_reducer)$", 0, None, None, None),
     (r"^resin_block$", 0, None, None, None),
     (r"^end_stone_brick_(double_slab|slab|wall)$", 3, "pickaxe", "wooden", None),
     (r"^normal_stone_(double_slab|slab|stairs)$", 1.5, "pickaxe", "wooden", None),
-    (r"^petrified_oak_(double_slab|slab)$", 2, "pickaxe", "wooden", None),
+    (r"^petrified_oak_slab$", 2, "pickaxe", "wooden", [drop("oak_slab")]),
+    (r"^petrified_oak_double_slab$", 2, "pickaxe", "wooden", [drop("oak_slab", 2)]),
     (r"^disc_press$", 3.5, "pickaxe", "wooden", None),
 ]
 
@@ -1434,10 +1466,10 @@ def read_block_breaking(blocks, items, block_files):
     for path, name in paths.items():
         rule = direct.get(path)
 
-        if rule is None or path.endswith(SHAPE_SUFFIXES):
+        if rule is None or (rule[3] is None and path.endswith(SHAPE_SUFFIXES)):
             base = block_base(path, direct)
 
-            if base is not None and (rule is None or "minecraft:" + path not in mojang):
+            if base is not None and "minecraft:" + path not in mojang:
                 hardness, tool, tier, _ = direct[base]
                 rule = (hardness, tool, tier, None)
 
@@ -1447,8 +1479,8 @@ def read_block_breaking(blocks, items, block_files):
 
         hardness, tool, tier, drops = rule
 
-        if drops is None and path.endswith("_double_slab"):
-            slab = name.replace("_double_slab", "_slab")
+        if drops is None and (path.endswith("_double_slab") or path.endswith("double_cut_copper_slab")):
+            slab = name.replace("_double_slab", "_slab").replace("double_cut_copper_slab", "cut_copper_slab")
             drops = [{"item": slab, "min": 2, "max": 2}] if slab in items else NOTHING
 
         if drops == "leaves":
@@ -1457,6 +1489,8 @@ def read_block_breaking(blocks, items, block_files):
             drops = [drop(path.removeprefix("lit_"))]
         elif drops == "sign":
             drops = [drop(sign_item(path))]
+        elif drops == "dead_coral":
+            drops = [drop("dead_" + path)]
 
         if drops is None:
             drops = [{"item": name, "min": 1, "max": 1}] if name in items else NOTHING

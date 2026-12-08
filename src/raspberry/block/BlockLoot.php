@@ -8,37 +8,42 @@ use raspberry\Server;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
+use raspberry\item\ToolInfo;
 use raspberry\item\enchantment\Enchantment;
 
 use JsonException;
 
 use function array_any;
+use function array_key_exists;
 use function count;
+use function decbin;
 use function max;
 use function min;
 use function mt_getrandmax;
 use function mt_rand;
 use function preg_match;
 use function str_replace;
+use function substr;
+use function substr_count;
 
 class BlockLoot{
 
-    private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|grass_block|mycelium|podzol|crimson_nylium|warped_nylium|' .
-    '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|gilded_blackstone|snow|stone|deepslate|web|campfire|soul_campfire|ender_chest|' .
-    'brown_mushroom_block|red_mushroom_block|turtle_egg|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
+    private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|grass_block|grass_path|hanging_roots|mycelium|podzol|crimson_nylium|warped_nylium|' .
+    '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|gilded_blackstone|snow|stone|deepslate|campfire|soul_campfire|ender_chest|' .
+    'brown_mushroom_block|red_mushroom_block|mushroom_stem|creaking_heart|turtle_egg|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
+    '\w+_coral(_(wall_)?fan|_block)?|weeping_vines|twisting_vines|pale_hanging_moss|bush|(short|tall)_dry_grass|' .
     '(small|medium|large)_amethyst_bud|beehive|bee_nest)$/D';
 
-    private const string SHEARS = '/^minecraft:(\w+_leaves(_flowered)?|short_grass|tall_grass|fern|large_fern|deadbush|vine|glow_lichen|seagrass|web|hanging_roots)$/D';
+    private const string SHEARS = '/^minecraft:(\w+_leaves(_flowered)?|short_grass|fern|deadbush|vine|web|hanging_roots|small_dripleaf_block|nether_sprouts|pale_hanging_moss|bush|(short|tall)_dry_grass)$/D';
 
-    private const string ORES = '/^minecraft:(\w*_ore|amethyst_cluster)$/D';
+    private const string ORES = '/^minecraft:\w*_ore$/D';
 
     private const array UNIFORM_BONUS = [
-        ItemIds::REDSTONE => [1, null],
-        ItemIds::GLOWSTONE_DUST => [1, 4],
-        ItemIds::PRISMARINE_CRYSTALS => [1, 5],
-        ItemIds::MELON_SLICE => [1, 9],
-        ItemIds::NETHER_WART => [1, null],
-        ItemIds::WHEAT_SEEDS => [2, null]
+        ItemIds::REDSTONE => null,
+        ItemIds::GLOWSTONE_DUST => 4,
+        ItemIds::MELON_SLICE => 9,
+        ItemIds::NETHER_WART => null,
+        ItemIds::SWEET_BERRIES => null
     ];
 
     private const array CROPS = [
@@ -75,23 +80,57 @@ class BlockLoot{
             return [];
         }
 
-        if($tool->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0 && preg_match(self::SILK_TOUCH, $name) === 1){
-            $self = self::itemOf($name);
-
-            if($self !== null){
-                return [$self];
-            }
-        }
-
-        if($tool->getId() === ItemIds::SHEARS && preg_match(self::SHEARS, $name) === 1){
-            $self = self::itemOf($name);
-
-            if($self !== null){
-                return [$self];
-            }
-        }
-
+        $toolType = ToolInfo::getType($tool->getId());
+        $silkTouch = $tool->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0;
         $fortune = $tool->getEnchantmentLevel(Enchantment::FORTUNE);
+
+        if($silkTouch){
+            if(InfestedBlocks::isInfested($block)){
+                return [new Item(InfestedBlocks::toHost($block)->getName())];
+            }
+
+            $self = match($name){
+                BlockIds::SNOW_LAYER => $block->getProperty(BlockProperties::HEIGHT) === 7 ?
+                    new Item(ItemIds::SNOW) : new Item(ItemIds::SNOW_LAYER, $block->getProperty(BlockProperties::HEIGHT) + 1),
+                BlockIds::SCULK_VEIN => self::multifaceItem($block),
+                default => preg_match(self::SILK_TOUCH, $name) === 1 ? self::itemOf($name) : null
+            };
+
+            if($self !== null){
+                return $self->getCount() > 0 ? [$self] : [];
+            }
+        }
+
+        if($toolType === "shears"){
+            $self = match($name){
+                BlockIds::TALL_GRASS => new Item(ItemIds::SHORT_GRASS, 2),
+                BlockIds::LARGE_FERN => new Item(ItemIds::FERN, 2),
+                BlockIds::SEAGRASS => new Item(ItemIds::SEAGRASS, $block->getProperty(BlockProperties::SEA_GRASS_TYPE) === "default" ? 1 : 2),
+                BlockIds::GLOW_LICHEN => self::multifaceItem($block),
+                default => preg_match(self::SHEARS, $name) === 1 ? self::itemOf($name) : null
+            };
+
+            if($self !== null){
+                return $self->getCount() > 0 ? [$self] : [];
+            }
+        }
+
+        if($name === BlockIds::WEB && $toolType !== "sword"){
+            return [];
+        }
+
+        if($name === BlockIds::AMETHYST_CLUSTER){
+            $count = $toolType === "pickaxe" ? 4 * self::oreMultiplier($fortune) : 2;
+            return [new Item(ItemIds::AMETHYST_SHARD, $count)];
+        }
+
+        if($name === BlockIds::DECORATED_POT && !$silkTouch && $toolType !== null && $toolType !== "shears"){
+            return [new Item(ItemIds::BRICK, 4)];
+        }
+
+        if($fortune > 0 && ($name === BlockIds::TWISTING_VINES || $name === BlockIds::WEEPING_VINES)){
+            return $fortune >= 3 || mt_rand() / mt_getrandmax() < (3 + 2 * $fortune) / 9 ? [new Item($name)] : [];
+        }
 
         if($name === BlockIds::GRAVEL || $name === BlockIds::GILDED_BLACKSTONE){
             $chance = self::FORTUNE_CHANCES[min($fortune, 3)];
@@ -120,9 +159,15 @@ class BlockLoot{
         $ore = preg_match(self::ORES, $name) === 1;
 
         foreach($drops as $index => $drop){
-            if($ore && !isset(self::UNIFORM_BONUS[$drop->getId()])){
-                $drops[$index] = $drop->setCount($drop->getCount() * (max(0, mt_rand(0, $fortune + 1) - 1) + 1));
-            }elseif(isset(self::UNIFORM_BONUS[$drop->getId()]) && !isset(self::CROPS[$name])){
+            $id = $drop->getId();
+
+            if($ore && $id !== ItemIds::REDSTONE){
+                $drops[$index] = $drop->setCount($drop->getCount() * self::oreMultiplier($fortune));
+            }elseif($id === ItemIds::RESIN_CLUMP && $name === BlockIds::CREAKING_HEART){
+                $drops[$index] = $drop->setCount($drop->getCount() + mt_rand(0, $fortune));
+            }elseif(array_key_exists($id, self::UNIFORM_BONUS) &&
+                ($id !== ItemIds::REDSTONE || $ore) &&
+                ($id !== ItemIds::NETHER_WART || $block->getProperty(BlockProperties::AGE) === 3)){
                 $drops[$index] = self::uniformBonus($drop, $fortune);
             }
         }
@@ -145,9 +190,17 @@ class BlockLoot{
         return $drops;
     }
 
+    private static function oreMultiplier(int $fortune) : int{
+        return $fortune === 0 ? 1 : max(0, mt_rand(0, $fortune + 1) - 1) + 1;
+    }
+
+    private static function multifaceItem(BlockState $block) : Item{
+        return new Item($block->getName(), substr_count(decbin($block->getProperty(BlockProperties::MULTI_FACE_DIRECTION_BITS)), "1"));
+    }
+
     private static function uniformBonus(Item $drop, int $fortune) : Item{
-        [$multiplier, $limit] = self::UNIFORM_BONUS[$drop->getId()];
-        $count = $drop->getCount() + mt_rand(0, $fortune * $multiplier);
+        $limit = self::UNIFORM_BONUS[$drop->getId()];
+        $count = $drop->getCount() + mt_rand(0, $fortune);
 
         return $drop->setCount($limit === null ? $count : min($limit, $count));
     }
@@ -176,6 +229,10 @@ class BlockLoot{
 
     private static function itemOf(string $blockName) : ?Item{
         $name = str_replace("minecraft:lit_", "minecraft:", $blockName);
+
+        if(preg_match('/_coral_wall_fan$/D', $name) === 1){
+            $name = substr($name, 0, -9) . "_fan";
+        }
 
         return Server::getInstance()->getItemTypeDictionary()->getRuntimeId($name) !== null ? new Item($name) : null;
     }

@@ -13,12 +13,14 @@ use RuntimeException;
 use UnexpectedValueException;
 
 use function ceil;
+use function decbin;
 use function dirname;
 use function file_get_contents;
 use function is_array;
 use function json_decode;
 use function mt_getrandmax;
 use function mt_rand;
+use function substr_count;
 
 use const JSON_THROW_ON_ERROR;
 use const PHP_INT_MAX;
@@ -131,8 +133,16 @@ class BlockBreakInfo{
             return [];
         }
 
-        if($block->getName() === BlockIds::SEA_PICKLE){
-            return [new Item(BlockIds::SEA_PICKLE, $block->getProperty(BlockProperties::CLUSTER_COUNT) + 1)];
+        $name = $block->getName();
+        $count = match($name){
+            BlockIds::SEA_PICKLE => $block->getProperty(BlockProperties::CLUSTER_COUNT) + 1,
+            BlockIds::PINK_PETALS, BlockIds::WILDFLOWERS, BlockIds::LEAF_LITTER => $block->getProperty(BlockProperties::GROWTH) + 1,
+            BlockIds::RESIN_CLUMP => substr_count(decbin($block->getProperty(BlockProperties::MULTI_FACE_DIRECTION_BITS)), "1"),
+            default => $block->hasProperty(BlockProperties::CANDLES) ? $block->getProperty(BlockProperties::CANDLES) + 1 : null
+        };
+
+        if($count !== null){
+            return $count > 0 ? [new Item($name, $count)] : [];
         }
 
         $candle = Cakes::getCandleId($block->getName());

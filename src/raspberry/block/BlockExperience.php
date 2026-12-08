@@ -25,12 +25,15 @@ class BlockExperience{
         "minecraft:deepslate_redstone_ore" => [1, 4],
         "minecraft:lit_deepslate_redstone_ore" => [1, 4],
         "minecraft:quartz_ore" => [2, 5],
-        "minecraft:nether_gold_ore" => [0, 1],
-        "minecraft:sculk" => [1, 1],
-        "minecraft:sculk_sensor" => [5, 5],
-        "minecraft:calibrated_sculk_sensor" => [5, 5],
-        "minecraft:sculk_shrieker" => [5, 5],
-        "minecraft:sculk_catalyst" => [5, 5]
+        "minecraft:nether_gold_ore" => [0, 1]
+    ];
+
+    private const array SCULK = [
+        BlockIds::SCULK => 1,
+        BlockIds::SCULK_SENSOR => 5,
+        BlockIds::CALIBRATED_SCULK_SENSOR => 5,
+        BlockIds::SCULK_SHRIEKER => 5,
+        BlockIds::SCULK_CATALYST => 5
     ];
 
     private function __construct(){
@@ -41,11 +44,17 @@ class BlockExperience{
             return 0;
         }
 
-        if($block->getName() === BlockIds::MOB_SPAWNER){
+        $name = $block->getName();
+
+        if($name === BlockIds::MOB_SPAWNER){
             return 15 + mt_rand(0, 14) + mt_rand(0, 14);
         }
 
-        $range = self::ORES[$block->getName()] ?? null;
+        if(isset(self::SCULK[$name])){
+            return self::SCULK[$name];
+        }
+
+        $range = self::ORES[$name] ?? null;
 
         return $range === null || !$harvested ? 0 : mt_rand($range[0], $range[1]);
     }
