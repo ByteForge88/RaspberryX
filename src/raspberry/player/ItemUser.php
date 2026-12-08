@@ -6,6 +6,7 @@ namespace raspberry\player;
 
 use raspberry\block\BlockCollision;
 
+use raspberry\entity\EntityIds;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\object\ThrownPotion;
@@ -78,6 +79,21 @@ class ItemUser{
     private const string PEARL_COOLDOWN = "ender_pearl";
     private const int PEARL_COOLDOWN_TICKS = 20;
 
+    private const int HORN_USE_TICKS = 20;
+    private const int HORN_COOLDOWN_TICKS = 140;
+
+    /** goat horn meta => sound */
+    private const array HORN_SOUNDS = [
+        LevelSoundEvent::HORN_CALL0,
+        LevelSoundEvent::HORN_CALL1,
+        LevelSoundEvent::HORN_CALL2,
+        LevelSoundEvent::HORN_CALL3,
+        LevelSoundEvent::HORN_CALL4,
+        LevelSoundEvent::HORN_CALL5,
+        LevelSoundEvent::HORN_CALL6,
+        LevelSoundEvent::HORN_CALL7
+    ];
+
     /** suspicious stew meta => effect, ticks */
     private const array STEW_EFFECTS = [
         0 => [Effect::NIGHT_VISION, 100], //poppy
@@ -124,6 +140,18 @@ class ItemUser{
     public function tick() : void{
         if($this->riptideTicks > 0 && --$this->riptideTicks === 0){
             $this->stopRiptide();
+        }
+
+        $using = $this->using;
+
+        if($using !== null && $using[1] === ItemIds::GOAT_HORN){
+            $inventory = $this->player->getInventory();
+
+            if($this->getTick() - $using[2] >= $using[3] || $inventory->getHeldSlot() !== $using[0] ||
+                $inventory->getItemInHand()->getId() !== ItemIds::GOAT_HORN || !$this->player->getGameMode()->allowsInteraction()){
+                $this->using = null;
+                $this->player->onUsingItemChanged();
+            }
         }
     }
 
@@ -223,6 +251,11 @@ class ItemUser{
             return;
         }
 
+        if($id === ItemIds::GOAT_HORN){
+            $this->blowHorn($held);
+            return;
+        }
+
         if($id === ItemIds::TRIDENT){
             if($held->getDamage() < $held->getMaxDurability() &&
                 ($held->getEnchantmentLevel(Enchantment::RIPTIDE) === 0 || $this->canRiptide()) &&
@@ -293,7 +326,7 @@ class ItemUser{
             return;
         }
 
-        if($action !== self::CONSUME || $using === null){
+        if($action !== self::CONSUME || $using === null || $using[1] === ItemIds::GOAT_HORN){
             return;
         }
 
@@ -630,11 +663,30 @@ class ItemUser{
         }
     }
 
+    private function blowHorn(Item $held) : void{
+        $sound = self::HORN_SOUNDS[$held->getMeta()] ?? null;
+
+        if($sound === null || $this->isCoolingDown(ItemIds::GOAT_HORN, 0)){
+            return;
+        }
+
+        $player = $this->player;
+        $this->using = [$player->getInventory()->getHeldSlot(), ItemIds::GOAT_HORN, $this->getTick(), self::HORN_USE_TICKS];
+        $this->startCooldown(ItemIds::GOAT_HORN, self::HORN_COOLDOWN_TICKS);
+        $player->onUsingItemChanged();
+
+        $eyes = $player->getEyePosition();
+        $packet = LevelSoundEventPacket::create($sound, $eyes->x, $eyes->y, $eyes->z);
+        $packet->entityType = EntityIds::PLAYER;
+        $packet->entityUniqueId = $player->getId();
+        $player->getWorld()->broadcastPacket($eyes->getFloorX(), $eyes->getFloorZ(), $packet);
+    }
+
     /**
-     * Whether items of $category cannot be used yet, a few ticks early since the clocks drift.
+     * Whether items of $category cannot be used yet, allowing for client clock drift.
      */
-    private function isCoolingDown(string $category) : bool{
-        return ($this->cooldowns[$category] ?? 0) - self::TICK_TOLERANCE > $this->getTick();
+    private function isCoolingDown(string $category, int $tolerance = self::TICK_TOLERANCE) : bool{
+        return ($this->cooldowns[$category] ?? 0) - $tolerance > $this->getTick();
     }
 
     private function startCooldown(string $category, int $ticks) : void{
