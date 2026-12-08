@@ -1129,7 +1129,7 @@ def recipes_json(version, tags, recipes):
 BLOCK_BREAKING_JSON = ROOT / "resources" / "vanilla" / "block_breaking.json"
 
 
-def drop(item, low=1, high=None, chance=1.0, states=None, binomial=None):
+def drop(item, low=1, high=None, chance=1.0, states=None, binomial=None, fortune_rolls=1, fortune_bonus=False):
     entry = {"item": "minecraft:" + item, "min": low, "max": low if high is None else high}
 
     if chance < 1.0:
@@ -1141,10 +1141,30 @@ def drop(item, low=1, high=None, chance=1.0, states=None, binomial=None):
     if binomial is not None:
         entry["binomial"] = binomial
 
+        if fortune_rolls != 1:
+            entry["fortune_rolls"] = fortune_rolls
+
+        if fortune_bonus:
+            entry["fortune_bonus"] = True
+
     return entry
 
 
+def crop_drops(planting_item, *mature):
+    return [drop(planting_item, states={"growth": growth}) for growth in range(7)] + [
+        dict(entry, states={"growth": 7}) for entry in mature
+    ]
+
+
+def stem_drops(seeds):
+    return [
+        drop(seeds, 0, 3, states={"growth": growth}, binomial=(growth + 1) / 15, fortune_rolls=0)
+        for growth in range(8)
+    ]
+
+
 NOTHING = []
+CROP_ROLL_CHANCE = 8 / 15
 
 BLOCK_RULES = [
     # never breakable in survival
@@ -1236,6 +1256,9 @@ BLOCK_RULES = [
     (r"^beacon$", 3, None, None, None),
 
     # wood
+    # Match crop stems before the wood rule.
+    (r"^melon_stem$", 0, None, None, stem_drops("melon_seeds")),
+    (r"^pumpkin_stem$", 0, None, None, stem_drops("pumpkin_seeds")),
     (r"^(stripped_)?\w+_(log|wood|stem|hyphae)$", 2, "axe", None, None),
     (r"^(stripped_)?bamboo_block$", 2, "axe", None, None),
     (r"^\w+_planks$|^bamboo_mosaic$", 2, "axe", None, None),
@@ -1307,13 +1330,20 @@ BLOCK_RULES = [
         drop("wheat_seeds", states={"growth": growth}) for growth in range(7)
     ] + [
         drop("wheat", states={"growth": 7}),
-        drop("wheat_seeds", 0, 3, states={"growth": 7}, binomial=8 / 15)
+        drop("wheat_seeds", 0, 3, states={"growth": 7}, binomial=CROP_ROLL_CHANCE)
     ]),
-    (r"^carrots$", 0, None, None, [drop("carrot"), drop("carrot", 0, 3, states={"growth": 7})]),
-    (r"^potatoes$", 0, None, None, [drop("potato"), drop("potato", 0, 3, states={"growth": 7})]),
-    (r"^beetroot$", 0, None, None, [drop("beetroot_seeds"), drop("beetroot", 1, 1, states={"growth": 7}), drop("beetroot_seeds", 0, 3, states={"growth": 7})]),
+    (r"^carrots$", 0, None, None, crop_drops("carrot",
+        drop("carrot", 1, 4, binomial=CROP_ROLL_CHANCE, fortune_bonus=True)
+    )),
+    (r"^potatoes$", 0, None, None, crop_drops("potato",
+        drop("potato", 1, 4, binomial=CROP_ROLL_CHANCE, fortune_bonus=True),
+        drop("poisonous_potato", chance=0.02)
+    )),
+    (r"^beetroot$", 0, None, None, crop_drops("beetroot_seeds",
+        drop("beetroot", 1, 2),
+        drop("beetroot_seeds", 0, 3, binomial=CROP_ROLL_CHANCE)
+    )),
     (r"^nether_wart$", 0, None, None, [drop("nether_wart"), drop("nether_wart", 1, 3, states={"age": 3})]),
-    (r"^(melon_stem|pumpkin_stem)$", 0, None, None, NOTHING),
     (r"^sweet_berry_bush$", 0, None, None, [drop("sweet_berries", 1, 2, states={"growth": 7})]),
     (r"^(torchflower_crop|pitcher_crop)$", 0, None, None, NOTHING),
     (r"^reeds$", 0, None, None, [drop("sugar_cane")]),

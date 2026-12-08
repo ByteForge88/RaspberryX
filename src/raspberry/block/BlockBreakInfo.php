@@ -37,11 +37,11 @@ class BlockBreakInfo{
 
     private ?string $tier;
 
-    /** @var list<array{item: string, min: int, max: int, chance?: float, states?: array<string, string|int|bool>, binomial?: float}> */
+    /** @var list<array{item: string, min: int, max: int, chance?: float, states?: array<string, string|int|bool>, binomial?: float, fortune_rolls?: int, fortune_bonus?: bool}> */
     private array $drops;
 
     /**
-     * @param list<array{item: string, min: int, max: int, chance?: float, states?: array<string, string|int|bool>, binomial?: float}> $drops
+     * @param list<array{item: string, min: int, max: int, chance?: float, states?: array<string, string|int|bool>, binomial?: float, fortune_rolls?: int, fortune_bonus?: bool}> $drops
      */
     public function __construct(float $hardness, ?string $tool, ?string $tier, array $drops){
         $this->hardness = $hardness;
@@ -156,12 +156,17 @@ class BlockBreakInfo{
 
             if(isset($entry["binomial"])){
                 $count = $entry["min"];
-                $trials = $entry["max"] - $count + $item->getEnchantmentLevel(Enchantment::FORTUNE);
+                $fortune = $item->getEnchantmentLevel(Enchantment::FORTUNE);
+                $trials = $entry["max"] - $count + $fortune * ($entry["fortune_rolls"] ?? 1);
 
                 for($i = 0; $i < $trials; ++$i){
                     if(mt_rand() / mt_getrandmax() < $entry["binomial"]){
                         ++$count;
                     }
+                }
+
+                if($fortune > 0 && ($entry["fortune_bonus"] ?? false)){
+                    $count += mt_rand(0, $fortune);
                 }
             }else{
                 $count = mt_rand($entry["min"], $entry["max"]);
