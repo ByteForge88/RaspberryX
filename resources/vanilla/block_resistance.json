@@ -856,6 +856,7 @@
     "minecraft:mossy_stone_brick_stairs": 6.0,
     "minecraft:mossy_stone_brick_wall": 6.0,
     "minecraft:mossy_stone_bricks": 6.0,
+    "minecraft:moving_block": 0.0,
     "minecraft:mud": 0.5,
     "minecraft:mud_brick_double_slab": 3.0,
     "minecraft:mud_brick_slab": 3.0,

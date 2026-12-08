@@ -12,6 +12,7 @@ use raspberry\item\enchantment\Enchantment;
 
 use JsonException;
 
+use function array_any;
 use function count;
 use function max;
 use function min;
@@ -23,7 +24,7 @@ use function str_replace;
 class BlockLoot{
 
     private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|grass_block|mycelium|podzol|crimson_nylium|warped_nylium|' .
-    '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|snow|stone|deepslate|web|campfire|soul_campfire|ender_chest|' .
+    '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|snow|stone|deepslate|web|campfire|soul_campfire|ender_chest|' .
     'brown_mushroom_block|red_mushroom_block|turtle_egg|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
     '(small|medium|large)_amethyst_bud|beehive|bee_nest)$/D';
 
@@ -54,7 +55,7 @@ class BlockLoot{
     private const array LEAF_CHANCES = [
         "0.05" => [0.05, 0.0625, 0.083333336, 0.1],
         "0.025" => [0.025, 0.027777778, 0.03125, 0.041666668, 0.1],
-        "0.02" => [0.02, 0.022222223, 0.025, 0.033333335, 0.1],
+        "0.02" => [0.02, 0.025, 0.033333335, 0.1],
         "0.005" => [0.005, 0.0055555557, 0.00625, 0.008333334, 0.025]
     ];
 
@@ -90,7 +91,7 @@ class BlockLoot{
         if($name === BlockIds::GRAVEL){
             $chance = self::FLINT_CHANCES[min($fortune, 3)];
 
-            return [new Item(mt_rand() / mt_getrandmax() < $chance ? ItemIds::FLINT : BlockIds::GRAVEL)];
+            return [new Item($chance === 1.0 || mt_rand() / mt_getrandmax() < $chance ? ItemIds::FLINT : BlockIds::GRAVEL)];
         }
 
         if($name === BlockIds::MELON_BLOCK){
@@ -119,7 +120,8 @@ class BlockLoot{
 
         $bonus = self::CROPS[$name] ?? null;
 
-        if($bonus !== null && $block->hasProperty(BlockProperties::GROWTH) && (int) $block->getProperty(BlockProperties::GROWTH) >= 7){
+        if($bonus !== null && $block->hasProperty(BlockProperties::GROWTH) && (int) $block->getProperty(BlockProperties::GROWTH) >= 7 &&
+            !array_any($info->getDropEntries(), static fn(array $entry) : bool => isset($entry["binomial"]))){
             $extra = 0;
 
             for($i = 0; $i < $fortune; ++$i){

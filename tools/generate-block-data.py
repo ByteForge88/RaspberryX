@@ -1118,7 +1118,7 @@ def recipes_json(version, tags, recipes):
 BLOCK_BREAKING_JSON = ROOT / "resources" / "vanilla" / "block_breaking.json"
 
 
-def drop(item, low=1, high=None, chance=1.0, states=None):
+def drop(item, low=1, high=None, chance=1.0, states=None, binomial=None):
     entry = {"item": "minecraft:" + item, "min": low, "max": low if high is None else high}
 
     if chance < 1.0:
@@ -1126,6 +1126,9 @@ def drop(item, low=1, high=None, chance=1.0, states=None):
 
     if states is not None:
         entry["states"] = states
+
+    if binomial is not None:
+        entry["binomial"] = binomial
 
     return entry
 
@@ -1288,7 +1291,13 @@ BLOCK_RULES = [
     # plants and small things that break at once
     (r"^(short_grass|tall_grass|fern|large_fern|short_dry_grass|tall_dry_grass|seagrass)$", 0, None, None, [drop("wheat_seeds", 1, 1, 0.125)]),
     (r"^deadbush$", 0, None, None, [drop("stick", 0, 2)]),
-    (r"^wheat$", 0, None, None, [drop("wheat_seeds"), drop("wheat", 1, 1, states={"growth": 7}), drop("wheat_seeds", 0, 3, states={"growth": 7})]),
+    # Mature Bedrock wheat rolls seeds three times, plus once per Fortune level.
+    (r"^wheat$", 0, None, None, [
+        drop("wheat_seeds", states={"growth": growth}) for growth in range(7)
+    ] + [
+        drop("wheat", states={"growth": 7}),
+        drop("wheat_seeds", 0, 3, states={"growth": 7}, binomial=8 / 15)
+    ]),
     (r"^carrots$", 0, None, None, [drop("carrot"), drop("carrot", 0, 3, states={"growth": 7})]),
     (r"^potatoes$", 0, None, None, [drop("potato"), drop("potato", 0, 3, states={"growth": 7})]),
     (r"^beetroot$", 0, None, None, [drop("beetroot_seeds"), drop("beetroot", 1, 1, states={"growth": 7}), drop("beetroot_seeds", 0, 3, states={"growth": 7})]),
@@ -1431,14 +1440,17 @@ def sign_item(path):
 
 def leaf_drops(path, items):
     wood = path.removesuffix("_leaves").removesuffix("_leaves_flowered")
+    if wood.endswith("_poplar"):
+        wood = "poplar"
+
     drops = []
 
-    for sapling in (wood + "_sapling", wood + "_propagule", "flowering_" + wood if path.endswith("_flowered") else wood):
+    for sapling in (wood + "_sapling", "flowering_" + wood if path.endswith("_flowered") else wood):
         if "minecraft:" + sapling in items and sapling != "leaves":
             drops.append(drop(sapling, 1, 1, 0.05))
             break
 
-    drops.append(drop("stick", 1, 2, 0.02))
+    drops.append(drop("stick", chance=0.02))
 
     if wood in ("oak", "dark_oak"):
         drops.append(drop("apple", 1, 1, 0.005))
