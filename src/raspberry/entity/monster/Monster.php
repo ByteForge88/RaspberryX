@@ -91,7 +91,7 @@ abstract class Monster extends Mob{
      * True when the monster went away, far from every player.
      */
     private function checkDespawn() : bool{
-        if($this->persistent){
+        if($this->persistent || $this->getNameTag() !== ""){
             $this->idleTicks = 0;
             return false;
         }

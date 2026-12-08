@@ -155,6 +155,7 @@ class Mooshroom extends Animal{
 
         $cow = new Cow($this->world, $this->position, $this->yaw);
         $cow->setHealth($this->getHealth());
+        $cow->setNameTag($this->getNameTag(), $this->isNameTagVisible());
         $this->close();
     }
 

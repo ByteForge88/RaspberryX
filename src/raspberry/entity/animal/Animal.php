@@ -125,12 +125,12 @@ abstract class Animal extends Mob{
     }
 
     public function getInteractText(Player $player) : string{
-        return $this->wantsFood($player) ? "action.interact.feed" : "";
+        return $this->wantsFood($player) ? "action.interact.feed" : parent::getInteractText($player);
     }
 
     public function onInteract(Player $player) : bool{
         if(!$this->wantsFood($player)){
-            return false;
+            return parent::onInteract($player);
         }
 
         if($this->baby){

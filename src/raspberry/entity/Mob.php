@@ -127,6 +127,10 @@ abstract class Mob extends Living{
     /** what the mob goes after, chosen by its target behaviors */
     protected ?Living $target = null;
 
+    private string $nameTag = "";
+
+    private bool $nameTagVisible = true;
+
     private int $ambientDelay;
 
     private ?Vector3 $lastSurroundingsPosition = null;
@@ -242,6 +246,24 @@ abstract class Mob extends Living{
 
     public function getVehicle() : ?Vehicle{
         return $this->vehicle;
+    }
+
+    public function getNameTag() : string{
+        return $this->nameTag;
+    }
+
+    public function isNameTagVisible() : bool{
+        return $this->nameTag !== "" && $this->nameTagVisible;
+    }
+
+    public function setNameTag(string $name, bool $visible = true) : void{
+        $visible = $name === "" || $visible;
+
+        if($this->nameTag !== $name || $this->nameTagVisible !== $visible){
+            $this->nameTag = $name;
+            $this->nameTagVisible = $visible;
+            $this->sendMetadata();
+        }
     }
 
     public function getLeashHolder() : Player|LeashKnot|null{
@@ -368,6 +390,8 @@ abstract class Mob extends Living{
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->isOnFire());
         $metadata->setFlag(EntityMetadata::FLAG_BREATHING, $this->isBreathing());
         $metadata->setFlag(EntityMetadata::FLAG_BABY, $this->baby);
+        $metadata->setFlag(EntityMetadata::FLAG_SHOW_NAME, $this->isNameTagVisible());
+        $metadata->setString(EntityMetadata::KEY_NAME, $this->nameTag);
         $metadata->setFlag(EntityMetadata::FLAG_LEASHED, $this->leashHolder !== null);
         $metadata->setLong(EntityMetadata::KEY_LEASH_HOLDER, $this->leashHolder?->getId() ?? -1);
         $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);
@@ -764,14 +788,27 @@ abstract class Mob extends Living{
      * A player used the item they hold on the mob. True when that did something.
      */
     public function onInteract(Player $player) : bool{
-        return false;
+        $name = self::getHeldNameTag($player);
+
+        if($name === null){
+            return false;
+        }
+
+        $this->setNameTag($name);
+        self::useUpHeld($player);
+        return true;
     }
 
     /**
      * What the button says on touch screens while $player looks at the mob, "" for no button.
      */
     public function getInteractText(Player $player) : string{
-        return "";
+        return self::getHeldNameTag($player) !== null ? "action.interact.name" : "";
+    }
+
+    private static function getHeldNameTag(Player $player) : ?string{
+        $held = $player->getInventory()->getItemInHand();
+        return $held->getId() === ItemIds::NAME_TAG ? $held->getCustomName() : null;
     }
 
     /**
@@ -814,6 +851,11 @@ abstract class Mob extends Living{
         $tag->setShort("Air", $this->air);
         $tag->setByte("IsBaby", $this->baby ? 1 : 0);
 
+        if($this->nameTag !== ""){
+            $tag->setString("CustomName", $this->nameTag);
+            $tag->setByte("ShowNameTag", $this->nameTagVisible ? 1 : 0);
+        }
+
         if($this->paidLead){
             $tag->setByte("DropLead", 1);
         }
@@ -842,6 +884,8 @@ abstract class Mob extends Living{
         $this->fireTicks = $tag->getShort("Fire", 0);
         $this->air = $tag->getShort("Air", self::MAX_AIR);
         $this->baby = $tag->getByte("IsBaby", 0) === 1;
+        $this->nameTag = $tag->getString("CustomName", "") ?? "";
+        $this->nameTagVisible = $tag->getByte("ShowNameTag", 1) === 1;
 
         $fence = $tag->getCompoundTag("LeashFence");
         [$x, $y, $z] = [$fence?->getInt("X"), $fence?->getInt("Y"), $fence?->getInt("Z")];

@@ -189,6 +189,7 @@ class Slime extends Monster{
 
             $child = new self($this->world, $this->position->add($offsetX, 0.5, $offsetZ), mt_rand() / mt_getrandmax() * 360.0, $size);
             $child->setPersistent($this->isPersistent());
+            $child->setNameTag($this->getNameTag(), false);
         }
     }
 

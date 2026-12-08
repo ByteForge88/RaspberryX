@@ -148,6 +148,7 @@ class Zombie extends Monster{
         }
 
         $mob->setBaby($this->baby);
+        $mob->setNameTag($this->getNameTag(), $this->isNameTagVisible());
 
         if($mob instanceof Monster){
             $mob->setPersistent($this->isPersistent());
