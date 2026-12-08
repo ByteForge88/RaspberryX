@@ -48,7 +48,7 @@ final class FireworkRocket extends Entity{
 
     private int $stars;
 
-    public function __construct(World $world, Vector3 $position, private Player $shooter, Item $item, float $yaw, float $pitch){
+    public function __construct(World $world, Vector3 $position, private Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true){
         $this->direction = Projectile::aimFromRotation($yaw, $pitch, 1.0, 0.0);
         $this->motion = Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
 
@@ -68,12 +68,16 @@ final class FireworkRocket extends Entity{
         $this->fireworks = (new CompoundTag())->setTag("Fireworks", (new CompoundTag())->setByte("Flight", $flight)->setTag("Explosions", $explosions));
         $this->stars = min(7, $explosions->count());
         $this->lifetime = 10 * ($flight + 1) + mt_rand(0, 5) + mt_rand(0, 6);
-        parent::__construct($world, $position);
+        parent::__construct($world, $position, $spawn);
         $this->setRotation(-$yaw, -$pitch);
     }
 
     public function getNetworkTypeId() : string{
         return EntityIds::FIREWORKS_ROCKET;
+    }
+
+    public function getOwner() : Player{
+        return $this->shooter;
     }
 
     public function getWidth() : float{

@@ -12,6 +12,8 @@ use raspberry\entity\ai\Behavior;
 use raspberry\entity\projectile\Projectile;
 use raspberry\entity\projectile\ThrownTrident;
 
+use raspberry\event\entity\ProjectileLaunchEvent;
+
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\ItemSerializer;
@@ -198,7 +200,11 @@ class Drowned extends Zombie{
         $dz = $target->z - $from->z;
         $flat = sqrt($dx * $dx + $dz * $dz);
 
-        new ThrownTrident($this->world, $from, Projectile::aim($dx, $dy + $flat * 0.2, $dz, 1.6, 14 - $difficulty * 4), $this);
+        $trident = new ThrownTrident($this->world, $from, Projectile::aim($dx, $dy + $flat * 0.2, $dz, 1.6, 14 - $difficulty * 4), $this, spawn: false);
+
+        if(!ProjectileLaunchEvent::launch($trident)){
+            return;
+        }
 
         $this->world->broadcastPacket($from->getFloorX(), $from->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::ITEM_TRIDENT_THROW, $from->x, $from->y, $from->z));
     }

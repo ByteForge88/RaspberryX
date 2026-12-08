@@ -12,6 +12,8 @@ use raspberry\entity\effect\Effect;
 use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\projectile\Projectile;
 
+use raspberry\event\entity\ProjectileLaunchEvent;
+
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\Potion;
@@ -235,7 +237,11 @@ class Witch extends Monster{
         $flat = sqrt($dx * $dx + $dz * $dz);
 
         $item = new Item(ItemIds::SPLASH_POTION, 1, $this->choosePotionFor($target, $flat));
-        new ThrownPotion($this->world, $from, $item, Projectile::aim($dx, $dy + $flat * 0.2, $dz, self::THROW_SPEED, self::THROW_SPREAD), $this);
+        $potion = new ThrownPotion($this->world, $from, $item, Projectile::aim($dx, $dy + $flat * 0.2, $dz, self::THROW_SPEED, self::THROW_SPREAD), $this, spawn: false);
+
+        if(!ProjectileLaunchEvent::launch($potion)){
+            return;
+        }
 
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $from->x, $from->y, $from->z);
         $packet->entityType = $this->getNetworkTypeId();

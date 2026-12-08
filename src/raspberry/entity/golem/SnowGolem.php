@@ -17,6 +17,7 @@ use raspberry\entity\projectile\Projectile;
 use raspberry\entity\projectile\Snowball;
 
 use raspberry\event\entity\EntityBlockChangeEvent;
+use raspberry\event\entity\ProjectileLaunchEvent;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -120,8 +121,9 @@ class SnowGolem extends Mob{
         $from = $this->getEyePosition()->add(0, -0.1, 0);
         $to = $target->getPosition()->add(0, $target->getHeight() / 2, 0);
         $motion = Projectile::aim($to->x - $from->x, $to->y - $from->y, $to->z - $from->z, Snowball::VELOCITY, 1.0);
-        new Snowball($this->world, $from, $motion, $this);
-        $this->playSound(LevelSoundEvent::SHOOT);
+        if(ProjectileLaunchEvent::launch(new Snowball($this->world, $from, $motion, $this, spawn: false))){
+            $this->playSound(LevelSoundEvent::SHOOT);
+        }
     }
 
     protected function getDrops(int $looting) : array{

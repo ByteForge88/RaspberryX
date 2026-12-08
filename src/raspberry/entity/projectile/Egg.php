@@ -20,8 +20,8 @@ use function mt_rand;
 
 class Egg extends Throwable{
 
-    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, private ClimateVariant $variant = ClimateVariant::TEMPERATE){
-        parent::__construct($world, $position, $motion, $owner);
+    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, private ClimateVariant $variant = ClimateVariant::TEMPERATE, bool $spawn = true){
+        parent::__construct($world, $position, $motion, $owner, $spawn);
     }
 
     public static function getVariant(string $itemId) : ?ClimateVariant{

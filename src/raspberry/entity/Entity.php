@@ -43,15 +43,30 @@ abstract class Entity{
 
     protected bool $closed = false;
 
+    private bool $addedToWorld = false;
+
     /** @var array<int, Player> players this entity is currently shown to, by runtime ID */
     protected array $viewers = [];
 
-    public function __construct(World $world, Vector3 $position){
+    public function __construct(World $world, Vector3 $position, bool $spawn = true){
         $this->id = self::nextRuntimeId();
         $this->world = $world;
         $this->position = $position instanceof Position ? $position->asVector3() : $position;
 
-        $world->addEntity($this);
+        if($spawn){
+            $this->spawn();
+        }
+    }
+
+    /** @internal */
+    public function spawn() : bool{
+        if($this->closed || $this->addedToWorld || $this->world->isClosed()){
+            return false;
+        }
+
+        $this->addedToWorld = true;
+        $this->world->addEntity($this);
+        return true;
     }
 
     public static function nextRuntimeId() : int{
@@ -202,7 +217,9 @@ abstract class Entity{
             $this->despawnFromAll();
             $this->world->removeEntity($this);
             $this->world = $world;
-            $world->addEntity($this);
+            if($this->addedToWorld){
+                $world->addEntity($this);
+            }
         }
 
         $this->setPosition($position);
@@ -217,7 +234,7 @@ abstract class Entity{
      * Shows this entity to a player.
      */
     public function spawnTo(Player $player) : void{
-        if($player === $this || $this->closed || isset($this->viewers[$player->getId()]) || !$this->isVisibleTo($player)){
+        if($player === $this || $this->closed || !$this->addedToWorld || isset($this->viewers[$player->getId()]) || !$this->isVisibleTo($player)){
             return;
         }
 
@@ -294,6 +311,11 @@ abstract class Entity{
 
     public function close() : void{
         if($this->closed){
+            return;
+        }
+
+        if(!$this->addedToWorld){
+            $this->closed = true;
             return;
         }
 

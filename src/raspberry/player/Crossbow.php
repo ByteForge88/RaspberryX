@@ -8,6 +8,8 @@ use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\FireworkRocket;
 use raspberry\entity\projectile\Projectile;
 
+use raspberry\event\entity\EntityShootBowEvent;
+
 use raspberry\inventory\Inventory;
 
 use raspberry\item\Item;
@@ -20,6 +22,7 @@ use raspberry\nbt\NbtException;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
+use function array_any;
 use function min;
 
 final class Crossbow{
@@ -89,34 +92,59 @@ final class Crossbow{
     }
 
     public static function shoot(Player $player, Item $crossbow, Item $ammo) : void{
-        $creative = $player->getGameMode()->hasInstantBuild();
+        $mode = $player->getGameMode();
+        $creative = $mode->hasInstantBuild();
         $rocket = $ammo->getId() === ItemIds::FIREWORK_ROCKET;
         $shots = $ammo->getCount() === 3 ? 3 : 1;
         $angles = $shots === 3 ? [0.0, -10.0, 10.0] : [0.0];
         $eyes = $player->getEyePosition();
         $world = $player->getWorld();
-
-        $crossbow->getExtraTags()->removeTag(self::CHARGED_ITEM);
-        $player->getInventory()->setItemInHand($creative ? $crossbow : $player->wearItem($crossbow, $shots * ($rocket ? 3 : 1)));
+        $inventory = $player->getInventory();
+        $slot = $inventory->getHeldSlot();
+        $projectiles = [];
+        $allowed = true;
 
         foreach($angles as $angle){
             $yaw = $player->getYaw() + $angle;
             $pitch = $player->getPitch();
 
             if($rocket){
-                new FireworkRocket($world, $eyes, $player, $ammo, $yaw, $pitch);
-                continue;
+                $projectile = new FireworkRocket($world, $eyes, $player, $ammo, $yaw, $pitch, spawn: false);
+            }else{
+                $motion = Projectile::aimFromRotation($yaw, $pitch, 3.15, 1.0);
+                $projectile = new Arrow($world, $eyes, $motion, $player, $creative || $angle !== 0.0 ? Arrow::PICKUP_CREATIVE : Arrow::PICKUP_ANY, spawn: false);
+                $projectile->setCrossbowShot($crossbow->getEnchantmentLevel(Enchantment::PIERCING));
+
+                if($ammo->getMeta() > 0){
+                    $projectile->setPotion($ammo->getMeta() - 1, allowWater: true);
+                }
             }
 
-            $motion = Projectile::aimFromRotation($yaw, $pitch, 3.15, 1.0);
-            $arrow = new Arrow($world, $eyes, $motion, $player, $creative || $angle !== 0.0 ? Arrow::PICKUP_CREATIVE : Arrow::PICKUP_ANY);
-            $arrow->setCrossbowShot($crossbow->getEnchantmentLevel(Enchantment::PIERCING));
+            $projectiles[] = $projectile;
 
-            if($ammo->getMeta() > 0){
-                $arrow->setPotion($ammo->getMeta() - 1, allowWater: true);
+            if(!EntityShootBowEvent::canShoot($player, $crossbow, $projectile, 1.0)){
+                $allowed = false;
+                break;
             }
         }
 
+        if(!$allowed || $player->isClosed() || $player->isDead() || $player->getWorld() !== $world || $player->getGameMode() !== $mode ||
+            $world->isClosed() || $inventory->getHeldSlot() !== $slot || !$crossbow->equals($inventory->getItemInHand()) ||
+            array_any($projectiles, static fn(Arrow|FireworkRocket $projectile) : bool => $projectile->isClosed() || $projectile->getWorld() !== $world)){
+            foreach($projectiles as $projectile){
+                $projectile->close();
+            }
+
+            $player->getNetworkSession()->resendHeldItem();
+            return;
+        }
+
+        foreach($projectiles as $projectile){
+            $projectile->spawn();
+        }
+
+        $crossbow->getExtraTags()->removeTag(self::CHARGED_ITEM);
+        $inventory->setItemInHand($creative ? $crossbow : $player->wearItem($crossbow, $shots * ($rocket ? 3 : 1)));
         self::playSound($player, LevelSoundEvent::CROSSBOW_SHOOT);
     }
 

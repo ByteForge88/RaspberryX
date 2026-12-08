@@ -20,9 +20,21 @@ class Snowball extends Throwable{
 
     private const int IMPACT_PARTICLES = 6;
 
-    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner){
-        parent::__construct($world, $position, $motion, $owner);
+    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, bool $spawn = true){
+        parent::__construct($world, $position, $motion, $owner, false);
+
+        if($spawn){
+            $this->spawn();
+        }
+    }
+
+    public function spawn() : bool{
+        if(!parent::spawn()){
+            return false;
+        }
+
         $this->updateViewers();
+        return true;
     }
 
     public function getNetworkTypeId() : string{

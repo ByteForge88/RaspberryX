@@ -28,6 +28,7 @@ use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
 
 use raspberry\event\block\BlockIgniteEvent;
+use raspberry\event\entity\ProjectileLaunchEvent;
 
 use raspberry\inventory\ArmorInventory;
 
@@ -162,7 +163,7 @@ class Dispensing{
         $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_CLICK_FAIL, $x + 0.5, $y + 0.5, $z + 0.5, 1200));
     }
 
-    private static function shootProjectile(World $world, Dispenser $dispenser, Item $item, int $facing, ?ClimateVariant $egg) : Item{
+    private static function shootProjectile(World $world, Dispenser $dispenser, Item $item, int $facing, ?ClimateVariant $egg) : ?Item{
         [$dx, $dy, $dz] = Facing::offset($facing);
         $id = $item->getId();
         $lift = $dy === 0 && $id !== ItemIds::FIRE_CHARGE;
@@ -179,24 +180,24 @@ class Dispensing{
         if($id === ItemIds::ARROW){
             $spread = self::ARROW_SPREAD;
             $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
-            $arrow = new Arrow($world, $position, $motion, null, Arrow::PICKUP_ANY);
+            $projectile = new Arrow($world, $position, $motion, null, Arrow::PICKUP_ANY, spawn: false);
 
             if($item->getMeta() > 0){
-                $arrow->setPotion($item->getMeta() - 1, allowWater: true);
+                $projectile->setPotion($item->getMeta() - 1, allowWater: true);
             }
         }elseif($egg !== null){
-            new Egg($world, $position, $motion, null, $egg);
+            $projectile = new Egg($world, $position, $motion, null, $egg, spawn: false);
         }elseif($id === ItemIds::EXPERIENCE_BOTTLE){
-            new ExperienceBottle($world, $position, $motion, null);
+            $projectile = new ExperienceBottle($world, $position, $motion, null, spawn: false);
         }elseif($id === ItemIds::FIRE_CHARGE){
             $spread = self::FIRE_CHARGE_SPREAD;
             $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
-            new SmallFireball($world, $position, $motion, null);
+            $projectile = new SmallFireball($world, $position, $motion, null, spawn: false);
         }else{
-            new Snowball($world, $position, $motion, null);
+            $projectile = new Snowball($world, $position, $motion, null, spawn: false);
         }
 
-        return $item->setCount($item->getCount() - 1);
+        return ProjectileLaunchEvent::launch($projectile, $dispenser) ? $item->setCount($item->getCount() - 1) : null;
     }
 
     private static function projectileSpread(float $spread) : float{
@@ -207,16 +208,15 @@ class Dispensing{
     /**
      * Potions fly out much faster than a player throws them.
      */
-    private static function shootPotion(World $world, Dispenser $dispenser, Item $item, int $facing) : Item{
+    private static function shootPotion(World $world, Dispenser $dispenser, Item $item, int $facing) : ?Item{
         [$dx, $dy, $dz] = Facing::offset($facing);
         $speed = 1.375;
         $spread = 0.0075 * 3.0;
         $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.5 + 0.7 * $dy + ($dy === 0 ? 0.1 : 0.0), $dispenser->getZ() + 0.5 + 0.7 * $dz);
         $motion = new Vector3(($dx + self::triangle($spread)) * $speed, ($dy + ($dy === 0 ? 0.1 : 0.0) + self::triangle($spread)) * $speed, ($dz + self::triangle($spread)) * $speed);
 
-        new ThrownPotion($world, $position, $item, $motion, null);
-
-        return $item->setCount($item->getCount() - 1);
+        $potion = new ThrownPotion($world, $position, $item, $motion, null, spawn: false);
+        return ProjectileLaunchEvent::launch($potion, $dispenser) ? $item->setCount($item->getCount() - 1) : null;
     }
 
     private static function dropOne(World $world, Dispenser $dispenser, Item $item, int $facing) : Item{

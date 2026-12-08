@@ -35,4 +35,5 @@ interface Rideable{
     public function removePassenger(Player $player, ?Vector3 $at = null, bool $immediate = false) : void;
 
     public function sendLinksTo(Player $viewer) : void;
+
 }

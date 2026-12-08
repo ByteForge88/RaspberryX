@@ -60,9 +60,9 @@ class ThrownTrident extends Projectile{
 
     private ?string $ownerXuid;
 
-    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, private ?Item $item = null, private bool $creative = false){
+    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, private ?Item $item = null, private bool $creative = false, bool $spawn = true){
         $this->ownerXuid = $owner instanceof Player ? $owner->getXuid() : null;
-        parent::__construct($world, $position, $motion, $owner);
+        parent::__construct($world, $position, $motion, $owner, $spawn);
     }
 
     public static function fromSave(World $world, CompoundTag $tag) : ?self{

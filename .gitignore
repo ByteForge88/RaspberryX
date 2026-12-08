@@ -2,9 +2,6 @@
 vendor/*
 native/target/*
 bin/*
-worlds/*
-data/server-identity.pem
 RaspberryX.phar
 release/*
 .RaspberryX-build-*.phar
-server.log

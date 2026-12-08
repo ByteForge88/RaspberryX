@@ -88,10 +88,10 @@ class Arrow extends Projectile{
 
     private int $shake = 0;
 
-    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Living $owner, int $pickup = self::PICKUP_NONE){
+    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Living $owner, int $pickup = self::PICKUP_NONE, bool $spawn = true){
         $this->pickup = $pickup;
 
-        parent::__construct($world, $position, $motion, $owner);
+        parent::__construct($world, $position, $motion, $owner, $spawn);
     }
 
     public function getNetworkTypeId() : string{

@@ -61,12 +61,12 @@ class ThrownPotion extends Entity{
 
     private bool $viewersUpdated = false;
 
-    public function __construct(World $world, Vector3 $position, Item $potion, Vector3 $motion, ?Living $owner){
+    public function __construct(World $world, Vector3 $position, Item $potion, Vector3 $motion, ?Living $owner, bool $spawn = true){
         $this->potion = (clone $potion)->setCount(1);
         $this->motion = $motion;
         $this->owner = $owner;
 
-        parent::__construct($world, $position);
+        parent::__construct($world, $position, $spawn);
     }
 
     public function getNetworkTypeId() : string{
@@ -83,6 +83,10 @@ class ThrownPotion extends Entity{
 
     public function getMotion() : Vector3{
         return $this->motion;
+    }
+
+    public function setMotion(Vector3 $motion) : void{
+        $this->motion = $motion;
     }
 
     public function getOwner() : ?Living{

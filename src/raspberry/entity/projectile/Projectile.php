@@ -64,11 +64,11 @@ abstract class Projectile extends Entity{
 
     private bool $viewersUpdated = false;
 
-    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner){
+    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, bool $spawn = true){
         $this->motion = $motion;
         $this->owner = $owner;
 
-        parent::__construct($world, $position);
+        parent::__construct($world, $position, $spawn);
 
         $this->updateRotation();
     }

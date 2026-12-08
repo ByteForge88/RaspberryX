@@ -12,6 +12,8 @@ use raspberry\entity\ai\Behavior;
 use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\Projectile;
 
+use raspberry\event\entity\EntityShootBowEvent;
+
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 
@@ -139,9 +141,14 @@ class Skeleton extends Monster{
         $dz = $target->z - $from->z;
         $flat = sqrt($dx * $dx + $dz * $dz);
 
-        $arrow = new Arrow($this->world, $from, Projectile::aim($dx, $dy + $flat * 0.2, $dz, 1.6, 14 - $difficulty * 4), $this);
+        $arrow = new Arrow($this->world, $from, Projectile::aim($dx, $dy + $flat * 0.2, $dz, 1.6, 14 - $difficulty * 4), $this, spawn: false);
         $arrow->setBaseDamage($power * 2.0 + $difficulty * 0.11 + (mt_rand() / mt_getrandmax() - mt_rand() / mt_getrandmax()) * 0.57425);
         $arrow->setPotion($this->getArrowPotion());
+
+        if(!EntityShootBowEvent::canShoot($this, $this->getHeldItem() ?? new Item(ItemIds::BOW), $arrow, 1.0) || !$arrow->spawn()){
+            $arrow->close();
+            return;
+        }
 
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::BOW, $from->x, $from->y, $from->z);
         $packet->entityType = $this->getNetworkTypeId();

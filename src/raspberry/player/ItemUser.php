@@ -21,6 +21,8 @@ use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
 use raspberry\entity\projectile\ThrownTrident;
 
+use raspberry\event\entity\EntityShootBowEvent;
+use raspberry\event\entity\ProjectileLaunchEvent;
 use raspberry\event\player\PlayerItemUseEvent;
 use raspberry\event\player\PlayerItemConsumeEvent;
 
@@ -510,7 +512,11 @@ class ItemUser{
         $motion = new Vector3(-sin($yaw) * cos($pitch) * self::THROW_SPEED, -sin($pitch) * self::THROW_SPEED, cos($yaw) * cos($pitch) * self::THROW_SPEED);
         $eyes = $player->getEyePosition();
 
-        new ThrownPotion($player->getWorld(), new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z), $held, $motion, $player);
+        $potion = new ThrownPotion($player->getWorld(), new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z), $held, $motion, $player, spawn: false);
+
+        if(!$this->launchThrownItem($potion)){
+            return;
+        }
 
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $eyes->x, $eyes->y, $eyes->z);
         $packet->entityType = "minecraft:player";
@@ -529,13 +535,9 @@ class ItemUser{
         $player = $this->player;
         $id = $held->getId();
 
-        if($id === ItemIds::ENDER_PEARL){
-            if($this->isCoolingDown(self::PEARL_COOLDOWN)){
-                $player->getNetworkSession()->resendHeldItem();
-                return;
-            }
-
-            $this->startCooldown(self::PEARL_COOLDOWN, self::PEARL_COOLDOWN_TICKS);
+        if($id === ItemIds::ENDER_PEARL && $this->isCoolingDown(self::PEARL_COOLDOWN)){
+            $player->getNetworkSession()->resendHeldItem();
+            return;
         }
 
         $eyes = $player->getEyePosition();
@@ -544,12 +546,20 @@ class ItemUser{
             ? Projectile::aimFromRotation($player->getYaw(), $player->getPitch() + ExperienceBottle::ANGLE_OFFSET, ExperienceBottle::VELOCITY, 0.0)
             : Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), $id === ItemIds::ENDER_PEARL ? EnderPearl::VELOCITY : Throwable::VELOCITY, 1.0);
 
-        match($id){
-            ItemIds::SNOWBALL => new Snowball($player->getWorld(), $position, $motion, $player),
-            ItemIds::ENDER_PEARL => new EnderPearl($player->getWorld(), $position, $motion, $player),
-            ItemIds::EXPERIENCE_BOTTLE => new ExperienceBottle($player->getWorld(), $position, $motion, $player),
-            default => new Egg($player->getWorld(), $position, $motion, $player, Egg::getVariant($id) ?? ClimateVariant::TEMPERATE)
+        $projectile = match($id){
+            ItemIds::SNOWBALL => new Snowball($player->getWorld(), $position, $motion, $player, spawn: false),
+            ItemIds::ENDER_PEARL => new EnderPearl($player->getWorld(), $position, $motion, $player, spawn: false),
+            ItemIds::EXPERIENCE_BOTTLE => new ExperienceBottle($player->getWorld(), $position, $motion, $player, spawn: false),
+            default => new Egg($player->getWorld(), $position, $motion, $player, Egg::getVariant($id) ?? ClimateVariant::TEMPERATE, spawn: false)
         };
+
+        if(!$this->launchThrownItem($projectile)){
+            return;
+        }
+
+        if($id === ItemIds::ENDER_PEARL){
+            $this->startCooldown(self::PEARL_COOLDOWN, self::PEARL_COOLDOWN_TICKS);
+        }
 
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $eyes->x, $eyes->y, $eyes->z);
         $packet->entityType = "minecraft:player";
@@ -614,12 +624,15 @@ class ItemUser{
 
     private function shootBow(int $ticks) : void{
         $player = $this->player;
-        $bow = $player->getInventory()->getItemInHand();
+        $inventory = $player->getInventory();
+        $slot = $inventory->getHeldSlot();
+        $bow = $inventory->getItemInHand();
         $power = self::getBowPower($ticks);
         $found = $this->findArrow();
-        $creative = $player->getGameMode()->hasInstantBuild();
+        $mode = $player->getGameMode();
+        $creative = $mode->hasInstantBuild();
 
-        if($bow->getId() !== ItemIds::BOW || $power < 0.1 || ($found === null && !$creative)){
+        if($player->isDead() || !$mode->allowsInteraction() || $bow->getId() !== ItemIds::BOW || $power < 0.1 || ($found === null && !$creative)){
             return;
         }
 
@@ -629,7 +642,7 @@ class ItemUser{
 
         $eyes = $player->getEyePosition();
         $motion = Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), $power * 3.0, 1.0);
-        $shot = new Arrow($player->getWorld(), new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z), $motion, $player, $infinite ? Arrow::PICKUP_CREATIVE : Arrow::PICKUP_ANY);
+        $shot = new Arrow($player->getWorld(), new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z), $motion, $player, $infinite ? Arrow::PICKUP_CREATIVE : Arrow::PICKUP_ANY, spawn: false);
 
         $shot->setCritical($power >= 1.0);
 
@@ -645,6 +658,20 @@ class ItemUser{
 
         $shot->setPunch($bow->getEnchantmentLevel(Enchantment::PUNCH));
         $shot->setBurning($bow->getEnchantmentLevel(Enchantment::FLAME) > 0);
+
+        if(!EntityShootBowEvent::canShoot($player, $bow, $shot, $power) || $player->getGameMode() !== $mode ||
+            $slot !== $inventory->getHeldSlot() || !$bow->equals($inventory->getItemInHand()) ||
+            ($found !== null && !$arrow->equals($found[0]->getItem($found[1]))) || !$shot->spawn()){
+            $shot->close();
+            $session = $player->getNetworkSession();
+            $session->resendHeldItem();
+
+            if($found !== null && !$infinite){
+                $session->getInventoryManager()?->sendSlot($found[0], $found[1]);
+            }
+
+            return;
+        }
 
         $packet = LevelSoundEventPacket::create(LevelSoundEvent::BOW, $eyes->x, $eyes->y, $eyes->z);
         $packet->entityType = "minecraft:player";
@@ -720,13 +747,34 @@ class ItemUser{
         $eyes = $player->getEyePosition()->add(0.0, -0.1, 0.0);
         $motion = Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), 4.0, 1.0);
 
-        new ThrownTrident($player->getWorld(), $eyes, $motion, $player, $trident, $creative);
+        $projectile = new ThrownTrident($player->getWorld(), $eyes, $motion, $player, $trident, $creative, spawn: false);
+
+        if(!$this->launchThrownItem($projectile)){
+            return;
+        }
 
         if(!$creative){
             $player->getInventory()->setItemInHand(Item::air());
         }
 
         $this->playSound(LevelSoundEvent::ITEM_TRIDENT_THROW);
+    }
+
+    private function launchThrownItem(Projectile|ThrownPotion $projectile) : bool{
+        $player = $this->player;
+        $inventory = $player->getInventory();
+        $slot = $inventory->getHeldSlot();
+        $held = $inventory->getItemInHand();
+        $mode = $player->getGameMode();
+
+        if(ProjectileLaunchEvent::canLaunch($projectile) && $player->getGameMode() === $mode &&
+            $slot === $inventory->getHeldSlot() && $held->equals($inventory->getItemInHand()) && $projectile->spawn()){
+            return true;
+        }
+
+        $projectile->close();
+        $player->getNetworkSession()->resendHeldItem();
+        return false;
     }
 
     /**
