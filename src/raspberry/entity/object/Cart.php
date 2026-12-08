@@ -15,6 +15,7 @@ use raspberry\entity\Mob;
 use raspberry\entity\Vehicle;
 
 use raspberry\item\Item;
+use raspberry\item\ItemIds;
 
 use raspberry\math\Vector3;
 
@@ -58,6 +59,14 @@ abstract class Cart extends Vehicle{
 
     protected const float SEAT_Y = -0.2;
 
+    /** @var array<string, class-string<Cart>> */
+    private const array ITEMS = [
+        ItemIds::MINECART => Minecart::class,
+        ItemIds::CHEST_MINECART => ChestMinecart::class,
+        ItemIds::HOPPER_MINECART => HopperMinecart::class,
+        ItemIds::TNT_MINECART => TNTMinecart::class
+    ];
+
     private const float GRAVITY = 0.04;
     private const float GRAVITY_IN_WATER = 0.005;
 
@@ -85,6 +94,11 @@ abstract class Cart extends Vehicle{
         $this->yaw = $yaw;
 
         parent::__construct($world, $position);
+    }
+
+    /** @return class-string<Cart>|null */
+    public static function getClassForItem(string $itemId) : ?string{
+        return self::ITEMS[$itemId] ?? null;
     }
 
     public static function place(World $world, int $x, int $y, int $z, BlockState $rail) : static{

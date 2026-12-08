@@ -15,6 +15,9 @@ use raspberry\block\redstone\RedstoneUpdater;
 use raspberry\entity\Mob;
 use raspberry\entity\monster\Skeleton;
 use raspberry\entity\monster\Zombie;
+use raspberry\entity\object\Boat;
+use raspberry\entity\object\Cart;
+use raspberry\entity\object\ChestBoat;
 use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\Egg;
@@ -95,6 +98,11 @@ class Dispensing{
             return null;
         }
 
+        $cart = Cart::getClassForItem($id);
+        $chestVariant = ChestBoat::variantOf($id);
+        $boatVariant = $chestVariant ?? Boat::variantOf($id);
+        $boat = $chestVariant !== null ? ChestBoat::class : Boat::class;
+
         $result = match(true){
             $id === ItemIds::CARVED_PUMPKIN, preg_match('/^minecraft:(\w+_head|\w+_skull)$/D', $id) === 1 => self::equip($world, $item, $x, $y, $z),
             ArmorInventory::getSlotFor($id) !== null => self::equip($world, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
@@ -105,6 +113,8 @@ class Dispensing{
             $id === ItemIds::FLINT_AND_STEEL => self::ignite($world, $dispenser, $item, $x, $y, $z),
             $shootsProjectile => self::shootProjectile($world, $dispenser, $item, $facing, $egg),
             $id === ItemIds::SPLASH_POTION, $id === ItemIds::LINGERING_POTION => self::shootPotion($world, $dispenser, $item, $facing),
+            $cart !== null && self::placeCart($world, $x, $y, $z, $facing, $cart),
+            $boatVariant !== null && self::placeBoat($world, $x, $y, $z, $facing, $boat, $boatVariant) => $item->setCount($item->getCount() - 1),
             default => self::dropOne($world, $dispenser, $item, $facing)
         };
 
@@ -211,6 +221,53 @@ class Dispensing{
         self::drop($world, $dispenser->getX(), $dispenser->getY(), $dispenser->getZ(), (clone $item)->setCount(1), $facing);
 
         return $item->setCount($item->getCount() - 1);
+    }
+
+    /** @param class-string<Cart> $cart */
+    private static function placeCart(World $world, int $x, int $y, int $z, int $facing, string $cart) : bool{
+        $target = $world->getBlock($x, $y, $z)->getName();
+
+        if(!Rails::isRail($target)){
+            if($target !== BlockIds::AIR || !Rails::isRailAt($world, $x, $y - 1, $z)){
+                return false;
+            }
+
+            --$y;
+        }
+
+        [$dx, , $dz] = Facing::offset($facing);
+        new $cart($world, new Vector3($x + 0.5 + 0.125 * $dx, $y + 0.15, $z + 0.5 + 0.125 * $dz));
+        return true;
+    }
+
+    /** @param class-string<Boat> $boat */
+    private static function placeBoat(World $world, int $x, int $y, int $z, int $facing, string $boat, int $variant) : bool{
+        $target = $world->getBlock($x, $y, $z);
+
+        if(!LiquidEngine::isWater($target) && ($target->getName() !== BlockIds::AIR || $y === Chunk::MIN_Y || !LiquidEngine::isWater($world->getBlock($x, $y - 1, $z)))){
+            return false;
+        }
+
+        [$dx, , $dz] = Facing::offset($facing);
+
+        //downward launches start with the hull below the dispenser and slightly south of its center
+        $position = $facing === Facing::DOWN
+            ? new Vector3($x + 0.5, $y + 1.0 - Boat::HEIGHT, $z + 0.7)
+            : new Vector3($x + 0.5 + 0.5 * $dx, $y + 0.925, $z + 0.5 + 0.5 * $dz);
+
+        if(!$world->isChunkLoaded($position->getChunkX(), $position->getChunkZ())){
+            return false;
+        }
+
+        $yaw = match($facing){
+            Facing::NORTH => -90.0,
+            Facing::SOUTH => 90.0,
+            Facing::WEST => -180.0,
+            default => 0.0
+        };
+
+        new $boat($world, $position, $yaw, $variant);
+        return true;
     }
 
     /**

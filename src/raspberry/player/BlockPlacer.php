@@ -44,12 +44,8 @@ use raspberry\entity\EntityFactory;
 use raspberry\entity\object\Boat;
 use raspberry\entity\object\Cart;
 use raspberry\entity\object\ChestBoat;
-use raspberry\entity\object\ChestMinecart;
-use raspberry\entity\object\HopperMinecart;
 use raspberry\entity\object\LeashKnot;
-use raspberry\entity\object\Minecart;
 use raspberry\entity\object\Painting;
-use raspberry\entity\object\TNTMinecart;
 
 use raspberry\event\block\BlockPlaceEvent;
 use raspberry\event\block\SignChangeEvent;
@@ -100,14 +96,6 @@ class BlockPlacer{
 
     /** two blocks tall plants (doors are found by their hinge) */
     private const string TALL = '/^minecraft:(tall_grass|large_fern|sunflower|lilac|rose_bush|peony|pitcher_plant|small_dripleaf_block)$/D';
-
-    /** @var array<string, class-string<Cart>> */
-    private const array CARTS = [
-        ItemIds::MINECART => Minecart::class,
-        ItemIds::CHEST_MINECART => ChestMinecart::class,
-        ItemIds::HOPPER_MINECART => HopperMinecart::class,
-        ItemIds::TNT_MINECART => TNTMinecart::class
-    ];
 
     /** sign text colors of the dyes, as RGB (black text is pure black) */
     private const array DYE_COLORS = [
@@ -290,7 +278,7 @@ class BlockPlacer{
             return;
         }
 
-        $cart = self::CARTS[$held->getId()] ?? null;
+        $cart = Cart::getClassForItem($held->getId());
 
         if($cart !== null){
             if(Rails::isRail($clicked->getName())){
