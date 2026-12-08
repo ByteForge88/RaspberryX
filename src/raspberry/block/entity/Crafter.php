@@ -139,7 +139,7 @@ class Crafter extends ContainerBlockEntity{
         $block = $world->getBlock($x, $y, $z);
         $facing = Facing::fromName(explode("_", (string) $block->getProperty(BlockProperties::ORIENTATION))[0]);
         [$dx, $dy, $dz] = Facing::offset($facing);
-        $target = Hopper::getContainer($world, $x + $dx, $y + $dy, $z + $dz);
+        $target = Hopper::getTransferTarget($world, $x + $dx, $y + $dy, $z + $dz);
 
         //the empty buckets of a cake are outputs of the recipe too
         foreach($recipe->getOutput() as $output){

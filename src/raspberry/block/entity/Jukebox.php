@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry\block\entity;
 
+use raspberry\inventory\Inventory;
+
 use raspberry\item\Item;
 use raspberry\item\ItemSerializer;
 
@@ -12,49 +14,49 @@ use raspberry\math\Vector3;
 use raspberry\nbt\NbtException;
 use raspberry\nbt\tag\CompoundTag;
 
-use raspberry\network\mcpe\protocol\StopSoundPacket;
-use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
-use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
-
 use raspberry\world\World;
 
-use function substr;
+class Jukebox extends BlockEntity implements TickableBlockEntity{
 
-class Jukebox extends BlockEntity{
-
-    private const DISCS = [
-        "minecraft:music_disc_13" => [LevelSoundEvent::RECORD_13, 1],
-        "minecraft:music_disc_cat" => [LevelSoundEvent::RECORD_CAT, 2],
-        "minecraft:music_disc_blocks" => [LevelSoundEvent::RECORD_BLOCKS, 3],
-        "minecraft:music_disc_chirp" => [LevelSoundEvent::RECORD_CHIRP, 4],
-        "minecraft:music_disc_far" => [LevelSoundEvent::RECORD_FAR, 5],
-        "minecraft:music_disc_mall" => [LevelSoundEvent::RECORD_MALL, 6],
-        "minecraft:music_disc_mellohi" => [LevelSoundEvent::RECORD_MELLOHI, 7],
-        "minecraft:music_disc_stal" => [LevelSoundEvent::RECORD_STAL, 8],
-        "minecraft:music_disc_strad" => [LevelSoundEvent::RECORD_STRAD, 9],
-        "minecraft:music_disc_ward" => [LevelSoundEvent::RECORD_WARD, 10],
-        "minecraft:music_disc_11" => [LevelSoundEvent::RECORD_11, 11],
-        "minecraft:music_disc_wait" => [LevelSoundEvent::RECORD_WAIT, 12],
-        "minecraft:music_disc_pigstep" => [LevelSoundEvent::RECORD_PIGSTEP, 13],
-        "minecraft:music_disc_otherside" => [LevelSoundEvent::RECORD_OTHERSIDE, 14],
-        "minecraft:music_disc_5" => [LevelSoundEvent::RECORD_5, 15],
-        "minecraft:music_disc_relic" => [LevelSoundEvent::RECORD_RELIC, 14],
-        "minecraft:music_disc_precipice" => [LevelSoundEvent::RECORD_PRECIPICE, 13],
-        "minecraft:music_disc_creator" => [LevelSoundEvent::RECORD_CREATOR, 12],
-        "minecraft:music_disc_creator_music_box" => [LevelSoundEvent::RECORD_CREATOR_MUSIC_BOX, 11],
-        "minecraft:music_disc_tears" => [LevelSoundEvent::RECORD_TEARS, 10],
-        "minecraft:music_disc_lava_chicken" => [LevelSoundEvent::RECORD_LAVA_CHICKEN, 9],
-        "minecraft:music_disc_bounce" => [LevelSoundEvent::RECORD_BOUNCE, 8]
+    /** disc ID => comparator signal, ticks until playback finishes */
+    private const array DISCS = [
+        "minecraft:music_disc_13" => [1, 3580],
+        "minecraft:music_disc_cat" => [2, 3720],
+        "minecraft:music_disc_blocks" => [3, 6920],
+        "minecraft:music_disc_chirp" => [4, 3720],
+        "minecraft:music_disc_far" => [5, 3500],
+        "minecraft:music_disc_mall" => [6, 3960],
+        "minecraft:music_disc_mellohi" => [7, 1940],
+        "minecraft:music_disc_stal" => [8, 3020],
+        "minecraft:music_disc_strad" => [9, 3780],
+        "minecraft:music_disc_ward" => [10, 5040],
+        "minecraft:music_disc_11" => [11, 1440],
+        "minecraft:music_disc_wait" => [12, 4780],
+        "minecraft:music_disc_pigstep" => [13, 3000],
+        "minecraft:music_disc_otherside" => [14, 3920],
+        "minecraft:music_disc_5" => [15, 3580],
+        "minecraft:music_disc_relic" => [14, 4380],
+        "minecraft:music_disc_precipice" => [13, 6000],
+        "minecraft:music_disc_creator" => [12, 3540],
+        "minecraft:music_disc_creator_music_box" => [11, 1480],
+        "minecraft:music_disc_tears" => [10, 3520],
+        "minecraft:music_disc_lava_chicken" => [9, 2700],
+        "minecraft:music_disc_bounce" => [8, 4700]
     ];
 
     private ?Item $record = null;
+
+    private int $ticksPlaying = 0;
+
+    /** nearby redstone may still have power saved from a playing disc */
+    private bool $updateOnLoad = false;
 
     public function getSaveId() : string{
         return "Jukebox";
     }
 
     public static function isDisc(Item $item) : bool{
-        return isset(self::DISCS[$item->getId()]);
+        return !$item->isNull() && isset(self::DISCS[$item->getId()]);
     }
 
     public function getRecord() : ?Item{
@@ -62,24 +64,53 @@ class Jukebox extends BlockEntity{
     }
 
     public function getSignal() : int{
-        return $this->record === null ? 0 : self::DISCS[$this->record->getId()][1];
+        return $this->record === null ? 0 : self::DISCS[$this->record->getId()][0];
+    }
+
+    public function isPlaying() : bool{
+        return $this->ticksPlaying > 0;
     }
 
     /**
-     * Puts a disc in and starts playing it.
+     * Puts a disc in an empty jukebox and starts playing it.
      */
     public function insert(World $world, Item $disc) : void{
-        [$x, $y, $z] = [$this->getX(), $this->getY(), $this->getZ()];
-        $this->record = (clone $disc)->setCount(1);
-        $this->setChanged();
-
-        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(self::DISCS[$disc->getId()][0], $x + 0.5, $y + 0.5, $z + 0.5));
-
-        foreach($world->getPlayersViewing($x >> 4, $z >> 4) as $player){
-            $player->sendJukeboxPopup("%record.nowPlaying", ["%item.record_" . substr($disc->getId(), 21) . ".desc"]);
+        if($this->record !== null || !self::isDisc($disc)){
+            return;
         }
 
-        $world->getRedstoneUpdater()->update($x, $y, $z);
+        $this->record = (clone $disc)->setCount(1);
+        $this->ticksPlaying = 1;
+        $this->updatePlayback($world);
+    }
+
+    public function tick(World $world, int $currentTick) : void{
+        if($this->updateOnLoad){
+            $this->updateOnLoad = false;
+            $world->getRedstoneUpdater()->update($this->getX(), $this->getY(), $this->getZ());
+        }
+
+        if($this->ticksPlaying === 0 || $this->record === null){
+            return;
+        }
+
+        if(++$this->ticksPlaying > self::DISCS[$this->record->getId()][1]){
+            $this->ticksPlaying = 0;
+            $this->updatePlayback($world);
+        }
+    }
+
+    public function transferTo(World $world, Inventory $inventory) : bool{
+        $record = $this->record;
+
+        if($record === null || !$inventory->canAddItem($record)){
+            return false;
+        }
+
+        $this->takeRecord($world);
+        $inventory->addItem($record);
+
+        return true;
     }
 
     /**
@@ -94,21 +125,34 @@ class Jukebox extends BlockEntity{
     }
 
     public function readData(CompoundTag $nbt) : void{
-        $tag = $nbt->getCompoundTag("RecordItem");
+        $this->record = null;
+        $this->ticksPlaying = 0;
+        $this->updateOnLoad = false;
 
         try{
+            $tag = $nbt->getCompoundTag("RecordItem");
             $record = $tag === null ? null : ItemSerializer::deserialize($tag);
-        }catch(NbtException){
-            $record = null;
-        }
 
-        $this->record = $record !== null && self::isDisc($record) ? $record : null;
+            if($record !== null && self::isDisc($record)){
+                $this->record = $record->setCount(1);
+                $this->updateOnLoad = true;
+            }
+        }catch(NbtException){
+        }
     }
 
     public function writeData(CompoundTag $nbt) : void{
+        $nbt->setInt("BlockEntityVersion", 0);
+
         if($this->record !== null){
             $nbt->setTag("RecordItem", ItemSerializer::serialize($this->record));
         }
+    }
+
+    public function getSpawnData() : CompoundTag{
+        return parent::getSpawnData()
+            ->setByte("FinishedRecording", $this->isPlaying() ? 0 : 1)
+            ->setLong("TicksPlaying", $this->ticksPlaying);
     }
 
     public function onBreak(World $world) : array{
@@ -124,14 +168,17 @@ class Jukebox extends BlockEntity{
             return null;
         }
 
-        [$x, $y, $z] = [$this->getX(), $this->getY(), $this->getZ()];
         $this->record = null;
-        $this->setChanged();
-
-        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::RECORD_NULL, $x + 0.5, $y + 0.5, $z + 0.5));
-        $world->broadcastPacket($x, $z, StopSoundPacket::create(self::DISCS[$record->getId()][0]));
-        $world->getRedstoneUpdater()->update($x, $y, $z);
+        $this->ticksPlaying = 0;
+        $this->updatePlayback($world);
 
         return $record;
+    }
+
+    private function updatePlayback(World $world) : void{
+        $this->updateOnLoad = false;
+        $this->setChanged();
+        $world->sendBlockEntity($this);
+        $world->getRedstoneUpdater()->update($this->getX(), $this->getY(), $this->getZ());
     }
 }

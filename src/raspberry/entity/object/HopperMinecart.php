@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\entity\object;
 
 use raspberry\block\entity\Hopper;
+use raspberry\block\entity\Jukebox;
 
 use raspberry\entity\EntityIds;
 
@@ -77,7 +78,12 @@ class HopperMinecart extends CargoCart{
     }
 
     private function suckIn() : void{
-        $source = Hopper::getContainer($this->world, $this->position->getFloorX(), (int) floor($this->position->y + 0.5) + 1, $this->position->getFloorZ());
+        $source = Hopper::getTransferTarget($this->world, $this->position->getFloorX(), (int) floor($this->position->y + 0.5) + 1, $this->position->getFloorZ());
+
+        if($source instanceof Jukebox){
+            $source->transferTo($this->world, $this->getCargo());
+            return;
+        }
 
         if($source !== null){
             Hopper::takeOne($source, $this->getCargo());

@@ -90,6 +90,7 @@ class RedstoneSignal{
             $name === BlockIds::POWERED_COMPARATOR, $name === BlockIds::UNPOWERED_COMPARATOR => $direction === self::getFacing($block) ? $this->getComparatorOutput($x, $y, $z) : 0,
             $name === BlockIds::OBSERVER => $block->getProperty(BlockProperties::POWERED_BIT) === true && $direction === Facing::opposite(self::getObserverFacing($block)) ? 15 : 0,
             $name === BlockIds::TRAPPED_CHEST => $this->getTrappedChestPower($x, $y, $z),
+            $name === BlockIds::JUKEBOX => $this->getJukeboxPower($x, $y, $z),
             $name === BlockIds::LECTERN => $block->getProperty(BlockProperties::POWERED_BIT) === true ? 15 : 0,
             $name === BlockIds::DETECTOR_RAIL => Rails::isPowered($block) ? 15 : 0,
             $name === BlockIds::TARGET => $this->world->getRedstoneUpdater()->getTargetPower($x, $y, $z),
@@ -277,12 +278,18 @@ class RedstoneSignal{
         return match(true){
             $name === BlockIds::REDSTONE_WIRE, $name === BlockIds::REDSTONE_BLOCK, $name === BlockIds::REDSTONE_TORCH, $name === BlockIds::UNLIT_REDSTONE_TORCH,
             $name === BlockIds::LEVER, $name === BlockIds::DAYLIGHT_DETECTOR, $name === BlockIds::DAYLIGHT_DETECTOR_INVERTED, $name === BlockIds::TARGET,
-            $name === BlockIds::TRAPPED_CHEST, $name === BlockIds::DETECTOR_RAIL, $name === BlockIds::TRIPWIRE_HOOK, LightningRods::isRod($name), preg_match(self::BUTTON, $name) === 1, preg_match(self::PRESSURE_PLATE, $name) === 1,
+            $name === BlockIds::TRAPPED_CHEST, $name === BlockIds::JUKEBOX, $name === BlockIds::DETECTOR_RAIL, $name === BlockIds::TRIPWIRE_HOOK, LightningRods::isRod($name), preg_match(self::BUTTON, $name) === 1, preg_match(self::PRESSURE_PLATE, $name) === 1,
             str_ends_with($name, "_comparator") => true,
             str_ends_with($name, "_repeater") => Facing::axis(self::getFacing($block)) === Facing::axis($face),
             $name === BlockIds::OBSERVER => Facing::opposite(self::getObserverFacing($block)) === $face,
             default => false
         };
+    }
+
+    private function getJukeboxPower(int $x, int $y, int $z) : int{
+        $jukebox = $this->world->getBlockEntity($x, $y, $z);
+
+        return $jukebox instanceof Jukebox && $jukebox->isPlaying() ? 15 : 0;
     }
 
     /**

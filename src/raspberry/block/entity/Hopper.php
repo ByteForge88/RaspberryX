@@ -87,7 +87,7 @@ class Hopper extends ContainerBlockEntity implements TickableBlockEntity{
         }
 
         [$dx, $dy, $dz] = Facing::offset($facing);
-        $target = self::getContainer($world, $this->getX() + $dx, $this->getY() + $dy, $this->getZ() + $dz);
+        $target = self::getTransferTarget($world, $this->getX() + $dx, $this->getY() + $dy, $this->getZ() + $dz);
 
         if($target === null){
             return $this->feedCarrier(self::findCarrier($world, $this->getX() + $dx, $this->getY() + $dy, $this->getZ() + $dz));
@@ -107,7 +107,11 @@ class Hopper extends ContainerBlockEntity implements TickableBlockEntity{
      * Takes one item out of the container above, or picks up the items lying on the hopper.
      */
     private function pull(World $world) : bool{
-        $source = self::getContainer($world, $this->getX(), $this->getY() + 1, $this->getZ());
+        $source = self::getTransferTarget($world, $this->getX(), $this->getY() + 1, $this->getZ());
+
+        if($source instanceof Jukebox){
+            return $source->transferTo($world, $this->getInventory());
+        }
 
         if($source !== null){
             return self::takeOne($source, $this->getInventory());
@@ -207,19 +211,34 @@ class Hopper extends ContainerBlockEntity implements TickableBlockEntity{
     }
 
     public static function getContainer(World $world, int $x, int $y, int $z) : ?ContainerBlockEntity{
+        $entity = self::getTransferTarget($world, $x, $y, $z);
+
+        return $entity instanceof ContainerBlockEntity ? $entity : null;
+    }
+
+    public static function getTransferTarget(World $world, int $x, int $y, int $z) : ContainerBlockEntity|Jukebox|null{
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
             return null;
         }
 
         $entity = $world->getBlockEntity($x, $y, $z);
 
-        return $entity instanceof ContainerBlockEntity ? $entity : null;
+        return $entity instanceof ContainerBlockEntity || $entity instanceof Jukebox ? $entity : null;
     }
 
     /**
      * Puts one of $item into $target, in the slots items from that side go to.
      */
-    public static function insertOne(World $world, ContainerBlockEntity $target, Item $item, bool $fromAbove) : bool{
+    public static function insertOne(World $world, ContainerBlockEntity|Jukebox $target, Item $item, bool $fromAbove) : bool{
+        if($target instanceof Jukebox){
+            if($target->getRecord() !== null || !Jukebox::isDisc($item)){
+                return false;
+            }
+
+            $target->insert($world, $item);
+            return true;
+        }
+
         $one = (clone $item)->setCount(1);
         $inventory = $target->getInventory();
 

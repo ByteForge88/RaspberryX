@@ -20,7 +20,7 @@ class Dropper extends Dispenser{
 
     protected function dispense(World $world, Item $item, int $facing) : ?Item{
         [$dx, $dy, $dz] = Facing::offset($facing);
-        $target = Hopper::getContainer($world, $this->getX() + $dx, $this->getY() + $dy, $this->getZ() + $dz);
+        $target = Hopper::getTransferTarget($world, $this->getX() + $dx, $this->getY() + $dy, $this->getZ() + $dz);
 
         //into a container it goes quietly, and stays when the container is full
         if($target !== null){
