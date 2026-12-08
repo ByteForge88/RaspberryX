@@ -13,6 +13,8 @@ use raspberry\block\entity\PistonArm;
 use raspberry\block\redstone\RedstoneSignal;
 use raspberry\block\redstone\RedstoneUpdater;
 
+use raspberry\entity\object\Cushion;
+
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
@@ -244,7 +246,11 @@ class Pistons{
 
             foreach($boxes as [$minX, $minY, $minZ]){
                 if($position->x + $half > $minX && $position->x - $half < $minX + 1 && $position->y + $entity->getHeight() > $minY && $position->y < $minY + 1 && $position->z + $half > $minZ && $position->z - $half < $minZ + 1){
-                    $entity->teleport($position->add($step->x, $step->y, $step->z));
+                    if($entity instanceof Cushion){
+                        $entity->destroy(true);
+                    }else{
+                        $entity->teleport($position->add($step->x, $step->y, $step->z));
+                    }
                     break;
                 }
             }

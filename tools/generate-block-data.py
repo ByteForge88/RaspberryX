@@ -1739,6 +1739,7 @@ FUEL_RULES = [
     (rf"^(wooden_door|{WOODS}_door|{WOODS}_sign|bowl|wooden_(sword|shovel|pickaxe|axe|hoe))$", 200),
     (rf"^(stick|{WOODS}_sapling|{COLORS}_wool|deadbush|{WOODS}_button|wooden_button|azalea|flowering_azalea|mangrove_propagule)$", 100),
     (rf"^{COLORS}_carpet$", 67),
+    (rf"^{COLORS}_cushion$", 50),
     (r"^(bamboo|scaffolding)$", 50),
 ]
 

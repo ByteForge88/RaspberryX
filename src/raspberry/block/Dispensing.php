@@ -26,6 +26,7 @@ use raspberry\entity\projectile\ExperienceBottle;
 use raspberry\entity\projectile\SmallFireball;
 use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
+use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\block\BlockIgniteEvent;
 use raspberry\event\entity\ProjectileLaunchEvent;
@@ -78,6 +79,8 @@ class Dispensing{
 
     private const float ARROW_SPEED = 1.1;
     private const float ARROW_SPREAD = 0.145;
+    private const float TRIDENT_SPEED = 4.0;
+    private const float TRIDENT_SPREAD = 0.03;
     private const float FIRE_CHARGE_SPREAD = 0.11;
 
     private function __construct(){
@@ -94,7 +97,8 @@ class Dispensing{
         [$x, $y, $z] = [$dispenser->getX() + $dx, $dispenser->getY() + $dy, $dispenser->getZ() + $dz];
         $id = $item->getId();
         $egg = Egg::getVariant($id);
-        $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $id === ItemIds::EXPERIENCE_BOTTLE || $id === ItemIds::FIRE_CHARGE || $egg !== null;
+        $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $id === ItemIds::EXPERIENCE_BOTTLE || $id === ItemIds::FIRE_CHARGE ||
+            $id === ItemIds::TRIDENT || $egg !== null;
 
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
             return null;
@@ -173,6 +177,7 @@ class Dispensing{
             ItemIds::ARROW => self::ARROW_SPEED,
             ItemIds::EXPERIENCE_BOTTLE => ExperienceBottle::VELOCITY,
             ItemIds::FIRE_CHARGE => SmallFireball::VELOCITY,
+            ItemIds::TRIDENT => self::TRIDENT_SPEED,
             default => Throwable::VELOCITY
         } / ($lift ? sqrt(1.01) : 1.0);
         $motion = new Vector3($dx * $speed, $aimY * $speed, $dz * $speed);
@@ -189,6 +194,10 @@ class Dispensing{
             $projectile = new Egg($world, $position, $motion, null, $egg, spawn: false);
         }elseif($id === ItemIds::EXPERIENCE_BOTTLE){
             $projectile = new ExperienceBottle($world, $position, $motion, null, spawn: false);
+        }elseif($id === ItemIds::TRIDENT){
+            $spread = self::TRIDENT_SPREAD;
+            $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
+            $projectile = new ThrownTrident($world, $position, $motion, null, (clone $item)->setCount(1), spawn: false);
         }elseif($id === ItemIds::FIRE_CHARGE){
             $spread = self::FIRE_CHARGE_SPREAD;
             $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));

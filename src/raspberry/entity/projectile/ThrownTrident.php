@@ -185,7 +185,9 @@ class ThrownTrident extends Projectile{
             return;
         }
 
-        $loyalty = $this->item?->getEnchantmentLevel(Enchantment::LOYALTY) ?? 0;
+        $loyalty = $this->ownerXuid !== null || $this->owner instanceof Player
+            ? $this->item?->getEnchantmentLevel(Enchantment::LOYALTY) ?? 0
+            : 0;
 
         if($loyalty > 0 && !$this->returning && ($this->stuckIn !== null || $this->position->y <= $this->world->getMinY() - 15)){
             $this->returning = true;

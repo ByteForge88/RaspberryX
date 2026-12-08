@@ -48,6 +48,7 @@ use raspberry\entity\object\Cart;
 use raspberry\entity\object\ChestBoat;
 use raspberry\entity\object\LeashKnot;
 use raspberry\entity\object\Painting;
+use raspberry\entity\object\Cushion;
 
 use raspberry\event\block\BlockPlaceEvent;
 use raspberry\event\block\SignChangeEvent;
@@ -276,6 +277,18 @@ class BlockPlacer{
                 $player->swingArm(AnimatePacket::SWING_INTERACT);
             }else{
                 $this->resend($x, $y, $z, $face);
+            }
+
+            return;
+        }
+
+        $cushion = Cushion::variantOf($held->getId());
+
+        if($cushion !== null){
+            if($player->getGameMode()->allowsBuilding() &&
+                Cushion::place($world, $x, $y, $z, $face, $cushion, $data->clickY, $player->getYaw()) !== null){
+                $player->swingArm(AnimatePacket::SWING_INTERACT);
+                $this->useUpHeld($held);
             }
 
             return;

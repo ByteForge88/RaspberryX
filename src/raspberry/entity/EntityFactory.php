@@ -34,6 +34,7 @@ use raspberry\entity\object\HopperMinecart;
 use raspberry\entity\object\TNTMinecart;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\Painting;
+use raspberry\entity\object\Cushion;
 
 use raspberry\math\Vector3;
 
@@ -128,6 +129,10 @@ class EntityFactory{
 
         if($name === Painting::NETWORK_ID){
             return Painting::fromSave($world, $tag);
+        }
+
+        if($name === EntityIds::CUSHION){
+            return Cushion::fromSave($world, $tag);
         }
 
         if($name === EntityIds::BOAT){

@@ -12,6 +12,7 @@ use raspberry\block\BlockCollision;
 use raspberry\entity\Entity;
 use raspberry\entity\Human;
 use raspberry\entity\Living;
+use raspberry\entity\object\Cushion;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -25,6 +26,7 @@ use raspberry\player\GameMode;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use function abs;
@@ -220,9 +222,12 @@ abstract class Projectile extends Entity{
 
         for($step = 1; $step <= $steps; ++$step){
             $point = $from->add($this->motion->x * $step / $steps, $this->motion->y * $step / $steps, $this->motion->z * $step / $steps);
-            $target = $this->hitsEntities() ? $this->getLivingAt($point) : null;
+            $target = $this->hitsEntities() ? $this->getTargetAt($point) : null;
 
-            if($target !== null){
+            if($target instanceof Cushion){
+                $owner = $this->getOwner();
+                $target->hurt(0.0, $owner instanceof Player ? $owner : null);
+            }elseif($target !== null){
                 $this->move($point, $this->yaw, $this->pitch);
                 $this->onHitEntity($target, $point);
 
@@ -237,14 +242,28 @@ abstract class Projectile extends Entity{
                 $block = $this->world->getBlock($bx, $by, $bz);
                 $hit = $block->getName();
 
+                $drops = match($hit){
+                    BlockIds::DECORATED_POT => [new Item(ItemIds::BRICK, 4)],
+                    BlockIds::CHORUS_FLOWER => $this instanceof Arrow || $this instanceof Throwable ||
+                        $this instanceof ThrownTrident || $this instanceof SmallFireball ? [new Item($hit)] : null,
+                    BlockIds::POINTED_DRIPSTONE, BlockIds::SULFUR_SPIKE => $this instanceof ThrownTrident ? [new Item($hit)] : null,
+                    default => null
+                };
+
+                if($drops !== null && $this->world->getGameRules()->getBool(GameRules::PROJECTILES_CAN_BREAK_BLOCKS)){
+                    BlockSupport::popOff($this->world, $bx, $by, $bz, $block, dropOverride: $drops);
+
+                    if($this instanceof ThrownTrident && !$this->isSolidAt($bx, $by, $bz)){
+                        continue;
+                    }
+                }
+
                 if($hit === BlockIds::TARGET){
                     $previous = $from->add($this->motion->x * ($step - 1) / $steps, $this->motion->y * ($step - 1) / $steps, $this->motion->z * ($step - 1) / $steps);
-                    $this->world->getRedstoneUpdater()->hitTarget($bx, $by, $bz, $previous, $point, $this instanceof Arrow);
+                    $this->world->getRedstoneUpdater()->hitTarget($bx, $by, $bz, $previous, $point, $this instanceof Arrow || $this instanceof ThrownTrident);
                 }elseif($hit === BlockIds::BELL){
                     $face = abs($this->motion->x) > abs($this->motion->z) ? ($this->motion->x > 0 ? Facing::WEST : Facing::EAST) : ($this->motion->z > 0 ? Facing::NORTH : Facing::SOUTH);
                     Bells::ring($this->world, $bx, $by, $bz, $face);
-                }elseif($hit === BlockIds::DECORATED_POT){
-                    BlockSupport::popOff($this->world, $bx, $by, $bz, $block, dropOverride: [new Item(ItemIds::BRICK, 4)]);
                 }
 
                 $this->onHitBlock($bx, $by, $bz, $point);
@@ -279,8 +298,12 @@ abstract class Projectile extends Entity{
         return $name === "minecraft:water" || $name === "minecraft:flowing_water";
     }
 
-    private function getLivingAt(Vector3 $point) : ?Living{
+    private function getTargetAt(Vector3 $point) : Living|Cushion|null{
         foreach($this->world->getEntities() as $entity){
+            if($entity instanceof Cushion && !$entity->isClosed() && $entity->distanceToBox($point) <= $this->getWidth() / 2){
+                return $entity;
+            }
+
             if(!$entity instanceof Living || $entity->isClosed() || !$entity->isAlive() || ($entity === $this->owner && $this->age <= self::OWNER_SAFE_TICKS) || $this->hasPierced($entity)){
                 continue;
             }
