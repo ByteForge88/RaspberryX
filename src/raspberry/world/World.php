@@ -466,7 +466,7 @@ class World{
     /**
      * Sends to the players in this world and its other dimensions.
      */
-    private function broadcastToLevel(Packet $packet) : void{
+    public function broadcastToLevel(Packet $packet) : void{
         foreach(Server::getInstance()->getWorldManager()->getLoadedDimensions($this->getOverworld()) as $world){
             $world->broadcastToPlayers($packet);
         }
@@ -1006,6 +1006,7 @@ class World{
             $chunk->removeBlockEntity($x & 15, $y, $z & 15);
         }
 
+        $tracking = $old === BlockIds::LODESTONE && $block->getName() !== $old ? Server::getInstance()->getLodestones()->remove($this, $x, $y, $z) : null;
         $secondaryChanged = !$secondary->equals($newSecondary);
 
         if($secondaryChanged){
@@ -1029,6 +1030,10 @@ class World{
             if($secondaryChanged){
                 $session->sendBlockLayer($x, $y, $z, $newSecondary, 1);
             }
+        }
+
+        if($tracking !== null){
+            $this->broadcastToLevel($tracking);
         }
 
         if(!$oldState->equals($block)){

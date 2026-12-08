@@ -16,6 +16,7 @@ use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
 use raspberry\network\mcpe\protocol\ItemStackRequestPacket;
 use raspberry\network\mcpe\protocol\InventoryTransactionPacket;
+use raspberry\network\mcpe\protocol\PositionTrackingDBClientRequestPacket;
 use raspberry\network\mcpe\protocol\AddActorPacket;
 use raspberry\network\mcpe\protocol\AnimatePacket;
 use raspberry\network\mcpe\protocol\AddItemActorPacket;
@@ -234,6 +235,9 @@ class NetworkSession{
     private ?InventoryManager $inventoryManager = null;
 
     private ?ItemStackRequestHandler $itemStackRequestHandler = null;
+
+    /** @var array<int, true> */
+    private array $lodestoneTrackingIds = [];
 
     /** whether the client has its inventory screen open */
     private bool $inventoryOpen = false;
@@ -487,6 +491,24 @@ class NetworkSession{
             case ProtocolPacketIds::INVENTORY_TRANSACTION_PACKET:
                 if($this->state === self::STATE_IN_GAME){
                     $this->handleInventoryTransaction($this->decode($buffer, InventoryTransactionPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::POSITION_TRACKING_DB_CLIENT_REQUEST_PACKET:
+                $player = $this->player;
+
+                if($this->state === self::STATE_IN_GAME && $player !== null){
+                    $packet = $this->decode($buffer, PositionTrackingDBClientRequestPacket::class);
+
+                    if($packet->action === PositionTrackingDBClientRequestPacket::ACTION_QUERY){
+                        $lodestones = $this->server->getLodestones();
+
+                        if($lodestones->has($packet->trackingId)){
+                            $this->lodestoneTrackingIds[$packet->trackingId] = true;
+                        }
+
+                        $this->sendDataPacket($lodestones->getPacket($player->getWorld(), $packet->trackingId));
+                    }
                 }
                 return;
 
@@ -785,7 +807,16 @@ class NetworkSession{
     }
 
     public function sendHumanMetadata(Human $human) : void{
-        $this->sendDataPacket(SetActorDataPacket::create($human->getId(), self::createHumanMetadata($human), $this->server->getCurrentTick()));
+        $metadata = self::createHumanMetadata($human);
+
+        if($human instanceof Player && $human === $this->player){
+            $position = $human->getLastDeathWorldName() === $human->getWorld()->getOverworld()->getName() ? $human->getLastDeathPosition() : null;
+            $metadata->setBlockPosition(EntityMetadata::KEY_PLAYER_LAST_DEATH_POSITION, $position?->getFloorX() ?? 0, $position?->getFloorY() ?? 0, $position?->getFloorZ() ?? 0);
+            $metadata->setInt(EntityMetadata::KEY_PLAYER_LAST_DEATH_DIMENSION, $position !== null ? $human->getLastDeathDimension()->value : 0);
+            $metadata->setByte(EntityMetadata::KEY_PLAYER_HAS_DIED, $position !== null ? 1 : 0);
+        }
+
+        $this->sendDataPacket(SetActorDataPacket::create($human->getId(), $metadata, $this->server->getCurrentTick()));
     }
 
     public function sendEffect(int $event, EffectInstance $effect) : void{
@@ -1186,9 +1217,20 @@ class NetworkSession{
 
             if($this->player !== null && $this->player->getWorld()->getDimension() !== $this->dimension){
                 $this->changeDimension();
+            }elseif($this->player !== null){
+                $this->sendDataPacket(SetTimePacket::create($this->player->getWorld()->getTime()));
             }
 
             $this->sendSpawnPositions();
+            $this->sendOwnMetadata();
+
+            if($this->player !== null && $this->lodestoneTrackingIds !== []){
+                $lodestones = $this->server->getLodestones();
+
+                foreach($this->lodestoneTrackingIds as $id => $_){
+                    $this->sendDataPacket($lodestones->getPacket($this->player->getWorld(), $id));
+                }
+            }
         }
 
         $this->sendTeleport();
@@ -1295,6 +1337,7 @@ class NetworkSession{
 
         [, $spawn] = $player->getSpawnLocation();
 
+        $this->sendOwnMetadata();
         $this->sendDataPackets([
             DeathInfoPacket::create($cause, $parameters),
             RespawnPacket::create($spawn->x, $spawn->y + $player->getEyeHeight(), $spawn->z, RespawnPacket::STATE_SEARCHING_FOR_SPAWN, $player->getId())

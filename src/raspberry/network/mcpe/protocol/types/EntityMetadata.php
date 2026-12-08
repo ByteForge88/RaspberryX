@@ -64,6 +64,9 @@ class EntityMetadata{
     public const int KEY_INTERACT_TEXT = 100;
     public const int KEY_IS_BUOYANT = 119;
     public const int KEY_BUOYANCY_DATA = 121;
+    public const int KEY_PLAYER_LAST_DEATH_POSITION = 127;
+    public const int KEY_PLAYER_LAST_DEATH_DIMENSION = 128;
+    public const int KEY_PLAYER_HAS_DIED = 129;
     public const int KEY_VISIBLE_MOB_EFFECTS = 131;
 
     public const int TYPE_BYTE = 0;

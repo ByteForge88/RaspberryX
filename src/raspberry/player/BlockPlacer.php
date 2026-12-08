@@ -159,6 +159,16 @@ class BlockPlacer{
         }
 
         $name = $clicked->getName();
+
+        if($name === BlockIds::LODESTONE && ($held->getId() === ItemIds::COMPASS || $held->getId() === ItemIds::LODESTONE_COMPASS)){
+            if($player->getGameMode()->allowsBuilding()){
+                $player->getNetworkSession()->getServer()->getLodestones()->bind($player, $x, $y, $z, $held);
+                $player->swingArm(AnimatePacket::SWING_INTERACT);
+            }
+
+            return;
+        }
+
         $candleCake = Cakes::hasCandle($name);
 
         if($held->getId() === ItemIds::FLINT_AND_STEEL || $held->getId() === ItemIds::FIRE_CHARGE){

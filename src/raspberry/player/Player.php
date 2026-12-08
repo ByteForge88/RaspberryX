@@ -246,6 +246,10 @@ class Player extends Human implements CommandSender{
     /** translation key of the death message for the next death, e.g. "death.attack.outOfWorld" */
     private ?string $deathCause = null;
 
+    private ?Vector3 $lastDeathPosition = null;
+    private ?string $lastDeathWorldName = null;
+    private Dimension $lastDeathDimension = Dimension::OVERWORLD;
+
     /** personal spawn point (/spawnpoint), null to use the world spawn */
     private ?Vector3 $spawnPosition = null;
 
@@ -389,6 +393,11 @@ class Player extends Human implements CommandSender{
             $this->spawnAtBed = $data->getByte("SpawnBed", 0) === 1;
         }
 
+        $this->lastDeathWorldName = $data->getString("LastDeathWorld");
+        $this->lastDeathDimension = Dimension::tryFrom($data->getInt("LastDeathDimension", 0) ?? 0) ?? Dimension::OVERWORLD;
+        [$x, $y, $z] = [$data->getInt("LastDeathX"), $data->getInt("LastDeathY"), $data->getInt("LastDeathZ")];
+        $this->lastDeathPosition = $this->lastDeathWorldName !== null && $x !== null && $y !== null && $z !== null ? new Vector3($x, $y, $z) : null;
+
         $this->firstPlayed = $data->getLong("FirstPlayed", $this->firstPlayed);
         $this->lastPlayed = $data->getLong("LastPlayed", $this->firstPlayed);
         $this->foodTickTimer = max(1, min($data->getInt("FoodTickTimer", 1), 80));
@@ -453,6 +462,14 @@ class Player extends Human implements CommandSender{
                 ->setInt("SpawnY", $this->spawnPosition->getFloorY())
                 ->setInt("SpawnZ", $this->spawnPosition->getFloorZ())
                 ->setByte("SpawnBed", $this->spawnAtBed ? 1 : 0);
+        }
+
+        if($this->lastDeathPosition !== null && $this->lastDeathWorldName !== null){
+            $data->setString("LastDeathWorld", $this->lastDeathWorldName)
+                ->setInt("LastDeathDimension", $this->lastDeathDimension->value)
+                ->setInt("LastDeathX", $this->lastDeathPosition->getFloorX())
+                ->setInt("LastDeathY", $this->lastDeathPosition->getFloorY())
+                ->setInt("LastDeathZ", $this->lastDeathPosition->getFloorZ());
         }
 
         return $data;
@@ -900,6 +917,18 @@ class Player extends Human implements CommandSender{
         }
     }
 
+    public function getLastDeathPosition() : ?Vector3{
+        return $this->lastDeathPosition;
+    }
+
+    public function getLastDeathWorldName() : ?string{
+        return $this->lastDeathWorldName;
+    }
+
+    public function getLastDeathDimension() : Dimension{
+        return $this->lastDeathDimension;
+    }
+
     /**
      * The player's own spawn point, null when they use the world spawn.
      */
@@ -1179,6 +1208,11 @@ class Player extends Human implements CommandSender{
         if($this->deathCause === null && ($attacker = $source?->getAttackerName()) !== null){
             $parameters[] = $attacker;
         }
+
+        $position = $this->getEyePosition();
+        $this->lastDeathPosition = new Vector3($position->getFloorX(), $position->getFloorY(), $position->getFloorZ());
+        $this->lastDeathWorldName = $this->world->getOverworld()->getName();
+        $this->lastDeathDimension = $this->world->getDimension();
 
         $this->wake();
         $this->dismountVehicle();

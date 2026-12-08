@@ -75,6 +75,8 @@ use raspberry\network\mcpe\protocol\InteractPacket;
 use raspberry\network\mcpe\protocol\ItemStackRequestPacket;
 use raspberry\network\mcpe\protocol\ItemStackResponsePacket;
 use raspberry\network\mcpe\protocol\InventoryTransactionPacket;
+use raspberry\network\mcpe\protocol\PositionTrackingDBClientRequestPacket;
+use raspberry\network\mcpe\protocol\PositionTrackingDBServerBroadcastPacket;
 use raspberry\network\mcpe\protocol\AddItemActorPacket;
 use raspberry\network\mcpe\protocol\AddPaintingPacket;
 use raspberry\network\mcpe\protocol\TakeItemActorPacket;
@@ -197,6 +199,7 @@ use raspberry\utils\Logger;
 use raspberry\utils\TextFormat;
 
 use raspberry\block\BlockStateRegistry;
+use raspberry\block\Lodestones;
 
 use React\EventLoop\Loop;
 
@@ -300,6 +303,8 @@ class Server{
     private ?LoginAuthenticator $loginAuthenticator = null;
 
     private WorldManager $worldManager;
+
+    private ?Lodestones $lodestones = null;
 
     private BlockStateRegistry $blockStateRegistry;
 
@@ -632,6 +637,10 @@ class Server{
 
     public function getWorldManager() : WorldManager{
         return $this->worldManager;
+    }
+
+    public function getLodestones() : Lodestones{
+        return $this->lodestones ??= new Lodestones(Path::join($this->dataPath, "lodestones.json"));
     }
 
     public function getDataPath() : string{
@@ -1094,6 +1103,8 @@ class Server{
             ItemStackRequestPacket::class,
             ItemStackResponsePacket::class,
             InventoryTransactionPacket::class,
+            PositionTrackingDBClientRequestPacket::class,
+            PositionTrackingDBServerBroadcastPacket::class,
             AddItemActorPacket::class,
             AddPaintingPacket::class,
             TakeItemActorPacket::class,
