@@ -51,6 +51,13 @@ class BlockState{
             }
         }
 
+        //Older worlds and plugins may still construct the pre-1.26.70 states.
+        $properties += match($name){
+            BlockIds::SCAFFOLDING => [BlockProperties::BOTTOM => false],
+            BlockIds::POWERED_REPEATER, BlockIds::UNPOWERED_REPEATER => [BlockProperties::LOCKED => false],
+            default => []
+        };
+
         ksort($properties, SORT_STRING);
 
         $this->name = $name;

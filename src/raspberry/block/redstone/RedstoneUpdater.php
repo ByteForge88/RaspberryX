@@ -461,7 +461,14 @@ class RedstoneUpdater{
     }
 
     private function updateRepeater(int $x, int $y, int $z, BlockState $block) : void{
-        if($this->isRepeaterLocked($x, $y, $z, $block)){
+        $locked = $this->isRepeaterLocked($x, $y, $z, $block);
+
+        if($locked !== $block->getProperty(BlockProperties::LOCKED)){
+            $block = $block->withProperty(BlockProperties::LOCKED, $locked);
+            $this->world->setBlock($x, $y, $z, $block);
+        }
+
+        if($locked){
             return;
         }
 

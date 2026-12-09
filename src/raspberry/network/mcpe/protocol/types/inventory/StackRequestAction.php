@@ -22,7 +22,8 @@ class StackRequestAction{
     public const int CRAFT_RECIPE_OPTIONAL = 15;
     public const int CRAFT_GRINDSTONE = 16;
     public const int CRAFT_LOOM = 17;
-    public const int CRAFT_RESERVED = 18;
+    public const int CRAFT_DISC_PRESS = 18;
+    public const int CRAFT_RESERVED = self::CRAFT_DISC_PRESS;
     public const int CRAFT_NOT_IMPLEMENTED = 19;
     public const int CRAFT_RESULTS_DEPRECATED = 20;
 

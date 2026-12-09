@@ -44,6 +44,8 @@ class TextPacket implements Packet{
     /** @var list<string> */
     public array $parameters = [];
 
+    public bool $queue = false;
+
     public string $xuid = "";
 
     public string $platformChatId = "";
@@ -161,6 +163,8 @@ class TextPacket implements Packet{
             foreach($this->parameters as $parameter){
                 $writer->writeString($parameter);
             }
+
+            $writer->writeBool($this->queue);
         }
 
         $writer->writeString($this->xuid, 64);
@@ -197,6 +201,8 @@ class TextPacket implements Packet{
             for($i = 0; $i < $count; ++$i){
                 $this->parameters[] = $reader->readString();
             }
+
+            $this->queue = $reader->readBool();
         }
 
         $this->xuid = $reader->readString(64);

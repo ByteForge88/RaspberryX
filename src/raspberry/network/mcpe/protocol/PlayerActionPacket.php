@@ -15,6 +15,7 @@ class PlayerActionPacket implements Packet{
     public const int ACTION_STOP_SLEEPING = 6;
     public const int ACTION_RESPAWN = 7;
     public const int ACTION_DIMENSION_CHANGE_DONE = 14;
+    public const int ACTION_SWAP_OFFHAND = 38;
 
     public int $actorRuntimeId = 0;
 

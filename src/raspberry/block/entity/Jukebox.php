@@ -41,7 +41,8 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
         "minecraft:music_disc_creator_music_box" => [11, 1480],
         "minecraft:music_disc_tears" => [10, 3520],
         "minecraft:music_disc_lava_chicken" => [9, 2700],
-        "minecraft:music_disc_bounce" => [8, 4700]
+        "minecraft:music_disc_bounce" => [8, 4700],
+        "minecraft:music_disc_flurry" => [7, 3100]
     ];
 
     private ?Item $record = null;

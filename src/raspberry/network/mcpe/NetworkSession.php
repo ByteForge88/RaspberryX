@@ -53,11 +53,14 @@ use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
 use raspberry\network\mcpe\protocol\PlayerListPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
+use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
 use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
 use raspberry\network\mcpe\protocol\SetPlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
+use raspberry\network\mcpe\protocol\AnvilDamagePacket;
+use raspberry\network\mcpe\protocol\BossEventPacket;
 use raspberry\network\mcpe\protocol\DeathInfoPacket;
 use raspberry\network\mcpe\protocol\MovePlayerPacket;
 use raspberry\network\mcpe\protocol\RespawnPacket;
@@ -161,6 +164,7 @@ use function array_chunk;
 use function array_shift;
 use function ceil;
 use function count;
+use function json_encode;
 use function ltrim;
 use function is_string;
 use function max;
@@ -168,11 +172,14 @@ use function min;
 use function sprintf;
 use function mb_strtolower;
 use function strlen;
+use function substr;
 use function usort;
 use function preg_match_all;
 use function preg_replace;
 use function round;
 use function trim;
+
+use const JSON_INVALID_UTF8_SUBSTITUTE;
 
 class NetworkSession{
 
@@ -279,6 +286,8 @@ class NetworkSession{
     private ?Vector3 $pendingTeleport = null;
 
     private int $lastInputTick = 0;
+
+    private int $lastOffhandSwapTick = -1;
 
     /** the client says it glides with an elytra */
     private bool $gliding = false;
@@ -489,6 +498,22 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::BOSS_EVENT_PACKET:
+                if($this->state === self::STATE_IN_GAME && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, BossEventPacket::class);
+
+                    if($packet->type === BossEventPacket::TYPE_QUERY && $packet->actorUniqueId === $this->player->getId()){
+                        $this->player->getBossBar()->resend();
+                    }
+                }
+                return;
+
+            case ProtocolPacketIds::ANVIL_DAMAGE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
+                    $this->handleAnvilDamage($this->decode($buffer, AnvilDamagePacket::class));
+                }
+                return;
+
             case ProtocolPacketIds::INVENTORY_TRANSACTION_PACKET:
                 if($this->state === self::STATE_IN_GAME){
                     $this->handleInventoryTransaction($this->decode($buffer, InventoryTransactionPacket::class));
@@ -544,6 +569,15 @@ class NetworkSession{
 
             case ProtocolPacketIds::COMMAND_REQUEST_PACKET:
                 $this->handleCommandRequest($this->decode($buffer, CommandRequestPacket::class));
+                return;
+
+            case ProtocolPacketIds::PACKET_VIOLATION_WARNING_PACKET:
+                if($fromPrimaryClient){
+                    $packet = $this->decode($buffer, PacketViolationWarningPacket::class);
+                    $context = json_encode(substr($packet->context, 0, 512), JSON_INVALID_UTF8_SUBSTITUTE);
+                    $this->server->getLogger()->debug(sprintf("Session %d: client reported packet violation for 0x%03X (type %d, severity %d): %s",
+                        $this->id, $packet->packetId, $packet->type, $packet->severity, $context));
+                }
                 return;
 
             case ProtocolPacketIds::TEXT_PACKET:
@@ -1267,6 +1301,23 @@ class NetworkSession{
         $this->sendWeather($world);
     }
 
+    private function handleAnvilDamage(AnvilDamagePacket $packet) : void{
+        $player = $this->player;
+        $window = $this->inventoryManager?->getWindow();
+
+        if($player === null || $player->isDead() || $window?->getType() !== ContainerWindow::TYPE_ANVIL ||
+            !$window->isAt($packet->x, $packet->y, $packet->z)){
+            return;
+        }
+
+        //Bedrock can report wear from its local anvil screen. The accepted item stack request handles wear.
+        $world = $player->getWorld();
+
+        if($world->isChunkLoaded($packet->x >> 4, $packet->z >> 4)){
+            $this->sendBlock($packet->x, $packet->y, $packet->z, $world->getBlock($packet->x, $packet->y, $packet->z));
+        }
+    }
+
     private function handleLoadingScreen(ServerboundLoadingScreenPacket $packet) : void{
         if($packet->type === ServerboundLoadingScreenPacket::TYPE_END && ($packet->loadingScreenId === null || $packet->loadingScreenId === $this->loadingScreenId)){
             $this->changingDimensionSince = null;
@@ -1453,7 +1504,34 @@ class NetworkSession{
     private function handlePlayerAction(PlayerActionPacket $packet) : void{
         if($packet->action === PlayerActionPacket::ACTION_STOP_SLEEPING){
             $this->player?->wake();
+        }elseif($packet->action === PlayerActionPacket::ACTION_SWAP_OFFHAND && $packet->actorRuntimeId === $this->player?->getId()){
+            $this->swapOffhand();
         }
+    }
+
+    private function swapOffhand() : void{
+        $player = $this->player;
+        $tick = $this->server->getCurrentTick();
+
+        if($this->state !== self::STATE_IN_GAME || $player === null || $player->isDead() ||
+            !$player->getGameMode()->allowsInteraction() || $this->lastOffhandSwapTick === $tick){
+            return;
+        }
+
+        $this->lastOffhandSwapTick = $tick;
+        $inventory = $player->getInventory();
+        $offhand = $player->getOffHandInventory();
+        $held = $inventory->getItemInHand();
+
+        if(!ItemStackRequestHandler::canEquipOffhand($held)){
+            $this->inventoryManager?->sendSlot($inventory, $inventory->getHeldSlot());
+            $this->inventoryManager?->sendSlot($offhand, 0);
+            return;
+        }
+
+        $player->getItemUser()->cancelUse();
+        $inventory->setItemInHand($offhand->getItem(0));
+        $offhand->setItem(0, $held);
     }
 
     private function handleInteract(InteractPacket $packet) : void{
@@ -2068,6 +2146,11 @@ class NetworkSession{
         }
 
         $this->lastInputTick = $packet->tick;
+
+        if($packet->hasFlag(PlayerAuthInputPacket::FLAG_SWAP_OFFHAND)){
+            $this->swapOffhand();
+        }
+
         $position = new Vector3($packet->x, round($packet->y - $player->getEyeHeight(), 4), $packet->z);
 
         if($this->pendingTeleport !== null){

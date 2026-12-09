@@ -34,6 +34,7 @@ class PlayerAuthInputPacket implements Packet{
     public const int FLAG_PADDLING_LEFT = 46;
     public const int FLAG_PADDLING_RIGHT = 47;
     public const int FLAG_VERTICAL_COLLISION = 50;
+    public const int FLAG_SWAP_OFFHAND = 65;
 
     public const int FLAG_COUNT = 66;
 

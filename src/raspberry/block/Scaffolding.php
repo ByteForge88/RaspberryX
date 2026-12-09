@@ -111,9 +111,14 @@ class Scaffolding{
         }
 
         return Server::getInstance()->getBlockStateRegistry()->get(BlockIds::SCAFFOLDING, [
+            BlockProperties::BOTTOM => self::isBottom($world, $x, $y, $z, $stability),
             BlockProperties::STABILITY => $stability,
             BlockProperties::STABILITY_CHECK => false
         ]);
+    }
+
+    private static function isBottom(World $world, int $x, int $y, int $z, int $stability) : bool{
+        return $stability > 0 && ($y === Chunk::MIN_Y || !self::is($world->getBlock($x, $y - 1, $z)));
     }
 
     /**
@@ -135,8 +140,12 @@ class Scaffolding{
         $stability = self::getStability($world, $x, $y, $z);
 
         if($stability < self::MAX_STABILITY){
-            if($stability !== $old || $block->getProperty(BlockProperties::STABILITY_CHECK) !== true){
-                $world->setBlock($x, $y, $z, $block->withProperty(BlockProperties::STABILITY, $stability)->withProperty(BlockProperties::STABILITY_CHECK, true));
+            $updated = $block->withProperty(BlockProperties::STABILITY, $stability)
+                ->withProperty(BlockProperties::STABILITY_CHECK, true)
+                ->withProperty(BlockProperties::BOTTOM, self::isBottom($world, $x, $y, $z, $stability));
+
+            if(!$updated->equals($block)){
+                $world->setBlock($x, $y, $z, $updated);
             }
 
             return;

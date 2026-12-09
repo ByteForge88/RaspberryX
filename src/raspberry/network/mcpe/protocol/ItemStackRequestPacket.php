@@ -144,9 +144,9 @@ class ItemStackRequestPacket implements Packet{
                 $action->timesCrafted = $reader->readByte();
                 break;
 
-            case StackRequestAction::CRAFT_RESERVED:
-                $reader->readString();
-                $reader->readByte();
+            case StackRequestAction::CRAFT_DISC_PRESS:
+                $reader->readString(); //track sound event
+                $action->timesCrafted = $reader->readByte();
                 break;
 
             case StackRequestAction::CRAFT_RESULTS_DEPRECATED:

@@ -1,5 +1,5 @@
 {
-  "version": "1.26.60.5",
+  "version": "1.26.70.3",
   "blocks": {
     "minecraft:acacia_button": [0, 0],
     "minecraft:acacia_door": [0, 0],
@@ -249,7 +249,6 @@
     "minecraft:diorite_slab": [0, 0],
     "minecraft:diorite_stairs": [0, 0],
     "minecraft:diorite_wall": [0, 0],
-    "minecraft:disc_press": [0, 0],
     "minecraft:dragon_egg": [1, 0],
     "minecraft:dragon_head": [0, 0],
     "minecraft:dried_ghast": [0, 0],

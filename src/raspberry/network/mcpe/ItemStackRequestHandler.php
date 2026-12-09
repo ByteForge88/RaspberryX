@@ -189,6 +189,10 @@ class ItemStackRequestHandler{
                 $this->handleAction($action);
             }
 
+            if($this->workBlocks->hasPendingAnvilUse() && $this->createdCount !== 0){
+                throw new UnexpectedValueException("An anvil request must take the result");
+            }
+
             $this->callTransactionEvent();
 
             $response = new ItemStackResponse(ItemStackResponse::STATUS_OK, $request->requestId, $this->buildChanges());
@@ -597,6 +601,10 @@ class ItemStackRequestHandler{
         }
     }
 
+    public static function canEquipOffhand(Item $item) : bool{
+        return $item->isNull() || in_array($item->getId(), self::OFFHAND_ITEMS, true);
+    }
+
     private function checkFits(StackRequestSlot $slot, Item $item) : void{
         if($item->isNull()){
             return;
@@ -610,7 +618,7 @@ class ItemStackRequestHandler{
             }
         }elseif($slot->containerId === ContainerIds::SHULKER_BOX && preg_match('/^minecraft:\w+_shulker_box$/D', $item->getId()) === 1){
             throw new UnexpectedValueException("A shulker box cannot hold a shulker box");
-        }elseif($slot->containerId === ContainerIds::OFFHAND && !in_array($item->getId(), self::OFFHAND_ITEMS, true)){
+        }elseif($slot->containerId === ContainerIds::OFFHAND && !self::canEquipOffhand($item)){
             throw new UnexpectedValueException($item->getId() . " cannot go in the offhand");
         }
     }

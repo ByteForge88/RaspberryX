@@ -20,6 +20,8 @@ use raspberry\block\entity\Hopper;
 use raspberry\block\entity\ShulkerBox;
 use raspberry\block\entity\ContainerBlockEntity;
 
+use raspberry\crafting\Anvil;
+
 use raspberry\event\inventory\InventoryOpenEvent;
 
 use raspberry\inventory\Inventory;
@@ -107,7 +109,11 @@ class ContainerOpener{
         $actor = $window->getActor();
         $at = $actor !== null ? $actor->getPosition() : new Vector3($x + 0.5, $y + 0.5, $z + 0.5);
 
-        if(($actor !== null && $actor->isClosed()) || $this->player->getEyePosition()->distance($at) > self::MAX_DISTANCE){
+        $world = $this->player->getWorld();
+        $missingAnvil = $window->getType() === ContainerWindow::TYPE_ANVIL &&
+            (!$world->isChunkLoaded($x >> 4, $z >> 4) || !Anvil::isAnvil($world->getBlock($x, $y, $z)));
+
+        if($missingAnvil || ($actor !== null && $actor->isClosed()) || $this->player->getEyePosition()->distance($at) > self::MAX_DISTANCE){
             $this->player->getNetworkSession()->getInventoryManager()?->closeWindow(true);
         }
     }

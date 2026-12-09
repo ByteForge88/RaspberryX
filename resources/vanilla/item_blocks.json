@@ -1,5 +1,5 @@
 {
-  "version": "1.26.60.5",
+  "version": "1.26.70.3",
   "items": {
     "minecraft:acacia_sign": {"block": "minecraft:acacia_standing_sign", "wall": "minecraft:acacia_wall_sign"},
     "minecraft:bamboo_sign": {"block": "minecraft:bamboo_standing_sign", "wall": "minecraft:bamboo_wall_sign"},

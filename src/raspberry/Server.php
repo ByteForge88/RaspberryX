@@ -44,8 +44,15 @@ use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
 use raspberry\network\mcpe\protocol\PlayerListPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
+use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
+use raspberry\network\mcpe\protocol\BossEventPacket;
+use raspberry\network\mcpe\protocol\SetDisplayObjectivePacket;
+use raspberry\network\mcpe\protocol\RemoveObjectivePacket;
+use raspberry\network\mcpe\protocol\SetScorePacket;
+use raspberry\network\mcpe\protocol\SetScoreboardIdentityPacket;
+use raspberry\network\mcpe\protocol\AnvilDamagePacket;
 use raspberry\network\mcpe\protocol\AvailableCommandsPacket;
 use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
@@ -1075,8 +1082,15 @@ class Server{
             RemoveActorPacket::class,
             MoveActorAbsolutePacket::class,
             TextPacket::class,
+            PacketViolationWarningPacket::class,
             SetTitlePacket::class,
             ToastRequestPacket::class,
+            BossEventPacket::class,
+            SetDisplayObjectivePacket::class,
+            RemoveObjectivePacket::class,
+            SetScorePacket::class,
+            SetScoreboardIdentityPacket::class,
+            AnvilDamagePacket::class,
             AvailableCommandsPacket::class,
             CommandRequestPacket::class,
             CommandOutputPacket::class,

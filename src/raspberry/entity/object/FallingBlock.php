@@ -6,6 +6,8 @@ namespace raspberry\entity\object;
 
 use raspberry\Server;
 
+use raspberry\crafting\Anvil;
+
 use raspberry\block\BlockIds;
 use raspberry\block\BlockState;
 use raspberry\block\FallingBlocks;
@@ -47,8 +49,6 @@ class FallingBlock extends Entity{
 
     private const float ANVIL_DAMAGE_PER_BLOCK = 2.0;
     private const float ANVIL_MAX_DAMAGE = 40.0;
-
-    private const array ANVILS = [BlockIds::ANVIL => "minecraft:chipped_anvil", "minecraft:chipped_anvil" => "minecraft:damaged_anvil", "minecraft:damaged_anvil" => null];
 
     private BlockState $block;
 
@@ -146,7 +146,7 @@ class FallingBlock extends Entity{
             return;
         }
 
-        if(isset(self::ANVILS[$name])){
+        if(Anvil::isAnvil($block)){
             $block = $this->hitWithAnvil($x, $y, $z, $fallDistance);
 
             if($block === null){
@@ -218,9 +218,9 @@ class FallingBlock extends Entity{
             return $this->block;
         }
 
-        $next = self::ANVILS[$this->block->getName()];
+        $next = Anvil::getDamagedState($this->block);
 
-        return $next === null ? null : Server::getInstance()->getBlockStateRegistry()->get($next, $this->block->getProperties());
+        return $next?->getName() === BlockIds::AIR ? null : $next;
     }
 
     private function dropAsItem() : void{

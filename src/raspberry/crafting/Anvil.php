@@ -6,11 +6,17 @@ namespace raspberry\crafting;
 
 use raspberry\Server;
 
+use raspberry\block\BlockIds;
+use raspberry\block\BlockState;
+
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 use raspberry\item\ItemProperties;
 use raspberry\item\enchantment\Enchantment;
 use raspberry\item\enchantment\EnchantmentException;
+
+use raspberry\world\Chunk;
+use raspberry\world\World;
 
 use function intdiv;
 use function max;
@@ -26,7 +32,48 @@ class Anvil{
     /** chance the anvil gets damaged each use */
     public const float DAMAGE_CHANCE = 0.12;
 
+    private const array WEAR = [
+        BlockIds::ANVIL => BlockIds::CHIPPED_ANVIL,
+        BlockIds::CHIPPED_ANVIL => BlockIds::DAMAGED_ANVIL,
+        BlockIds::DAMAGED_ANVIL => BlockIds::AIR
+    ];
+
     private function __construct(){
+    }
+
+    public static function isAnvil(BlockState $block) : bool{
+        return isset(self::WEAR[$block->getName()]);
+    }
+
+    /**
+     * The next wear state. A damaged anvil becomes air when it breaks.
+     */
+    public static function getDamagedState(BlockState $block) : ?BlockState{
+        $next = self::WEAR[$block->getName()] ?? null;
+
+        if($next === null){
+            return null;
+        }
+
+        $registry = Server::getInstance()->getBlockStateRegistry();
+        return $next === BlockIds::AIR ? $registry->getDefaultState($next) : $registry->get($next, $block->getProperties());
+    }
+
+    /**
+     * Applies one stage of wear to an anvil in a loaded chunk. Returns its new state or null.
+     */
+    public static function damageBlock(World $world, int $x, int $y, int $z) : ?BlockState{
+        if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+            return null;
+        }
+
+        $state = self::getDamagedState($world->getBlock($x, $y, $z));
+
+        if($state !== null){
+            $world->setBlock($x, $y, $z, $state);
+        }
+
+        return $state;
     }
 
     /**

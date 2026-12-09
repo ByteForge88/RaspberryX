@@ -30,6 +30,8 @@ use raspberry\network\mcpe\protocol\types\inventory\StackRequestAction;
 use raspberry\player\GameMode;
 use raspberry\player\Player;
 
+use raspberry\world\World;
+
 use UnexpectedValueException;
 
 use function mt_rand;
@@ -69,7 +71,8 @@ class WorkBlockRequests{
 
     private bool $enchanted = false;
 
-    private bool $anvilUsed = false;
+    /** @var array{ContainerWindow, World}|null */
+    private ?array $anvilUse = null;
 
     /** @var array{Beacon, int, int}|null */
     private ?array $beaconPayment = null;
@@ -173,6 +176,11 @@ class WorkBlockRequests{
         }
     }
 
+    /** @internal */
+    public function hasPendingAnvilUse() : bool{
+        return $this->anvilUse !== null;
+    }
+
     /**
      * Applies the levels, experience and anvil wear of a request that went through, or forgets
      * them when it was rejected.
@@ -192,8 +200,8 @@ class WorkBlockRequests{
                 $this->offersFor = null;
             }
 
-            if($this->anvilUsed){
-                $this->wearAnvil();
+            if($this->anvilUse !== null){
+                $this->wearAnvil(...$this->anvilUse);
             }
 
             if($this->beaconPayment !== null){
@@ -205,7 +213,7 @@ class WorkBlockRequests{
         $this->pendingLevels = 0;
         $this->pendingXp = 0;
         $this->enchanted = false;
-        $this->anvilUsed = false;
+        $this->anvilUse = null;
         $this->beaconPayment = null;
     }
 
@@ -269,6 +277,14 @@ class WorkBlockRequests{
      * @param list<string> $filterStrings
      */
     private function useAnvil(int $filterIndex, array $filterStrings) : void{
+        $window = $this->session->getInventoryManager()?->getWindow();
+        $world = $this->player->getWorld();
+        [$x, $y, $z] = $window->getPositions()[0];
+
+        if($this->anvilUse !== null || !$world->isChunkLoaded($x >> 4, $z >> 4) || !Anvil::isAnvil($world->getBlock($x, $y, $z))){
+            throw new UnexpectedValueException("The anvil is no longer usable");
+        }
+
         $name = $filterStrings[$filterIndex] ?? $filterStrings[0] ?? null;
         $material = $this->getItem(Player::UI_ANVIL_MATERIAL);
 
@@ -289,7 +305,7 @@ class WorkBlockRequests{
         }
 
         $this->handler->createResult($result);
-        $this->anvilUsed = true;
+        $this->anvilUse = [$window, $world];
     }
 
     private function grind() : void{
@@ -352,39 +368,25 @@ class WorkBlockRequests{
     /**
      * Anvils wear out: chipped, then damaged, then gone.
      */
-    private function wearAnvil() : void{
-        $window = $this->session->getInventoryManager()?->getWindow();
-
-        if($window === null){
+    private function wearAnvil(ContainerWindow $window, World $world) : void{
+        if($this->session->getInventoryManager()?->getWindow() !== $window || $this->player->getWorld() !== $world){
             return;
         }
 
         [$x, $y, $z] = $window->getPositions()[0];
-        $world = $this->player->getWorld();
-        $block = $world->getBlock($x, $y, $z);
+
+        if(!$world->isChunkLoaded($x >> 4, $z >> 4) || !Anvil::isAnvil($world->getBlock($x, $y, $z))){
+            return;
+        }
+
         $event = LevelEvent::SOUND_ANVIL_USED;
 
         if(!$this->isCreative() && mt_rand() / mt_getrandmax() < Anvil::DAMAGE_CHANCE){
-            $next = match($block->getName()){
-                BlockIds::ANVIL => BlockIds::CHIPPED_ANVIL,
-                BlockIds::CHIPPED_ANVIL => BlockIds::DAMAGED_ANVIL,
-                default => BlockIds::AIR
-            };
+            $state = Anvil::damageBlock($world, $x, $y, $z);
 
-            if($next === BlockIds::AIR){
-                $world->setBlock($x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR));
+            if($state?->getName() === BlockIds::AIR){
                 $this->session->getInventoryManager()?->closeWindow(true);
                 $event = LevelEvent::SOUND_ANVIL_BROKEN;
-            }else{
-                $state = Server::getInstance()->getBlockStateRegistry()->getDefaultState($next);
-
-                foreach($block->getProperties() as $property => $value){
-                    if($state->hasProperty($property)){
-                        $state = $state->withProperty($property, $value);
-                    }
-                }
-
-                $world->setBlock($x, $y, $z, $state);
             }
         }
 

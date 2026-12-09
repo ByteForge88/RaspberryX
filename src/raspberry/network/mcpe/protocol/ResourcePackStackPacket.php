@@ -11,6 +11,12 @@ use UnexpectedValueException;
 
 class ResourcePackStackPacket implements Packet{
 
+    public const int EDITOR_PACK_NONE = 0;
+    public const int EDITOR_PACK_CORE = 1;
+    public const int EDITOR_PACK_ANNOTATION = 2;
+
+    public int $editorPackTypes = self::EDITOR_PACK_NONE;
+
     //TODO: custom resource packs
     public string $baseGameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
 
@@ -29,7 +35,7 @@ class ResourcePackStackPacket implements Packet{
         $writer->writeUnsignedInt(0);
         $writer->writeBool(false); //Experiments previously toggled
 
-        $writer->writeBool(false); //Include editor packs
+        $writer->writeByte($this->editorPackTypes);
     }
 
     public function decodePayload(BinaryReader $reader) : void{

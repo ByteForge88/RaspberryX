@@ -44,6 +44,11 @@ class ContainerIds{
     public const int CREATED_OUTPUT = 60;
     public const int SMITHING_TABLE_TEMPLATE = 61;
     public const int CRAFTER = 62;
+    public const int DISC_PRESS_BLOCK = 67;
+    public const int DISC_PRESS_DYE = 68;
+    public const int DISC_PRESS_DISC = 69;
+    public const int DISC_PRESS_RESULT_PREVIEW = 70;
+    public const int VIRTUAL_CONTAINER = 71;
 
     private function __construct(){
     }

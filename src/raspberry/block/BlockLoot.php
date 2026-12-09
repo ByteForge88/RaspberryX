@@ -32,7 +32,7 @@ use function substr_count;
 
 class BlockLoot{
 
-    private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|grass_block|grass_path|hanging_roots|mycelium|podzol|crimson_nylium|warped_nylium|' .
+    private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|brittle_ice|grass_block|grass_path|hanging_roots|mycelium|podzol|crimson_nylium|warped_nylium|' .
     '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|gilded_blackstone|snow|stone|deepslate|campfire|soul_campfire|ender_chest|' .
     'brown_mushroom_block|red_mushroom_block|mushroom_stem|creaking_heart|turtle_egg|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
     '\w+_coral(_(wall_)?fan|_block)?|weeping_vines|twisting_vines|pale_hanging_moss|bush|(short|tall)_dry_grass|' .

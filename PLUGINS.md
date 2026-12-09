@@ -331,6 +331,31 @@ Use `new ClosureTask(fn() => ...)` for small stuff, or extend `Task` and put you
 | Access inventories | `getInventory()`, `getArmorInventory()`, `getOffHandInventory()` |
 | Teleport or transfer a player | `Player::teleport($position)` accepts a `raspberry\world\Position` to include the destination world. Use `transfer($address, $port)` for a different server. |
 | Work with packets | `DataPacketReceiveEvent`, `DataPacketSendEvent`, and `getNetworkSession()->sendDataPacket()` |
+| Show scoreboard objectives | `Player::getScoreboard()` manages the sidebar, player list and below-name display slots for that viewer. |
+| Show a boss bar | `Player::getBossBar()` manages a title, progress, color and overlay for that viewer. |
+| Apply a stage of anvil wear | `raspberry\crafting\Anvil::damageBlock($world, $x, $y, $z)` returns the new block state, or `null` when no anvil could be changed. |
+
+## Scoreboard and boss bar
+
+```php
+use raspberry\player\BossBar;
+use raspberry\player\Scoreboard;
+
+$scoreboard = $player->getScoreboard();
+$scoreboard->setDisplay(Scoreboard::SIDEBAR, "arena", "Arena");
+$scoreboard->setScore("arena", "Kills", 3);
+$scoreboard->setScore("arena", "Wins", 1);
+
+// Pass a Player instead of a label for a player score.
+$scoreboard->setDisplay(Scoreboard::BELOW_NAME, "health", "HP");
+$scoreboard->setScore("health", $player, 20);
+
+$bossBar = $player->getBossBar();
+$bossBar->show("Round timer", 1.0, BossBar::GREEN);
+$bossBar->setProgress(0.5);
+```
+
+Scores and the plugin boss bar belong to the viewer's current session. Call `removeScore()` to delete an entry, `clearDisplay()` to clear a slot while keeping its scores, or `removeObjective()` to delete the objective. Call `hide()` to remove the boss bar. Use progress values from 0.0 to 1.0.
 
 # Building and installing:
 Build your plugin into a .phar:

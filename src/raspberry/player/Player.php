@@ -205,6 +205,10 @@ class Player extends Human implements CommandSender{
 
     private NetworkSession $session;
 
+    private Scoreboard $scoreboard;
+
+    private BossBar $bossBar;
+
     private AuthenticatedLogin $identity;
 
     private GameMode $gameMode;
@@ -311,6 +315,8 @@ class Player extends Human implements CommandSender{
 
     public function __construct(World $world, Vector3 $position, NetworkSession $session, AuthenticatedLogin $identity, GameMode $gameMode, Skin $skin){
         $this->session = $session;
+        $this->scoreboard = new Scoreboard($session);
+        $this->bossBar = new BossBar($this);
         $this->identity = $identity;
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying();
@@ -2248,6 +2254,14 @@ class Player extends Human implements CommandSender{
      */
     public function sendToast(string $title, string $body) : void{
         $this->session->sendDataPacket(ToastRequestPacket::create($title, $body));
+    }
+
+    public function getScoreboard() : Scoreboard{
+        return $this->scoreboard;
+    }
+
+    public function getBossBar() : BossBar{
+        return $this->bossBar;
     }
 
     private function sendText(TextPacket $packet) : void{

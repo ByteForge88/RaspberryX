@@ -118,6 +118,10 @@ TECHNICAL_LIGHT = {
     "minecraft:moving_block": [0, 0],
 }
 
+BLOCK_RESISTANCE_OVERRIDES = {
+    "minecraft:brittle_ice": 0.5,
+}
+
 ITEM_ID_OVERRIDES = {
     "minecraft:air": -158,
 }
@@ -409,7 +413,18 @@ def load_light_source(args):
     version = args.version if args.version in paths else short
 
     if version not in paths or "blocks" not in paths[version]:
-        fail(f"minecraft-data has no Bedrock {short} blocks yet, the light values cannot be made")
+        requested = tuple(map(int, short.split(".")))
+        available = [
+            tag for tag, data in paths.items()
+            if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", tag)
+            and tuple(map(int, tag.split("."))) <= requested
+            and "blocks" in data
+        ]
+        if not available:
+            fail(f"minecraft-data has no Bedrock block data for {short} or an earlier version")
+
+        version = max(available, key=lambda tag: tuple(map(int, tag.split("."))))
+        print(f"Using minecraft-data Bedrock {version} for existing block lighting and resistance")
 
     url = LIGHT_BLOCKS_URL.format(path=paths[version]["blocks"])
     print(f"Downloading {url}")
@@ -449,9 +464,9 @@ def block_light_json(version, light):
 def read_block_resistance(blocks, source):
     known = {"minecraft:" + entry["name"]: entry for entry in source}
     return {
-        name: float(known[name]["resistance"])
+        name: BLOCK_RESISTANCE_OVERRIDES[name] if name in BLOCK_RESISTANCE_OVERRIDES else float(known[name]["resistance"])
         for name in sorted(blocks)
-        if name in known and name not in TECHNICAL_BLOCKS
+        if name in BLOCK_RESISTANCE_OVERRIDES or (name in known and name not in TECHNICAL_BLOCKS)
     }
 
 
@@ -1000,6 +1015,9 @@ def recipe_unlock(value, items, tags):
 def potion_meta(name):
     prefix = "minecraft:potion_type:"
 
+    if name in {"minecraft:potion_type:freezing", "minecraft:potion_type:long_freezing"}:
+        raise SkipRecipe
+
     if not name.startswith(prefix) or name[len(prefix):].lower() not in POTION_TYPES:
         fail(f"unknown potion {name}, add it to POTION_TYPES")
 
@@ -1250,7 +1268,7 @@ BLOCK_RULES = [
     (r"^(small|medium|large)_amethyst_bud$", 1.5, "pickaxe", None, NOTHING),
     (r"^budding_amethyst$", 1.5, "pickaxe", "wooden", NOTHING),
     (r"^amethyst_cluster$", 1.5, "pickaxe", None, [drop("amethyst_shard", 2)]),
-    (r"^(ice|packed_ice|frosted_ice)$", 0.5, "pickaxe", None, NOTHING),
+    (r"^(ice|packed_ice|frosted_ice|brittle_ice)$", 0.5, "pickaxe", None, NOTHING),
     (r"^(ice_crystal|icicle)$", 0.5, "pickaxe", None, None),
     (r"^blue_ice$", 2.8, "pickaxe", None, NOTHING),
 
@@ -1463,7 +1481,8 @@ def read_block_breaking(blocks, items, block_files):
         tags = components.get("minecraft:tags", [])
         tool = next((tag.split("_")[1] for tag in tags if re.fullmatch(r"minecraft:is_\w+_item_destructible", tag)), None)
         requires_tool = data["description"].get("internal_vanilla_data", {}).get("requires_correct_tool_for_drops", False)
-        hardness = components.get("minecraft:destructible_by_mining", {}).get("seconds_to_destroy", 0)
+        mining = components.get("minecraft:destructible_by_mining", {})
+        hardness = mining.get("seconds_to_destroy", mining.get("base_time_to_destroy", 0))
         mojang[data["description"]["identifier"]] = (hardness, tool, "wooden" if requires_tool and tool not in (None, "shears") else None, None)
 
     paths = {name.partition(":")[2]: name for name in blocks}
@@ -1825,11 +1844,30 @@ def main():
     creative_items = check_creative_items(items)
     check_item_components(items)
     item_tags, recipes, skipped_recipes = read_recipes(load_recipe_files(args), items, potion_source)
-    breaking, unmatched_blocks = read_block_breaking(blocks, items, load_block_files(args))
+    block_files = load_block_files(args)
+    breaking, unmatched_blocks = read_block_breaking(blocks, items, block_files)
     sound_protocol, sound_events = load_sound_events(args)
     item_blocks, not_placeable = read_item_blocks(blocks, items)
     particle_effects = read_particle_effects(load_pack_files(args, "particles", "resource_pack"))
     light_source = load_light_source(args)
+    known_light = {"minecraft:" + entry["name"] for entry in light_source}
+
+    for _, text in block_files:
+        block = json.loads(text)["minecraft:block"]
+        name = block["description"]["identifier"]
+
+        if name in known_light:
+            continue
+
+        components = block.get("components", {})
+        explosion = components.get("minecraft:destructible_by_explosion", {})
+        light_source.append({
+            "name": name.removeprefix("minecraft:"),
+            "emitLight": components.get("minecraft:light_emission", 0),
+            "filterLight": components.get("minecraft:light_dampening", 15),
+            "resistance": explosion.get("explosion_resistance", 0),
+        })
+
     block_light, unlit_blocks = read_block_light(blocks, light_source)
     block_resistance = read_block_resistance(blocks, light_source)
     biome_definitions = read_biome_definitions(biomes, load_pack_files(args, "biomes") + load_pack_files(args, "biomes", "resource_pack"))

@@ -41,6 +41,7 @@ class TransferPacket implements Packet{
         $writer->writeUnsignedShort($this->port);
         $writer->writeBool(false); //reload world
         $writer->writeBool(false); //gathering configuration
+        $writer->writeBool(false); //server transfer settings
     }
 
     public function decodePayload(BinaryReader $reader) : void{

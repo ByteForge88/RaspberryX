@@ -60,6 +60,12 @@ class CommandOutputPacket implements Packet{
             foreach($message->parameters as $parameter){
                 $writer->writeString($parameter);
             }
+
+            $writer->writeBool($message->rawMessage !== null);
+
+            if($message->rawMessage !== null){
+                $writer->writeString($message->rawMessage);
+            }
         }
 
         $writer->writeBool($this->data !== null);
@@ -84,7 +90,8 @@ class CommandOutputPacket implements Packet{
                 $parameters[] = $reader->readString();
             }
 
-            $this->messages[] = new CommandOutputMessage($messageId, $success, $parameters);
+            $rawMessage = $reader->readBool() ? $reader->readString() : null;
+            $this->messages[] = new CommandOutputMessage($messageId, $success, $parameters, $rawMessage);
         }
 
         $this->data = $reader->readBool() ? $reader->readString() : null;
