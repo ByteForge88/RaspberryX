@@ -32,11 +32,15 @@ class FormManager{
 
     private bool $settingsRequested = false;
 
-    /** @internal */
-    public function __construct(private Player $player){
+    /**
+     * @internal
+     */
+    public function __construct(private readonly Player $player){
     }
 
-    /** @param Closure(Player, array|bool|int|null, ?int) : void $onResponse */
+    /**
+     * @param Closure(Player, array|bool|int|null, ?int) : void $onResponse
+     */
     public function send(Form $form, Closure $onResponse) : int{
         if(!$this->player->isSpawned() || !$this->player->isOnline()){
             throw new LogicException("A player must be in game to show a form");
@@ -49,7 +53,9 @@ class FormManager{
         return $id;
     }
 
-    /** @param (Closure(Player, array|bool|int|null, ?int) : void)|null $onResponse */
+    /**
+     * @param (Closure(Player, array|bool|int|null, ?int) : void)|null $onResponse
+     */
     public function setServerSettings(?Form $form, ?Closure $onResponse) : void{
         if($form !== null && !$form->isCustom()){
             throw new InvalidArgumentException("The server settings tab requires a custom form");
@@ -63,7 +69,9 @@ class FormManager{
         }
     }
 
-    /** @internal */
+    /**
+     * @internal
+     */
     public function sendServerSettings() : void{
         $this->settingsRequested = true;
 
@@ -76,7 +84,9 @@ class FormManager{
         $this->player->getNetworkSession()->sendDataPacket(ServerSettingsResponsePacket::create($this->settingsId, $json));
     }
 
-    /** @internal */
+    /**
+     * @internal
+     */
     public function handleResponse(ModalFormResponsePacket $packet) : void{
         if($packet->formId === $this->settingsId && $this->settings !== null){
             //The client can submit the same settings tab again while it remains configured.
@@ -126,7 +136,9 @@ class FormManager{
         }
     }
 
-    /** @internal */
+    /**
+     * @internal
+     */
     public function clear() : void{
         $this->pending = [];
         $this->settings = null;

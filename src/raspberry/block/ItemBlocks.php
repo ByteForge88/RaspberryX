@@ -13,6 +13,7 @@ use function file_get_contents;
 use function in_array;
 use function is_array;
 use function json_decode;
+use function preg_replace;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -43,6 +44,32 @@ class ItemBlocks{
         }
 
         return [$itemId, null];
+    }
+
+    public static function getItemIdForBlock(string $blockName) : ?string{
+        $name = match($blockName){
+            BlockIds::AIR, BlockIds::WATER, BlockIds::FLOWING_WATER, BlockIds::LAVA, BlockIds::FLOWING_LAVA,
+            BlockIds::FIRE, BlockIds::SOUL_FIRE, BlockIds::PORTAL, BlockIds::END_PORTAL, "minecraft:end_gateway",
+            BlockIds::PISTON_ARM_COLLISION, BlockIds::STICKY_PISTON_ARM_COLLISION => null,
+            BlockIds::POWERED_COMPARATOR => BlockIds::UNPOWERED_COMPARATOR,
+            BlockIds::POWERED_REPEATER => BlockIds::UNPOWERED_REPEATER,
+            BlockIds::UNLIT_REDSTONE_TORCH => BlockIds::REDSTONE_TORCH,
+            default => preg_replace('/^minecraft:lit_/', "minecraft:", $blockName)
+        };
+
+        if($name === null){
+            return null;
+        }
+
+        self::$items ??= self::load(dirname(__DIR__, 3) . "/resources/vanilla/item_blocks.json");
+
+        foreach(self::$items as $item => $placement){
+            if($placement["block"] === $name || ($placement["wall"] ?? null) === $name){
+                return $item;
+            }
+        }
+
+        return $name;
     }
 
     /**

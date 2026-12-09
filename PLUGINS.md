@@ -384,6 +384,19 @@ Call `Player::setServerSettingsForm($customForm, $callback)` to supply a setting
 
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
 
+## Books and item picking
+
+```php
+use raspberry\item\Book;
+
+$book = Book::createWritten("Welcome", "Server", ["Visit /spawn to get started."]);
+$player->getInventory()->addItem($book);
+```
+
+Use `Book::createWritable()` for a book and quill and `Book::getPages()` to read either kind. Listen for `raspberry\event\player\PlayerEditBookEvent` to cancel an edit or replace its result.
+
+`Player::pickBlock($x, $y, $z)` selects a matching inventory item or creates it in Creative. `Player::pickActor($actorId)` picks a supported mob's spawn egg in Creative. Both methods return whether the pick succeeded.
+
 # Building and installing:
 Build your plugin into a .phar:
 ```

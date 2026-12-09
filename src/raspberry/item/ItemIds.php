@@ -2004,6 +2004,7 @@ class ItemIds{
     public const string WOODEN_SPEAR = "minecraft:wooden_spear";
     public const string WOODEN_SWORD = "minecraft:wooden_sword";
     public const string WRITABLE_BOOK = "minecraft:writable_book";
+    public const string WRITTEN_BOOK = "minecraft:written_book";
     public const string YELLOW_BUNDLE = "minecraft:yellow_bundle";
     public const string YELLOW_CANDLE = "minecraft:yellow_candle";
     public const string YELLOW_CANDLE_CAKE = "minecraft:yellow_candle_cake";

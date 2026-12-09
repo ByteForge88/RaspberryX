@@ -110,6 +110,9 @@ use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\BlockEventPacket;
 use raspberry\network\mcpe\protocol\OpenSignPacket;
 use raspberry\network\mcpe\protocol\LecternUpdatePacket;
+use raspberry\network\mcpe\protocol\BookEditPacket;
+use raspberry\network\mcpe\protocol\BlockPickRequestPacket;
+use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\SetDifficultyPacket;
@@ -1153,6 +1156,9 @@ class Server{
             SpawnParticleEffectPacket::class,
             PlayerEnchantOptionsPacket::class,
             LecternUpdatePacket::class,
+            BookEditPacket::class,
+            BlockPickRequestPacket::class,
+            ActorPickRequestPacket::class,
             PlayerToggleCrafterSlotRequestPacket::class,
             MobEffectPacket::class,
             AddActorPacket::class,

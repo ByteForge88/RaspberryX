@@ -6,6 +6,7 @@ namespace raspberry\form;
 
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 
+use JsonException;
 use InvalidArgumentException;
 
 use function array_is_list;
@@ -66,12 +67,16 @@ final readonly class Form{
         return $this->data["type"] === "custom_form";
     }
 
-    /** @throws \JsonException */
+    /**
+     * @throws JsonException
+     */
     public function toJson() : string{
         return json_encode($this->data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
-    /** @internal */
+    /**
+     * @internal
+     */
     public function accepts(mixed $value) : bool{
         return match($this->data["type"]){
             "form" => is_int($value) && isset($this->data["buttons"][$value]),

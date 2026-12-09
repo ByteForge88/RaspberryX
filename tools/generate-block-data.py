@@ -126,6 +126,11 @@ ITEM_ID_OVERRIDES = {
     "minecraft:air": -158,
 }
 
+# Written books are in the server registry, but missing from the sample item list.
+MISSING_ITEM_IDS = {
+    "minecraft:written_book": 522,
+}
+
 PYTHON_TYPES = {"bool": bool, "int": int, "string": str}
 
 CONST_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -506,6 +511,16 @@ def read_items(item_source, block_source):
 
         if runtime_id in used_ids:
             fail(f"block item {name} would reuse ID {runtime_id} of {used_ids[runtime_id]}")
+
+        items[name] = runtime_id
+        used_ids[runtime_id] = name
+
+    for name, runtime_id in MISSING_ITEM_IDS.items():
+        if name in items:
+            continue
+
+        if runtime_id in used_ids:
+            fail(f"item {name} would reuse ID {runtime_id} of {used_ids[runtime_id]}")
 
         items[name] = runtime_id
         used_ids[runtime_id] = name

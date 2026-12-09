@@ -308,6 +308,10 @@ class Player extends Human implements CommandSender{
 
     private BlockPlacer $blockPlacer;
 
+    private BookEditor $bookEditor;
+
+    private ItemPicker $itemPicker;
+
     private ContainerOpener $containerOpener;
 
     private ItemUser $itemUser;
@@ -346,6 +350,8 @@ class Player extends Human implements CommandSender{
         $this->recipeBook = new RecipeBook($this, $session->getServer()->getCraftingManager());
         $this->blockBreaker = new BlockBreaker($this);
         $this->blockPlacer = new BlockPlacer($this);
+        $this->bookEditor = new BookEditor($this);
+        $this->itemPicker = new ItemPicker($this);
         $this->containerOpener = new ContainerOpener($this);
         $this->itemUser = new ItemUser($this);
         $this->portalTravel = new PortalTravel($this);
@@ -608,6 +614,19 @@ class Player extends Human implements CommandSender{
 
     public function getBlockBreaker() : BlockBreaker{
         return $this->blockBreaker;
+    }
+
+    /** @internal */
+    public function getBookEditor() : BookEditor{
+        return $this->bookEditor;
+    }
+
+    public function pickBlock(int $x, int $y, int $z, bool $withData = false) : bool{
+        return $this->itemPicker->pickBlock($x, $y, $z, $withData);
+    }
+
+    public function pickActor(int $actorId) : bool{
+        return $this->itemPicker->pickActor($actorId);
     }
 
     public function getBlockPlacer() : BlockPlacer{
@@ -2298,7 +2317,9 @@ class Player extends Human implements CommandSender{
         $this->forms->setServerSettings($form, $onResponse);
     }
 
-    /** @internal */
+    /**
+     * @internal
+     */
     public function getFormManager() : FormManager{
         return $this->forms;
     }

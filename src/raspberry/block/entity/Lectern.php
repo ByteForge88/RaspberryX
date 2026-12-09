@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\block\entity;
 
+use raspberry\item\Book;
 use raspberry\item\Item;
 use raspberry\item\ItemSerializer;
 
@@ -16,7 +17,6 @@ use function count;
 use function floor;
 use function max;
 use function min;
-use function preg_match;
 
 class Lectern extends BlockEntity{
 
@@ -29,7 +29,7 @@ class Lectern extends BlockEntity{
     }
 
     public static function isBook(Item $item) : bool{
-        return preg_match('/^minecraft:(writable|written)_book$/D', $item->getId()) === 1;
+        return Book::isBook($item);
     }
 
     public function getBook() : ?Item{
@@ -52,7 +52,7 @@ class Lectern extends BlockEntity{
     }
 
     public function getTotalPages() : int{
-        return max(1, count($this->book?->getExtraTags()->getListTag("pages")?->getValue() ?? []));
+        return $this->book === null ? 1 : max(1, count(Book::getPageTags($this->book)));
     }
 
     /**

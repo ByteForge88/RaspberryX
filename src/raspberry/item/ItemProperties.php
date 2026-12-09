@@ -94,6 +94,7 @@ class ItemProperties{
         ItemIds::BROWN_EGG => true,
         ItemIds::BUCKET => true,
         ItemIds::BANNER => true,
+        ItemIds::WRITTEN_BOOK => true,
         ItemIds::HONEY_BOTTLE => true,
         ItemIds::ARMOR_STAND => true
     ];

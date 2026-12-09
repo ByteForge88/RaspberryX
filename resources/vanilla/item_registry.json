@@ -1725,6 +1725,7 @@
     "minecraft:experience_bottle": 519,
     "minecraft:fire_charge": 520,
     "minecraft:writable_book": 521,
+    "minecraft:written_book": 522,
     "minecraft:emerald": 523,
     "minecraft:frame": 524,
     "minecraft:flower_pot": 525,

@@ -12,6 +12,9 @@ use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InteractPacket;
 use raspberry\network\mcpe\protocol\PacketBatch;
 use raspberry\network\mcpe\protocol\LecternUpdatePacket;
+use raspberry\network\mcpe\protocol\BookEditPacket;
+use raspberry\network\mcpe\protocol\BlockPickRequestPacket;
+use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
 use raspberry\network\mcpe\protocol\ItemStackRequestPacket;
@@ -566,6 +569,26 @@ class NetworkSession{
 
             case ProtocolPacketIds::CONTAINER_CLOSE_PACKET:
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));
+                return;
+
+            case ProtocolPacketIds::BOOK_EDIT_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $this->player->getBookEditor()->handle($this->decode($buffer, BookEditPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::BLOCK_PICK_REQUEST_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, BlockPickRequestPacket::class);
+                    $this->player->pickBlock($packet->x, $packet->y, $packet->z, $packet->withData);
+                }
+                return;
+
+            case ProtocolPacketIds::ACTOR_PICK_REQUEST_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, ActorPickRequestPacket::class);
+                    $this->player->pickActor($packet->actorUniqueId);
+                }
                 return;
 
             case ProtocolPacketIds::LECTERN_UPDATE_PACKET:
