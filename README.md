@@ -254,7 +254,7 @@ python tools/generate-spawn-rules.py --version 1.26.60.5
 
 ### Plugins
 - [ ] More events
-- [ ] Forms API
+- [x] Forms API
 - [ ] Boss bar and scoreboard API
 - [ ] Custom items and blocks
 - [ ] More player API

@@ -35,6 +35,9 @@ use raspberry\event\player\PlayerToggleSneakEvent;
 use raspberry\event\player\PlayerToggleSprintEvent;
 use raspberry\event\player\PlayerToggleSwimEvent;
 
+use raspberry\form\Form;
+use raspberry\form\FormManager;
+
 use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\Inventory;
 use raspberry\inventory\PlayerInventory;
@@ -82,6 +85,11 @@ use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
+use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\PlayerFogPacket;
+use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
@@ -100,6 +108,8 @@ use raspberry\Server;
 use raspberry\world\Difficulty;
 use raspberry\world\WorldManager;
 
+use Closure;
+use InvalidArgumentException;
 use JsonException;
 
 use function abs;
@@ -110,7 +120,10 @@ use function ceil;
 use function cos;
 use function deg2rad;
 use function floor;
+use function is_finite;
 use function is_int;
+use function is_string;
+use function range;
 use function intdiv;
 use function max;
 use function min;
@@ -208,6 +221,8 @@ class Player extends Human implements CommandSender{
     private Scoreboard $scoreboard;
 
     private BossBar $bossBar;
+
+    private FormManager $forms;
 
     private AuthenticatedLogin $identity;
 
@@ -317,6 +332,7 @@ class Player extends Human implements CommandSender{
         $this->session = $session;
         $this->scoreboard = new Scoreboard($session);
         $this->bossBar = new BossBar($this);
+        $this->forms = new FormManager($this);
         $this->identity = $identity;
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying();
@@ -2264,6 +2280,87 @@ class Player extends Human implements CommandSender{
         return $this->bossBar;
     }
 
+    /**
+     * Shows a form to this player. The callback receives the player, answer and optional cancellation reason.
+     *
+     * @param Closure(Player, array|bool|int|null, ?int) : void $onResponse
+     */
+    public function sendForm(Form $form, Closure $onResponse) : int{
+        return $this->forms->send($form, $onResponse);
+    }
+
+    /**
+     * Provides the custom form shown in this player's server settings tab. Pass null to clear it.
+     *
+     * @param (Closure(Player, array|bool|int|null, ?int) : void)|null $onResponse
+     */
+    public function setServerSettingsForm(?Form $form, ?Closure $onResponse = null) : void{
+        $this->forms->setServerSettings($form, $onResponse);
+    }
+
+    /** @internal */
+    public function getFormManager() : FormManager{
+        return $this->forms;
+    }
+
+    /**
+     * Hides or resets the selected HUD elements. An empty selection applies to the entire HUD.
+     */
+    public function setHudVisible(bool $visible, int ...$elements) : void{
+        foreach($elements as $element){
+            if($element < SetHudPacket::PAPER_DOLL || $element > SetHudPacket::ITEM_TEXT){
+                throw new InvalidArgumentException("Unknown HUD element {$element}");
+            }
+        }
+
+        $this->session->sendDataPacket(SetHudPacket::create($elements === [] ? range(SetHudPacket::PAPER_DOLL, SetHudPacket::ITEM_TEXT) : $elements,
+            $visible ? SetHudPacket::RESET : SetHudPacket::HIDE));
+    }
+
+    /**
+     * Replaces the client's fog stack, from lowest to highest priority. An empty list clears it.
+     *
+     * @param list<string> $fogIds
+     */
+    public function setFogStack(array $fogIds) : void{
+        foreach($fogIds as $fogId){
+            if(!is_string($fogId) || $fogId === ""){
+                throw new InvalidArgumentException("Each fog needs a resource pack identifier");
+            }
+        }
+
+        $this->session->sendDataPacket(PlayerFogPacket::create($fogIds));
+    }
+
+    public function shakeCamera(float $intensity, float $seconds, bool $rotational = false) : void{
+        if(!is_finite($intensity) || $intensity < 0.0 || $intensity > 4.0 || !is_finite($seconds) || $seconds < 0.0){
+            throw new InvalidArgumentException("Camera shake needs an intensity from 0 to 4 and a non-negative duration");
+        }
+
+        $this->session->sendDataPacket(CameraShakePacket::create(CameraShakePacket::ADD, $intensity, $seconds,
+            $rotational ? CameraShakePacket::ROTATIONAL : CameraShakePacket::POSITIONAL));
+    }
+
+    public function stopCameraShake() : void{
+        $this->session->sendDataPacket(CameraShakePacket::create(CameraShakePacket::STOP));
+    }
+
+    /**
+     * Plays a Bedrock named sound only to this player. With no position it plays at the player.
+     */
+    public function playSound(string $sound, ?Vector3 $position = null, float $volume = 1.0, float $pitch = 1.0) : void{
+        $this->session->sendDataPacket(PlaySoundPacket::create($sound, $position ?? $this->position, $volume, $pitch));
+    }
+
+    /**
+     * Stops a named sound for this player. Pass null to stop all sounds.
+     */
+    public function stopSound(?string $sound = null) : void{
+        $packet = StopSoundPacket::create($sound ?? "");
+        $packet->stopAll = $sound === null;
+        $this->session->sendDataPacket($packet);
+    }
+
     private function sendText(TextPacket $packet) : void{
         if($packet->message !== ""){
             $this->session->sendDataPacket($packet);
@@ -2306,6 +2403,7 @@ class Player extends Human implements CommandSender{
             return;
         }
 
+        $this->forms->clear();
         $this->clearPermissionAttachments();
         $this->wake();
         $this->vehicle?->removePassenger($this, null, true);

@@ -357,6 +357,33 @@ $bossBar->setProgress(0.5);
 
 Scores and the plugin boss bar belong to the viewer's current session. Call `removeScore()` to delete an entry, `clearDisplay()` to clear a slot while keeping its scores, or `removeObjective()` to delete the objective. Call `hide()` to remove the boss bar. Use progress values from 0.0 to 1.0.
 
+## Forms and client effects
+
+```php
+use raspberry\form\Form;
+use raspberry\player\Player;
+
+$form = Form::simple("Shop", "Choose a category", ["Blocks", "Tools"]);
+$player->sendForm($form, function(Player $player, ?int $button, ?int $reason) : void{
+    if($button === 1){
+        $player->sendMessage("Tools selected");
+    }
+});
+```
+
+A simple form returns the zero-based button index. A modal form created with `Form::modal($title, $content, $yes, $no)` returns a boolean. A custom form created with `Form::custom($title, $elements)` returns a list in element order. Each element uses Bedrock's custom form fields, such as `["type" => "toggle", "text" => "Enabled", "default" => true]`. If the form closes without an answer, the callback receives `null` and a reason of `Form::USER_CLOSED` or `Form::USER_BUSY`.
+
+Call `Player::setServerSettingsForm($customForm, $callback)` to supply a settings tab for that player. Pass `null` to clear it. Call `sendForm()` once the player has joined.
+
+| Task | API |
+| --- | --- |
+| Hide or reset HUD elements | `Player::setHudVisible(false, SetHudPacket::HOTBAR)`. Pass `true` to reset to client defaults. Omit the elements to affect the full HUD. |
+| Set the fog stack | `Player::setFogStack(["minecraft:fog_hell"])`. The last entry has highest priority. Pass an empty list to clear the stack. |
+| Shake or stop the camera | `Player::shakeCamera(0.75, 2.0)` or `Player::stopCameraShake()`. Duration is in seconds. |
+| Play or stop a named sound | `Player::playSound("random.orb")` or `Player::stopSound("random.orb")`. `World::playSound($position, "random.orb")` plays it to players viewing the chunk. |
+
+HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
+
 # Building and installing:
 Build your plugin into a .phar:
 ```

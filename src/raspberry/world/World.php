@@ -62,6 +62,7 @@ use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\GameRulesChangedPacket;
 use raspberry\network\mcpe\protocol\SpawnParticleEffectPacket;
+use raspberry\network\mcpe\protocol\PlaySoundPacket;
 
 use Closure;
 use JsonException;
@@ -1101,6 +1102,13 @@ class World{
      */
     public function addParticle(float $x, float $y, float $z, string $particle) : void{
         $this->broadcastPacket((int) floor($x), (int) floor($z), SpawnParticleEffectPacket::create($particle, $x, $y, $z, $this->getDimension()->value));
+    }
+
+    /**
+     * Plays a Bedrock named sound to players viewing the chunk at the sound position.
+     */
+    public function playSound(Vector3 $position, string $sound, float $volume = 1.0, float $pitch = 1.0) : void{
+        $this->broadcastPacket($position->getFloorX(), $position->getFloorZ(), PlaySoundPacket::create($sound, $position, $volume, $pitch));
     }
 
     /**

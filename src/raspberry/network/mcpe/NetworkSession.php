@@ -61,6 +61,8 @@ use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\AnvilDamagePacket;
 use raspberry\network\mcpe\protocol\BossEventPacket;
+use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
+use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\DeathInfoPacket;
 use raspberry\network\mcpe\protocol\MovePlayerPacket;
 use raspberry\network\mcpe\protocol\RespawnPacket;
@@ -495,6 +497,19 @@ class NetworkSession{
             case ProtocolPacketIds::ITEM_STACK_REQUEST_PACKET:
                 if($this->state === self::STATE_IN_GAME){
                     $this->itemStackRequestHandler?->handle($this->decode($buffer, ItemStackRequestPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::MODAL_FORM_RESPONSE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $this->player->getFormManager()->handleResponse($this->decode($buffer, ModalFormResponsePacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::SERVER_SETTINGS_REQUEST_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $this->decode($buffer, ServerSettingsRequestPacket::class);
+                    $this->player->getFormManager()->sendServerSettings();
                 }
                 return;
 

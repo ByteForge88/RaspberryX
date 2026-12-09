@@ -47,6 +47,14 @@ use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
+use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
+use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
+use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
+use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
+use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\PlayerFogPacket;
+use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\BossEventPacket;
 use raspberry\network\mcpe\protocol\SetDisplayObjectivePacket;
 use raspberry\network\mcpe\protocol\RemoveObjectivePacket;
@@ -1085,6 +1093,14 @@ class Server{
             PacketViolationWarningPacket::class,
             SetTitlePacket::class,
             ToastRequestPacket::class,
+            ModalFormRequestPacket::class,
+            ModalFormResponsePacket::class,
+            ServerSettingsRequestPacket::class,
+            ServerSettingsResponsePacket::class,
+            SetHudPacket::class,
+            CameraShakePacket::class,
+            PlayerFogPacket::class,
+            PlaySoundPacket::class,
             BossEventPacket::class,
             SetDisplayObjectivePacket::class,
             RemoveObjectivePacket::class,
