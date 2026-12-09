@@ -18,6 +18,7 @@ use raspberry\block\NetherPortals;
 use raspberry\block\entity\BlockEntity;
 use raspberry\block\entity\BlockEntityFactory;
 use raspberry\block\entity\Campfire;
+use raspberry\block\entity\ItemFrame;
 use raspberry\block\entity\TickableBlockEntity;
 use raspberry\block\entity\ContainerBlockEntity;
 use raspberry\block\redstone\RedstoneUpdater;
@@ -1078,6 +1079,12 @@ class World{
     public function sendBlockEntity(BlockEntity $entity) : void{
         $this->getChunk($entity->getX() >> 4, $entity->getZ() >> 4)?->touch();
         $this->broadcastPacket($entity->getX(), $entity->getZ(), BlockActorDataPacket::create($entity->getX(), $entity->getY(), $entity->getZ(), $entity->getSpawnData()));
+
+        if($entity instanceof ItemFrame){
+            foreach($this->getPlayersViewing($entity->getX() >> 4, $entity->getZ() >> 4) as $player){
+                Server::getInstance()->getMapManager()->watchFrame($player, $entity);
+            }
+        }
     }
 
     /**

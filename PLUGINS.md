@@ -357,6 +357,21 @@ $bossBar->setProgress(0.5);
 
 Scores and the plugin boss bar belong to the viewer's current session. Call `removeScore()` to delete an entry, `clearDisplay()` to clear a slot while keeping its scores, or `removeObjective()` to delete the objective. Call `hide()` to remove the boss bar. Use progress values from 0.0 to 1.0.
 
+## Maps
+
+Use `Server::getInstance()->getMapManager()` to create and look up persistent maps.
+
+```php
+$maps = Server::getInstance()->getMapManager();
+$position = $player->getPosition();
+$map = $maps->createMap($player->getWorld(), $position->getFloorX(), $position->getFloorZ());
+$player->getInventory()->addItem($map->getItem(locator: true));
+```
+
+A map keeps the same ID through inventory moves and server restarts. Use `MapData::getIdFromItem()` to read the ID from a filled map, then `$maps->getMap($id)` to open its data. `$map->getItem()` creates another item that shares the original map.
+
+For a custom image, pass `locked: true` and `pixels: $pixels` to `createMap()`. The texture is 128 by 128 pixels, in row order from the top left, with four bytes per pixel in BGRA order. `$map->setPixels($pixels)` changes the texture and `$maps->sendMap($player, $map)` sends it immediately.
+
 ## Forms and client effects
 
 ```php

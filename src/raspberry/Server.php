@@ -111,6 +111,8 @@ use raspberry\network\mcpe\protocol\BlockEventPacket;
 use raspberry\network\mcpe\protocol\OpenSignPacket;
 use raspberry\network\mcpe\protocol\LecternUpdatePacket;
 use raspberry\network\mcpe\protocol\BookEditPacket;
+use raspberry\network\mcpe\protocol\ClientboundMapItemDataPacket;
+use raspberry\network\mcpe\protocol\MapInfoRequestPacket;
 use raspberry\network\mcpe\protocol\BlockPickRequestPacket;
 use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
@@ -206,6 +208,7 @@ use raspberry\item\Item;
 
 use raspberry\world\Difficulty;
 use raspberry\world\WorldManager;
+use raspberry\world\map\MapManager;
 use raspberry\world\generator\FlatGenerator;
 use raspberry\world\generator\GeneratorFactory;
 
@@ -323,6 +326,8 @@ class Server{
     private WorldManager $worldManager;
 
     private ?Lodestones $lodestones = null;
+
+    private ?MapManager $mapManager = null;
 
     private BlockStateRegistry $blockStateRegistry;
 
@@ -513,6 +518,7 @@ class Server{
     }
 
     public function saveAll() : int{
+        $this->mapManager?->save();
         $saved = $this->worldManager->saveAll();
         $this->savePlayers();
 
@@ -659,6 +665,10 @@ class Server{
 
     public function getLodestones() : Lodestones{
         return $this->lodestones ??= new Lodestones(Path::join($this->dataPath, "lodestones.json"));
+    }
+
+    public function getMapManager() : MapManager{
+        return $this->mapManager ??= new MapManager(Path::join($this->dataPath, "maps"), $this->blockStateRegistry);
     }
 
     public function getDataPath() : string{
@@ -1157,6 +1167,8 @@ class Server{
             PlayerEnchantOptionsPacket::class,
             LecternUpdatePacket::class,
             BookEditPacket::class,
+            ClientboundMapItemDataPacket::class,
+            MapInfoRequestPacket::class,
             BlockPickRequestPacket::class,
             ActorPickRequestPacket::class,
             PlayerToggleCrafterSlotRequestPacket::class,
@@ -1570,6 +1582,7 @@ class Server{
      */
     private function saveWorlds(bool $close) : int{
         $start = hrtime(true);
+        $this->mapManager?->save();
         $saved = $close ? $this->worldManager->close() : $this->worldManager->saveAll();
 
         $message = $this->language->translate("server.saved", ["count" => $saved, "time" => sprintf("%.1f", (hrtime(true) - $start) / 1e6)]);
@@ -1650,6 +1663,13 @@ class Server{
 
         foreach($this->worldManager->getWorlds() as $world){
             $world->tick($this->currentTick);
+        }
+
+        if($this->currentTick % MapManager::UPDATE_TICKS === 0){
+            $players = $this->getInGamePlayers();
+            if($players !== []){
+                $this->getMapManager()->tick($players, $this->currentTick);
+            }
         }
 
         $this->pluginManager->tick($this->currentTick);

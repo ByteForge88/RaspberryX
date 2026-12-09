@@ -272,6 +272,11 @@ class ItemUser{
             return;
         }
 
+        if($id === ItemIds::EMPTY_MAP){
+            $player->getNetworkSession()->getServer()->getMapManager()->activate($player, $held);
+            return;
+        }
+
         if($id === ItemIds::SPLASH_POTION || $id === ItemIds::LINGERING_POTION){
             $this->throwPotion($held);
             return;

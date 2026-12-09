@@ -15,6 +15,7 @@ pub mod generator;
 pub mod growth;
 pub mod light;
 pub mod liquid;
+pub mod map;
 pub mod mob;
 pub mod noise;
 pub mod pool;
@@ -39,6 +40,7 @@ struct Entry {
 static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
 
 static CHUNKS: Mutex<Option<HashMap<u64, Entry>>> = Mutex::new(None);
+static MAP_COLORS: Mutex<Option<Arc<HashMap<u32, u32>>>> = Mutex::new(None);
 
 fn chunks() -> MutexGuard<'static, Option<HashMap<u64, Entry>>> {
     CHUNKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -323,6 +325,60 @@ pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32
             id
         }
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_map_colors(states: *const u32, colors: *const u32, count: usize) {
+    let _ = catch_unwind(|| {
+        if states.is_null() || colors.is_null() || count == 0 {
+            return;
+        }
+
+        let ids = std::slice::from_raw_parts(states, count);
+        let colors = std::slice::from_raw_parts(colors, count);
+        let palette = Arc::new(ids.iter().copied().zip(colors.iter().copied()).collect());
+        *MAP_COLORS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(palette);
+    });
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_map_render(
+    handles: *const u64, positions: *const i32, count: usize, left: i32, top: i32,
+    player_x: i32, player_z: i32, scale: u32, dimension: i32, pixels: *const u8, length: usize,
+) -> u64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if handles.is_null() || positions.is_null() || pixels.is_null() || length != map::TEXTURE_SIZE ||
+            count == 0 || count > 400 || scale > 4 || !(0..=2).contains(&dimension) ||
+            left < i32::MIN + 16 || top < i32::MIN + 16 || left > i32::MAX - 2048 || top > i32::MAX - 2048 {
+            return 0;
+        }
+
+        let handles = std::slice::from_raw_parts(handles, count);
+        let positions = std::slice::from_raw_parts(positions, count * 2);
+        let snapshots = {
+            let locked = chunks();
+            let Some(entries) = locked.as_ref() else { return 0 };
+            let mut snapshots = HashMap::with_capacity(count);
+            for (&handle, position) in handles.iter().zip(positions.chunks_exact(2)) {
+                if let Some(entry) = entries.get(&handle) {
+                    snapshots.insert((position[0], position[1]), entry.chunk.clone());
+                }
+            }
+            snapshots
+        };
+        let palette = MAP_COLORS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+        let Some(palette) = palette else { return 0 };
+        let pixels = slice(pixels, length).to_vec();
+        let id = completions::next_id();
+        pool::spawn(move || {
+            let pixels = catch_unwind(AssertUnwindSafe(|| {
+                map::render(&snapshots, &palette, pixels, left, top, player_x, player_z, scale, dimension)
+            })).unwrap_or_default();
+            completions::complete(id, pixels);
+        });
+        id
+    }))
+    .unwrap_or(0)
 }
 
 #[no_mangle]

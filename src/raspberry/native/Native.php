@@ -53,6 +53,8 @@ class Native{
         int32_t rx_chunk_import(uint64_t chunk, const char* data, size_t length);
         uint64_t rx_chunk_encode(uint64_t chunk, int32_t chunk_x, int32_t chunk_z, uint64_t revision, const char* extra, size_t extra_length, int32_t threshold, int32_t dimension);
         int32_t rx_chunk_copy(uint64_t from, uint64_t to);
+        void rx_map_colors(const uint32_t* states, const uint32_t* colors, size_t count);
+        uint64_t rx_map_render(const uint64_t* chunks, const int32_t* positions, size_t count, int32_t left, int32_t top, int32_t player_x, int32_t player_z, uint32_t scale, int32_t dimension, const char* pixels, size_t length);
 
         void rx_generator_states(char** out, size_t* out_length);
         uint64_t rx_old_generate(int64_t seed, const uint32_t* states, size_t count);
@@ -157,8 +159,8 @@ class Native{
 
     /**
      * @return FFI&NativeMethods
-     *@internal
      *
+     * @internal
      */
     public static function get() : FFI{
         return self::$ffi ?? throw new NativeException("The native library is not available: " . self::$error);

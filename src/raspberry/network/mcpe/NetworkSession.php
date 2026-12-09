@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry\network\mcpe;
 
+use raspberry\block\entity\ItemFrame;
+
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
@@ -13,6 +15,7 @@ use raspberry\network\mcpe\protocol\InteractPacket;
 use raspberry\network\mcpe\protocol\PacketBatch;
 use raspberry\network\mcpe\protocol\LecternUpdatePacket;
 use raspberry\network\mcpe\protocol\BookEditPacket;
+use raspberry\network\mcpe\protocol\MapInfoRequestPacket;
 use raspberry\network\mcpe\protocol\BlockPickRequestPacket;
 use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
@@ -569,6 +572,13 @@ class NetworkSession{
 
             case ProtocolPacketIds::CONTAINER_CLOSE_PACKET:
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));
+                return;
+
+            case ProtocolPacketIds::MAP_INFO_REQUEST_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null && !$this->player->isDead()){
+                    $packet = $this->decode($buffer, MapInfoRequestPacket::class);
+                    $this->server->getMapManager()->requestMap($this->player, $packet->mapId, $this->server->getCurrentTick());
+                }
                 return;
 
             case ProtocolPacketIds::BOOK_EDIT_PACKET:
@@ -1674,7 +1684,7 @@ class NetworkSession{
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_AIR){
             $held = $player->getInventory()->getItemInHand()->getId();
 
-            if($packet->useItem->triggerType !== UseItemData::TRIGGER_SIMULATION_TICK || ($held !== ItemIds::CROSSBOW && $held !== ItemIds::CARROT_ON_A_STICK)){
+            if($packet->useItem->triggerType !== UseItemData::TRIGGER_SIMULATION_TICK || ($held !== ItemIds::CROSSBOW && $held !== ItemIds::CARROT_ON_A_STICK && $held !== ItemIds::EMPTY_MAP)){
                 $player->getItemUser()->useInAir();
             }
         }elseif($packet->releaseAction !== null){
@@ -2498,6 +2508,12 @@ class NetworkSession{
             $this->flush();
             $this->server->getTransport()->sendReliable($this->id, $batch);
             $this->sentChunks[$key] = true;
+
+            foreach($chunk->getBlockEntities() as $blockEntity){
+                if($blockEntity instanceof ItemFrame){
+                    $this->server->getMapManager()->watchFrame($this->player, $blockEntity);
+                }
+            }
         });
     }
 
