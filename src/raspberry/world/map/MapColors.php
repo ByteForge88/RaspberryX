@@ -88,7 +88,7 @@ class MapColors{
             $water[$index++] = $biome->getMapWaterColor() & 0xffffff;
         }
 
-        $ffi->rx_map_colors($ids, $rgb, $count, $biomeIds, $water, $biomeCount);
+        $ffi->rx_map_colors_with_biomes($ids, $rgb, $count, $biomeIds, $water, $biomeCount);
         self::$taught = true;
     }
 

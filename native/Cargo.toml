@@ -13,6 +13,9 @@ crate-type = ["cdylib"]
 [dependencies]
 #deflate for packet compression
 miniz_oxide = "0.8.9"
+rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [profile.release]
 opt-level = 3

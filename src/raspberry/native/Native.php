@@ -20,7 +20,7 @@ use const PHP_OS_FAMILY;
 class Native{
 
     /** the library has to speak this version of the functions below */
-    public const int ABI_VERSION = 2;
+    public const int ABI_VERSION = 1;
 
     private const string HEADER = <<<'C'
         uint32_t rx_version(void);
@@ -53,7 +53,12 @@ class Native{
         int32_t rx_chunk_import(uint64_t chunk, const char* data, size_t length);
         uint64_t rx_chunk_encode(uint64_t chunk, int32_t chunk_x, int32_t chunk_z, uint64_t revision, const char* extra, size_t extra_length, int32_t threshold, int32_t dimension);
         int32_t rx_chunk_copy(uint64_t from, uint64_t to);
-        void rx_map_colors(const uint32_t* states, const uint32_t* colors, size_t count, const uint32_t* biomes, const uint32_t* water, size_t biome_count);
+        void rx_map_colors(const uint32_t* states, const uint32_t* colors, size_t count);
+        void rx_map_colors_with_biomes(const uint32_t* states, const uint32_t* colors, size_t count, const uint32_t* biomes, const uint32_t* water, size_t biome_count);
+
+        uint64_t rx_sqlite_open(const char* path, size_t path_len);
+        uint64_t rx_sqlite_submit(uint64_t db, const char* request, size_t request_len);
+        void rx_sqlite_close(uint64_t db);
         uint64_t rx_map_render(const uint64_t* chunks, const int32_t* positions, size_t count, int32_t left, int32_t top, int32_t player_x, int32_t player_z, uint32_t scale, int32_t dimension, const char* pixels, size_t length);
 
         void rx_generator_states(char** out, size_t* out_length);

@@ -8,20 +8,21 @@ use std::sync::{Arc, Mutex, OnceLock};
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
 static POOL: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+static SQLITE_POOL: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 
 fn worker_count() -> usize {
     thread::available_parallelism().map_or(2, |cores| cores.get()).saturating_sub(1).clamp(1, 16)
 }
 
-fn start() -> Mutex<Sender<Job>> {
+fn start(name: &str, workers: usize) -> Mutex<Sender<Job>> {
     let (sender, receiver) = mpsc::channel::<Job>();
     let receiver = Arc::new(Mutex::new(receiver));
 
-    for number in 0..worker_count() {
+    for number in 0..workers {
         let receiver = Arc::clone(&receiver);
 
         thread::Builder::new()
-            .name(format!("raspberry worker {number}"))
+            .name(format!("raspberry {name}worker {number}"))
             .spawn(move || loop {
                 let job = match receiver.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).recv() {
                     Ok(job) => job,
@@ -37,6 +38,12 @@ fn start() -> Mutex<Sender<Job>> {
 }
 
 pub fn spawn(job: impl FnOnce() + Send + 'static) {
-    let sender = POOL.get_or_init(start).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let sender = POOL.get_or_init(|| start("", worker_count())).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _ = sender.send(Box::new(job));
+}
+
+pub fn spawn_sqlite(job: impl FnOnce() + Send + 'static) {
+    let sender = SQLITE_POOL.get_or_init(|| start("sqlite ", worker_count().min(2)))
+        .lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let _ = sender.send(Box::new(job));
 }

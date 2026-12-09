@@ -20,6 +20,7 @@ pub mod mob;
 pub mod noise;
 pub mod pool;
 pub mod random;
+pub mod utils;
 
 use std::ptr;
 use std::collections::{HashMap, HashSet};
@@ -30,7 +31,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chunk::{Chunk, Storage, SubChunk, MAX_LAYERS, SIZE, SUBCHUNKS};
 
 /// Bumped whenever a function below changes, PHP refuses a library it does not know.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 1;
 
 struct Entry {
     chunk: Chunk,
@@ -328,19 +329,25 @@ pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_map_colors(
+pub unsafe extern "C" fn rx_map_colors(states: *const u32, colors: *const u32, count: usize) {
+    rx_map_colors_with_biomes(states, colors, count, ptr::null(), ptr::null(), 0);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_map_colors_with_biomes(
     states: *const u32, colors: *const u32, count: usize, biomes: *const u32,
     water: *const u32, biome_count: usize,
 ) {
     let _ = catch_unwind(|| {
-        if states.is_null() || colors.is_null() || count == 0 || biomes.is_null() || water.is_null() {
+        if states.is_null() || colors.is_null() || count == 0 ||
+            (biome_count != 0 && (biomes.is_null() || water.is_null())) {
             return;
         }
 
         let states = std::slice::from_raw_parts(states, count);
         let colors = std::slice::from_raw_parts(colors, count);
-        let biomes = std::slice::from_raw_parts(biomes, biome_count);
-        let water = std::slice::from_raw_parts(water, biome_count);
+        let biomes = if biome_count == 0 { &[] } else { std::slice::from_raw_parts(biomes, biome_count) };
+        let water = if biome_count == 0 { &[] } else { std::slice::from_raw_parts(water, biome_count) };
         let palette = Arc::new(map::Colors {
             blocks: states.iter().copied().zip(colors.iter().copied()).collect(),
             water: biomes.iter().copied().zip(water.iter().copied()).collect(),
