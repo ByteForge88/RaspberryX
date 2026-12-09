@@ -96,7 +96,23 @@ class ItemProperties{
         ItemIds::BANNER => true,
         ItemIds::WRITTEN_BOOK => true,
         ItemIds::HONEY_BOTTLE => true,
-        ItemIds::ARMOR_STAND => true
+        ItemIds::ARMOR_STAND => true,
+        ItemIds::BLACK_CUSHION => true,
+        ItemIds::RED_CUSHION => true,
+        ItemIds::GREEN_CUSHION => true,
+        ItemIds::BROWN_CUSHION => true,
+        ItemIds::BLUE_CUSHION => true,
+        ItemIds::PURPLE_CUSHION => true,
+        ItemIds::CYAN_CUSHION => true,
+        ItemIds::LIGHT_GRAY_CUSHION => true,
+        ItemIds::GRAY_CUSHION => true,
+        ItemIds::PINK_CUSHION => true,
+        ItemIds::LIME_CUSHION => true,
+        ItemIds::YELLOW_CUSHION => true,
+        ItemIds::LIGHT_BLUE_CUSHION => true,
+        ItemIds::MAGENTA_CUSHION => true,
+        ItemIds::ORANGE_CUSHION => true,
+        ItemIds::WHITE_CUSHION => true
     ];
 
     private function __construct(){

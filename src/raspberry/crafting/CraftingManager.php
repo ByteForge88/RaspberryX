@@ -115,6 +115,11 @@ class CraftingManager{
 
         $this->addCraftingRecipe(CopyingRecipe::book($this->nextNetworkId++));
         $this->addCraftingRecipe(CopyingRecipe::banner($this->nextNetworkId++));
+
+        foreach(ShulkerBoxDyeRecipe::generate($this->nextNetworkId) as $recipe){
+            $this->addCraftingRecipe($recipe);
+            ++$this->nextNetworkId;
+        }
     }
 
     /**

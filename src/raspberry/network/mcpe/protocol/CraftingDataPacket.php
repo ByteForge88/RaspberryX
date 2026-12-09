@@ -28,6 +28,9 @@ class CraftingDataPacket implements Packet{
     /** @var list<array{UUID, int}> built-in recipe UUID and network ID */
     public array $multi = [];
 
+    /** @var list<CraftingRecipeData> */
+    public array $userDataShapeless = [];
+
     /** @var list<SmithingRecipeData> */
     public array $smithingTransform = [];
 
@@ -71,7 +74,14 @@ class CraftingDataPacket implements Packet{
             $writer->writeUnsignedVarInt($networkId);
         }
 
-        for($i = 0; $i < 3; ++$i){
+        $writer->writeUnsignedVarInt(count($this->userDataShapeless));
+
+        foreach($this->userDataShapeless as $recipe){
+            $writer->writeString($recipe->id);
+            $this->writeRecipeBody($writer, $recipe);
+        }
+
+        for($i = 0; $i < 2; ++$i){
             $writer->writeUnsignedVarInt(0);
         }
 

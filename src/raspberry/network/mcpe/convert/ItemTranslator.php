@@ -11,6 +11,7 @@ use raspberry\crafting\CraftingManager;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\RecipeIngredient;
 use raspberry\crafting\ShapedRecipe;
+use raspberry\crafting\ShulkerBoxDyeRecipe;
 
 use raspberry\inventory\CreativeInventory;
 
@@ -113,6 +114,8 @@ class ItemTranslator{
 
             if($data->isShaped()){
                 $packet->shaped[] = $data;
+            }elseif($recipe instanceof ShulkerBoxDyeRecipe){
+                $packet->userDataShapeless[] = $data;
             }else{
                 $packet->shapeless[] = $data;
             }
@@ -167,18 +170,28 @@ class ItemTranslator{
         $unlock = $recipe->getUnlock();
         $shaped = $recipe instanceof ShapedRecipe;
         $input = $shaped ? $recipe->getInput() : $recipe->getIngredients();
+        $dyeing = $recipe instanceof ShulkerBoxDyeRecipe;
+        $descriptors = array_map(fn(?RecipeIngredient $ingredient) => $ingredient === null ? ItemDescriptor::empty() : $this->toDescriptor($ingredient), $input);
+        $unlockItems = array_map(fn(RecipeIngredient $ingredient) => $this->toDescriptor($ingredient), $unlock?->getItems() ?? []);
+
+        if($dyeing){
+            $descriptors[0]->name .= ":0";
+            $unlockItem = $unlockItems[0];
+            $unlockItem->meta = $unlockItem->name === ItemIds::SHULKER_SHELL ? 1 : 0;
+            $unlockItem->name .= ":" . $unlockItem->meta;
+        }
 
         return new CraftingRecipeData(
             $recipe->getId(),
             $shaped ? $recipe->getWidth() : 0,
             $shaped ? $recipe->getHeight() : 0,
-            array_map(fn(?RecipeIngredient $ingredient) => $ingredient === null ? ItemDescriptor::empty() : $this->toDescriptor($ingredient), $input),
+            $descriptors,
             $output,
-            UUID::random(),
+            $dyeing ? UUID::fromString(ShulkerBoxDyeRecipe::UUID) : UUID::random(),
             $recipe->getBlock(),
             $recipe->getPriority(),
             $unlock?->getContext(),
-            array_map(fn(RecipeIngredient $ingredient) => $this->toDescriptor($ingredient), $unlock?->getItems() ?? []),
+            $unlockItems,
             $recipe->getNetworkId()
         );
     }

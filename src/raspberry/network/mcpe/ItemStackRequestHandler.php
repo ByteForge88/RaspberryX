@@ -12,6 +12,8 @@ use raspberry\crafting\FurnaceData;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\CopyingRecipe;
 use raspberry\crafting\DecoratedPotRecipe;
+use raspberry\crafting\RecipeIngredient;
+use raspberry\crafting\ShulkerBoxDyeRecipe;
 
 use raspberry\entity\object\ExperienceOrb;
 
@@ -44,6 +46,7 @@ use raspberry\Server;
 use UnexpectedValueException;
 
 use function array_key_first;
+use function array_map;
 use function count;
 use function in_array;
 use function min;
@@ -95,7 +98,7 @@ class ItemStackRequestHandler{
     /** whether a work block made something in the running request */
     private bool $madeResult = false;
 
-    private bool $copyingResult = false;
+    private bool $mustTakeResult = false;
 
     /** @var array<string, array{Inventory, int}> slots sent whole after the responses */
     private array $resync = [];
@@ -165,7 +168,7 @@ class ItemStackRequestHandler{
      * Puts what a work block made into the created output slot.
      */
     public function createResult(Item $item) : void{
-        $this->checkCopyResult();
+        $this->checkCraftResult();
         $this->created = (clone $item)->setCount(1);
         $this->createdCount = $item->getCount();
         $this->madeResult = true;
@@ -179,7 +182,7 @@ class ItemStackRequestHandler{
         $this->createdCount = 0;
         $this->pendingResults = [];
         $this->madeResult = false;
-        $this->copyingResult = false;
+        $this->mustTakeResult = false;
         $this->requestStacks[$request->requestId] = [];
         $this->filterStrings = $request->filterStrings;
 
@@ -194,7 +197,7 @@ class ItemStackRequestHandler{
                 $this->handleAction($action);
             }
 
-            $this->checkCopyResult();
+            $this->checkCraftResult();
 
             if($this->workBlocks->hasPendingAnvilUse() && $this->createdCount !== 0){
                 throw new UnexpectedValueException("An anvil request must take the result");
@@ -223,7 +226,7 @@ class ItemStackRequestHandler{
         }finally{
             $this->created = null;
             $this->pendingResults = [];
-            $this->copyingResult = false;
+            $this->mustTakeResult = false;
             $this->inventoryManager->setQuiet(false);
         }
 
@@ -362,7 +365,7 @@ class ItemStackRequestHandler{
     }
 
     private function craftCreative(int $creativeItemId) : void{
-        $this->checkCopyResult();
+        $this->checkCraftResult();
 
         if($this->player->getGameMode() !== GameMode::CREATIVE){
             throw new UnexpectedValueException("Only creative players can take creative items");
@@ -399,7 +402,7 @@ class ItemStackRequestHandler{
     }
 
     private function craftRecipe(int $networkId, int $times, bool $auto) : void{
-        $this->checkCopyResult();
+        $this->checkCraftResult();
         $recipe = Server::getInstance()->getCraftingManager()->getCraftingRecipe($networkId) ?? throw new UnexpectedValueException("There is no crafting recipe {$networkId}");
 
         if($recipe->getBlock() !== $this->workBlocks->getRecipeBlock()){
@@ -421,12 +424,12 @@ class ItemStackRequestHandler{
             throw new UnexpectedValueException("A recipe must be crafted at least once");
         }
 
-        $event = new CraftItemEvent($this->player, $recipe, $times, $outputs);
-        $event->call();
-
-        if($event->isCancelled()){
-            throw new UnexpectedValueException("A plugin cancelled crafting {$recipe->getId()}");
+        if($recipe instanceof ShulkerBoxDyeRecipe){
+            $this->craftShulkerBox($recipe, $times, $auto);
+            return;
         }
+
+        $this->callCraftEvent($recipe, $times, $outputs);
 
         if($recipe instanceof CopyingRecipe){
             if($this->createdCount !== 0 || $this->pendingResults !== []){
@@ -435,7 +438,7 @@ class ItemStackRequestHandler{
 
             $output = $this->consumeGrid($recipe, $times);
             $this->createResult($output[0] ?? throw new UnexpectedValueException("There is no copy to take"));
-            $this->copyingResult = true;
+            $this->mustTakeResult = true;
             return;
         }
 
@@ -463,16 +466,53 @@ class ItemStackRequestHandler{
         }
     }
 
+    private function craftShulkerBox(ShulkerBoxDyeRecipe $recipe, int $times, bool $auto) : void{
+        if($this->createdCount !== 0 || $this->pendingResults !== []){
+            throw new UnexpectedValueException("Take the previous crafting result before dyeing a shulker box");
+        }
+
+        if($auto){
+            if(!$this->player->getRecipeBook()->isUnlocked($recipe)){
+                throw new UnexpectedValueException("Recipe {$recipe->getId()} is not unlocked");
+            }
+
+            $boxes = $this->consumeAnywhere($recipe, $times, $recipe->getBoxIngredient());
+            $outputs = array_map($recipe->dye(...), $boxes);
+        }else{
+            if($times !== 1){
+                throw new UnexpectedValueException("Only one shulker box can be dyed at a time in the grid");
+            }
+
+            $outputs = $this->consumeGrid($recipe, 1);
+        }
+
+        $this->callCraftEvent($recipe, $times, $outputs);
+        $this->pendingResults = array_map(static fn(Item $item) : array => [$item, 1], $outputs);
+        $this->create(0);
+        $this->madeResult = true;
+        $this->mustTakeResult = true;
+    }
+
+    /** @param list<Item>|null $outputs */
+    private function callCraftEvent(CraftingRecipe $recipe, int $times, ?array $outputs) : void{
+        $event = new CraftItemEvent($this->player, $recipe, $times, $outputs);
+        $event->call();
+
+        if($event->isCancelled()){
+            throw new UnexpectedValueException("A plugin cancelled crafting {$recipe->getId()}");
+        }
+    }
+
     /**
      * Moves one output of the crafted recipe to the created output slot.
      */
     private function create(int $resultsSlot) : void{
-        if($this->copyingResult && $resultsSlot === 0){
-            //The built-in recipe already staged its only result.
+        if($this->mustTakeResult && $resultsSlot === 0){
+            // A recipe preserving item data already staged the next result.
             return;
         }
 
-        $this->checkCopyResult();
+        $this->checkCraftResult();
         [$item, $count] = $this->pendingResults[$resultsSlot] ?? throw new UnexpectedValueException("There is no crafting result {$resultsSlot}");
         unset($this->pendingResults[$resultsSlot]);
 
@@ -539,8 +579,10 @@ class ItemStackRequestHandler{
 
     /**
      * Takes every ingredient from the crafting grid first, then from the inventory.
+     *
+     * @return list<Item> one item for each unit taken of the requested ingredient
      */
-    private function consumeAnywhere(CraftingRecipe $recipe, int $times) : void{
+    private function consumeAnywhere(CraftingRecipe $recipe, int $times, ?RecipeIngredient $collect = null) : array{
         [$offset, $size] = $this->getCraftingGrid();
         $slots = [];
 
@@ -551,6 +593,8 @@ class ItemStackRequestHandler{
         for($index = 0; $index < PlayerInventory::SIZE; ++$index){
             $slots[] = new StackRequestSlot(ContainerIds::COMBINED_HOTBAR_AND_INVENTORY, null, $index, 0);
         }
+
+        $collected = [];
 
         foreach($recipe->getIngredients() as $ingredient){
             $needed = $ingredient->getCount() * $times;
@@ -563,6 +607,13 @@ class ItemStackRequestHandler{
                 }
 
                 $taken = min($needed, $item->getCount());
+
+                if($ingredient === $collect){
+                    for($index = 0; $index < $taken; ++$index){
+                        $collected[] = (clone $item)->setCount(1);
+                    }
+                }
+
                 $this->setItem($slot, $item->setCount($item->getCount() - $taken));
                 $needed -= $taken;
 
@@ -575,6 +626,8 @@ class ItemStackRequestHandler{
                 throw new UnexpectedValueException("Not enough items for recipe {$recipe->getId()} x{$times}");
             }
         }
+
+        return $collected;
     }
 
     /**
@@ -585,18 +638,24 @@ class ItemStackRequestHandler{
             throw new UnexpectedValueException("Cannot take {$count} items from the created output, it holds {$this->createdCount}");
         }
 
+        $taken = (clone $this->created)->setCount($count);
         $this->createdCount -= $count;
 
-        if($this->createdCount === 0){
-            $this->copyingResult = false;
+        if($this->mustTakeResult && $this->createdCount === 0){
+            $this->mustTakeResult = false;
+
+            if($this->pendingResults !== []){
+                $this->create(array_key_first($this->pendingResults));
+                $this->mustTakeResult = true;
+            }
         }
 
-        return (clone $this->created)->setCount($count);
+        return $taken;
     }
 
-    private function checkCopyResult() : void{
-        if($this->copyingResult){
-            throw new UnexpectedValueException("The copying request must take its entire result");
+    private function checkCraftResult() : void{
+        if($this->mustTakeResult){
+            throw new UnexpectedValueException("The crafting request must take its entire result");
         }
     }
 
