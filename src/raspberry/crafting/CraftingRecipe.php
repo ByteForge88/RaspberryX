@@ -81,8 +81,8 @@ abstract class CraftingRecipe{
     abstract public function getIngredients() : array;
 
     /**
-     * Which ingredient each item of a square crafting grid is used as, when the grid holds this
-     * recipe $times over. Null when it does not.
+     * Which slots are consumed when the grid matches this recipe $times over. An original
+     * retained by a copying recipe is part of the match but is never consumed.
      *
      * @param list<Item> $grid $size * $size items, row by row
      *

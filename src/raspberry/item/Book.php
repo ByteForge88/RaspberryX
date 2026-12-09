@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace raspberry\item;
 
+use raspberry\nbt\tag\ByteTag;
 use raspberry\nbt\tag\CompoundTag;
+use raspberry\nbt\tag\IntTag;
 use raspberry\nbt\tag\ListTag;
 use raspberry\nbt\tag\StringTag;
 use raspberry\nbt\tag\Tag;
@@ -21,6 +23,7 @@ class Book{
     public const int MAX_PAGES = 50;
     public const int MAX_PAGE_LENGTH = 256;
     public const int MAX_TITLE_LENGTH = 16;
+    public const int GENERATION_COPY_OF_COPY = 2;
 
     private function __construct(){
     }
@@ -79,6 +82,36 @@ class Book{
         $tags->setString("title", $title)->setString("author", $author)->setInt("generation", 0);
 
         return $written;
+    }
+
+    public static function getGeneration(Item $book) : ?int{
+        if($book->getId() !== ItemIds::WRITTEN_BOOK || $book->isNull()){
+            return null;
+        }
+
+        $generation = $book->getExtraTags()->getTag("generation");
+
+        return match(true){
+            $generation === null => 0,
+            $generation instanceof IntTag || $generation instanceof ByteTag => $generation->getValue(),
+            default => null
+        };
+    }
+
+    /**
+     * Makes copies without changing the original. Copies of copies cannot be copied again.
+     */
+    public static function copy(Item $book, int $count = 1) : ?Item{
+        $generation = self::getGeneration($book);
+
+        if($generation === null || $generation < 0 || $generation >= self::GENERATION_COPY_OF_COPY ||
+            $count < 1 || $count > $book->getMaxStackSize()){
+            return null;
+        }
+
+        $copy = (clone $book)->setCount($count);
+        $copy->getExtraTags()->setInt("generation", $generation + 1);
+        return $copy;
     }
 
     /** @return list<CompoundTag> */

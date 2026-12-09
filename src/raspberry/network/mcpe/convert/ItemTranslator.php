@@ -6,6 +6,7 @@ namespace raspberry\network\mcpe\convert;
 
 use raspberry\block\BlockStateRegistry;
 
+use raspberry\crafting\CopyingRecipe;
 use raspberry\crafting\CraftingManager;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\RecipeIngredient;
@@ -99,6 +100,11 @@ class ItemTranslator{
         $packet = new CraftingDataPacket();
 
         foreach($crafting->getCraftingRecipes() as $recipe){
+            if($recipe instanceof CopyingRecipe){
+                $packet->multi[] = [$recipe->getUuid(), $recipe->getNetworkId()];
+                continue;
+            }
+
             $data = $this->toRecipeData($recipe);
 
             if($data === null){

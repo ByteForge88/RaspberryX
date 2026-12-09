@@ -112,6 +112,9 @@ class CraftingManager{
                 $this->smithingRecipes[$recipe->getNetworkId()] = $recipe;
             }
         }
+
+        $this->addCraftingRecipe(CopyingRecipe::book($this->nextNetworkId++));
+        $this->addCraftingRecipe(CopyingRecipe::banner($this->nextNetworkId++));
     }
 
     /**

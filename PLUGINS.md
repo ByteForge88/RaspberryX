@@ -393,9 +393,11 @@ $book = Book::createWritten("Welcome", "Server", ["Visit /spawn to get started."
 $player->getInventory()->addItem($book);
 ```
 
-Use `Book::createWritable()` for a book and quill and `Book::getPages()` to read either kind. Listen for `raspberry\event\player\PlayerEditBookEvent` to cancel an edit or replace its result.
+Use `Book::createWritable()` for a book and quill and `Book::getPages()` to read either kind. Use `Book::copy($book, $count)` to create copies of a signed book and `Book::getGeneration($book)` to read its generation. A copy of a copy cannot be copied again. Listen for `raspberry\event\player\PlayerEditBookEvent` to cancel an edit or replace its result.
 
 `Player::pickBlock($x, $y, $z)` selects a matching inventory item or creates it in Creative. `Player::pickActor($actorId)` picks a supported mob's spawn egg in Creative. Both methods return whether the pick succeeded.
+
+In the crafting grid, signed books can be copied with blank books and quills. A patterned banner and a blank banner of the same base color yield two matching banners. For these recipes, `CraftItemEvent::getOutputs()` includes the copied data.
 
 # Building and installing:
 Build your plugin into a .phar:

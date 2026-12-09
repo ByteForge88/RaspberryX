@@ -11,6 +11,8 @@ use raspberry\network\mcpe\protocol\types\recipe\CraftingRecipeData;
 use raspberry\network\mcpe\protocol\types\recipe\SmithingRecipeData;
 use raspberry\network\mcpe\serializer\ItemStackSerializer;
 
+use raspberry\utils\UUID;
+
 use UnexpectedValueException;
 
 use function count;
@@ -22,6 +24,9 @@ class CraftingDataPacket implements Packet{
 
     /** @var list<CraftingRecipeData> */
     public array $shapeless = [];
+
+    /** @var list<array{UUID, int}> built-in recipe UUID and network ID */
+    public array $multi = [];
 
     /** @var list<SmithingRecipeData> */
     public array $smithingTransform = [];
@@ -59,7 +64,14 @@ class CraftingDataPacket implements Packet{
             $this->writeRecipeBody($writer, $recipe);
         }
 
-        for($i = 0; $i < 4; ++$i){
+        $writer->writeUnsignedVarInt(count($this->multi));
+
+        foreach($this->multi as [$uuid, $networkId]){
+            $writer->writeUuid($uuid);
+            $writer->writeUnsignedVarInt($networkId);
+        }
+
+        for($i = 0; $i < 3; ++$i){
             $writer->writeUnsignedVarInt(0);
         }
 

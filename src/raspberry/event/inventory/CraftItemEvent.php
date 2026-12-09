@@ -14,6 +14,8 @@ use raspberry\item\Item;
 
 use raspberry\player\Player;
 
+use function array_map;
+
 /**
  * A player is about to craft, at a crafting table, the inventory grid, a stonecutter or another
  * work block. Cancelling it keeps the ingredients.
@@ -25,7 +27,8 @@ class CraftItemEvent extends PlayerEvent implements Cancellable{
 
     private int $times;
 
-    public function __construct(Player $player, CraftingRecipe $recipe, int $times){
+    /** @param list<Item>|null $outputs */
+    public function __construct(Player $player, CraftingRecipe $recipe, int $times, private ?array $outputs = null){
         $this->player = $player;
         $this->recipe = $recipe;
         $this->times = $times;
@@ -46,6 +49,6 @@ class CraftItemEvent extends PlayerEvent implements Cancellable{
      * @return list<Item>
      */
     public function getOutputs() : array{
-        return $this->recipe->getOutput();
+        return $this->outputs === null ? $this->recipe->getOutput() : array_map(static fn(Item $item) : Item => clone $item, $this->outputs);
     }
 }
