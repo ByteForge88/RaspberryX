@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chunk::{Chunk, Storage, SubChunk, MAX_LAYERS, SIZE, SUBCHUNKS};
 
 /// Bumped whenever a function below changes, PHP refuses a library it does not know.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 struct Entry {
     chunk: Chunk,
@@ -40,7 +40,7 @@ struct Entry {
 static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
 
 static CHUNKS: Mutex<Option<HashMap<u64, Entry>>> = Mutex::new(None);
-static MAP_COLORS: Mutex<Option<Arc<HashMap<u32, u32>>>> = Mutex::new(None);
+static MAP_COLORS: Mutex<Option<Arc<map::Colors>>> = Mutex::new(None);
 
 fn chunks() -> MutexGuard<'static, Option<HashMap<u64, Entry>>> {
     CHUNKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -328,15 +328,23 @@ pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_map_colors(states: *const u32, colors: *const u32, count: usize) {
+pub unsafe extern "C" fn rx_map_colors(
+    states: *const u32, colors: *const u32, count: usize, biomes: *const u32,
+    water: *const u32, biome_count: usize,
+) {
     let _ = catch_unwind(|| {
-        if states.is_null() || colors.is_null() || count == 0 {
+        if states.is_null() || colors.is_null() || count == 0 || biomes.is_null() || water.is_null() {
             return;
         }
 
-        let ids = std::slice::from_raw_parts(states, count);
+        let states = std::slice::from_raw_parts(states, count);
         let colors = std::slice::from_raw_parts(colors, count);
-        let palette = Arc::new(ids.iter().copied().zip(colors.iter().copied()).collect());
+        let biomes = std::slice::from_raw_parts(biomes, biome_count);
+        let water = std::slice::from_raw_parts(water, biome_count);
+        let palette = Arc::new(map::Colors {
+            blocks: states.iter().copied().zip(colors.iter().copied()).collect(),
+            water: biomes.iter().copied().zip(water.iter().copied()).collect(),
+        });
         *MAP_COLORS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(palette);
     });
 }

@@ -34,7 +34,7 @@ use FFI\CData;
  * @method int rx_chunk_import(int $chunk, string|CData|null $data, int $length)
  * @method int rx_chunk_encode(int $chunk, int $chunk_x, int $chunk_z, int $revision, string|CData|null $extra, int $extra_length, int $threshold, int $dimension)
  * @method int rx_chunk_copy(int $from, int $to)
- * @method void rx_map_colors(CData $states, CData $colors, int $count)
+ * @method void rx_map_colors(CData $states, CData $colors, int $count, CData $biomes, CData $water, int $biomeCount)
  * @method int rx_map_render(CData $chunks, CData $positions, int $count, int $left, int $top, int $playerX, int $playerZ, int $scale, int $dimension, string $pixels, int $length)
  * @method void rx_generator_states(?CData $out, ?CData $out_length)
  * @method int rx_old_generate(int $seed, ?CData $states, int $count)

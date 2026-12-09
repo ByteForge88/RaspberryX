@@ -5,9 +5,17 @@ use crate::chunk::{Chunk, MIN_SUBCHUNK};
 pub const EDGE: usize = 128;
 pub const TEXTURE_SIZE: usize = EDGE * EDGE * 4;
 
+// MapColors.php uses this value for blocks that take their color from the biome.
+const BIOME_WATER: u32 = 0x1000000;
+
+pub struct Colors {
+    pub blocks: HashMap<u32, u32>,
+    pub water: HashMap<u32, u32>,
+}
+
 pub fn render(
     chunks: &HashMap<(i32, i32), Chunk>,
-    colors: &HashMap<u32, u32>,
+    colors: &Colors,
     mut pixels: Vec<u8>,
     left: i32,
     top: i32,
@@ -64,7 +72,7 @@ pub fn render(
 fn surface(
     chunks: &HashMap<(i32, i32), Chunk>,
     highest: &HashMap<(i32, i32), i32>,
-    colors: &HashMap<u32, u32>,
+    colors: &Colors,
     x: i32,
     z: i32,
     min_y: i32,
@@ -80,9 +88,14 @@ fn surface(
                 continue;
             }
 
-            let color = colors.get(&state).copied().unwrap_or(0x707070);
-            if color != 0 {
-                return Some((color, y));
+            match colors.blocks.get(&state).copied().unwrap_or(0x707070) {
+                0 => continue,
+                BIOME_WATER => {
+                    let biome = chunk.get_biome(local_x, y, local_z);
+                    let color = colors.water.get(&biome).copied().unwrap_or(0x4040ff);
+                    return Some((color, y));
+                }
+                color => return Some((color, y)),
             }
         }
     }
@@ -98,5 +111,5 @@ fn shade_color(color: u32, shade: u32) -> [u8; 4] {
 fn nether_pixel(x: i32, z: i32) -> [u8; 4] {
     let noise = (x as u32).wrapping_mul(73428767) ^ (z as u32).wrapping_mul(912931);
     let shade = if (noise ^ (noise >> 8)) & 3 == 0 { 135 } else { 220 };
-    shade_color(0x700202, shade)
+    shade_color(0x700200, shade)
 }

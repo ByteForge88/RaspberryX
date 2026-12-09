@@ -7,6 +7,7 @@ namespace raspberry\network\mcpe\convert;
 use raspberry\block\BlockStateRegistry;
 
 use raspberry\crafting\CopyingRecipe;
+use raspberry\crafting\CartographyRecipe;
 use raspberry\crafting\CraftingManager;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\RecipeIngredient;
@@ -101,7 +102,7 @@ class ItemTranslator{
         $packet = new CraftingDataPacket();
 
         foreach($crafting->getCraftingRecipes() as $recipe){
-            if($recipe instanceof CopyingRecipe){
+            if($recipe instanceof CopyingRecipe || $recipe instanceof CartographyRecipe){
                 $packet->multi[] = [$recipe->getUuid(), $recipe->getNetworkId()];
                 continue;
             }

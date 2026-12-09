@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\network\mcpe;
 
+use raspberry\block\BlockIds;
 use raspberry\block\entity\Furnace;
 use raspberry\block\entity\Crafter;
 use raspberry\block\entity\BrewingStand;
@@ -11,6 +12,7 @@ use raspberry\block\entity\BrewingStand;
 use raspberry\crafting\FurnaceData;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\CopyingRecipe;
+use raspberry\crafting\CartographyRecipe;
 use raspberry\crafting\DecoratedPotRecipe;
 use raspberry\crafting\RecipeIngredient;
 use raspberry\crafting\ShulkerBoxDyeRecipe;
@@ -43,7 +45,12 @@ use raspberry\player\GameMode;
 
 use raspberry\Server;
 
+use raspberry\world\map\MapData;
+
+use OverflowException;
 use UnexpectedValueException;
+
+use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
 
 use function array_key_first;
 use function array_map;
@@ -111,6 +118,14 @@ class ItemStackRequestHandler{
 
     private WorkBlockRequests $workBlocks;
 
+    private ?MapData $newMap = null;
+
+    /** @var array{MapData, bool}|null */
+    private ?array $cartographyResult = null;
+
+    /** @var array<int, array{MapData, bool}> */
+    private array $cartographyUpdates = [];
+
     public function __construct(NetworkSession $session, Player $player, InventoryManager $inventoryManager){
         $this->session = $session;
         $this->player = $player;
@@ -154,6 +169,11 @@ class ItemStackRequestHandler{
 
         $this->resync = [];
 
+        foreach($this->cartographyUpdates as [$map, $locator]){
+            $this->session->getServer()->getMapManager()->sendMap($this->player, $map, $locator);
+        }
+
+        $this->cartographyUpdates = [];
         $this->workBlocks->updateEnchantOffers();
     }
 
@@ -205,12 +225,25 @@ class ItemStackRequestHandler{
 
             $this->callTransactionEvent();
 
+            if($this->newMap !== null){
+                try{
+                    $this->session->getServer()->getMapManager()->storeNewMap($this->newMap);
+                }catch(IOExceptionInterface $exception){
+                    throw new UnexpectedValueException("Cannot save the cartography table's map", 0, $exception);
+                }
+            }
+
+            if($this->cartographyResult !== null){
+                [$map, $locator] = $this->cartographyResult;
+                $this->cartographyUpdates[$map->id] = [$map, $locator];
+            }
+
             $response = new ItemStackResponse(ItemStackResponse::STATUS_OK, $request->requestId, $this->buildChanges());
             $this->collectFurnaceExperience($request);
 
             if($this->madeResult){
                 foreach($this->changes as $key => [$inventory, $index]){
-                    if($inventory !== $this->player->getUIInventory()){
+                    if($inventory !== $this->player->getUIInventory() || ($this->cartographyResult !== null && $index === Player::UI_CURSOR)){
                         $this->resync[$key] = [$inventory, $index];
                     }
                 }
@@ -225,6 +258,8 @@ class ItemStackRequestHandler{
             $response = new ItemStackResponse(ItemStackResponse::STATUS_ERROR, $request->requestId);
         }finally{
             $this->created = null;
+            $this->newMap = null;
+            $this->cartographyResult = null;
             $this->pendingResults = [];
             $this->mustTakeResult = false;
             $this->inventoryManager->setQuiet(false);
@@ -258,6 +293,7 @@ class ItemStackRequestHandler{
             StackRequestAction::CRAFT_CREATIVE => $this->craftCreative($action->creativeItemId),
             StackRequestAction::CRAFT_RECIPE => $this->craftRecipe($action->recipeNetworkId, $action->timesCrafted, false),
             StackRequestAction::CRAFT_RECIPE_AUTO => $this->craftRecipe($action->recipeNetworkId, $action->timesCrafted, true),
+            StackRequestAction::CRAFT_RECIPE_OPTIONAL => $this->craftRecipe($action->recipeNetworkId, 1, false),
             StackRequestAction::CREATE => $this->create($action->resultsSlot),
             StackRequestAction::CONSUME, StackRequestAction::CRAFT_RESULTS_DEPRECATED => null,
             StackRequestAction::MINE_BLOCK => $this->setItem($action->source ?? throw new UnexpectedValueException("Missing slot"), $this->getItem($action->source)),
@@ -409,6 +445,11 @@ class ItemStackRequestHandler{
             throw new UnexpectedValueException("Recipe {$recipe->getId()} needs a " . $recipe->getBlock());
         }
 
+        if($recipe instanceof CartographyRecipe){
+            $this->cartograph($recipe);
+            return;
+        }
+
         $outputs = null;
 
         if($recipe instanceof CopyingRecipe){
@@ -464,6 +505,65 @@ class ItemStackRequestHandler{
         if(count($this->pendingResults) === 1){
             $this->create(0);
         }
+    }
+
+    private function cartograph(CartographyRecipe $recipe) : void{
+        if($this->cartographyResult !== null || $this->createdCount !== 0 || $this->pendingResults !== []){
+            throw new UnexpectedValueException("The cartography table makes one result at a time");
+        }
+
+        [$x, $y, $z] = $this->inventoryManager->getWindow()->getPositions()[0];
+        $world = $this->player->getWorld();
+
+        if(!$world->isChunkLoaded($x >> 4, $z >> 4) || $world->getBlock($x, $y, $z)->getName() !== BlockIds::CARTOGRAPHY_TABLE){
+            throw new UnexpectedValueException("The cartography table is no longer usable");
+        }
+
+        $ui = $this->player->getUIInventory();
+        $input = $ui->getItem(Player::UI_CARTOGRAPHY_INPUT);
+        $additional = $ui->getItem(Player::UI_CARTOGRAPHY_ADDITIONAL);
+        [$mapIngredient, $material] = $recipe->getIngredients();
+
+        if($input->isNull() || $additional->isNull() || !$mapIngredient->matches($input) || !$material->matches($additional)){
+            throw new UnexpectedValueException("The cartography table does not hold recipe {$recipe->getId()}");
+        }
+
+        $id = MapData::getIdFromItem($input);
+        $maps = $this->session->getServer()->getMapManager();
+        $map = $id === null ? null : $maps->getMap($id);
+
+        if($map === null){
+            throw new UnexpectedValueException("The input map does not exist");
+        }
+
+        $result = clone $input;
+        $locator = $result->getExtraTags()->getByte("map_display_players", 0) !== 0;
+
+        if($recipe->getId() === CartographyRecipe::CLONE){
+            $result->setCount(2);
+        }else{
+            try{
+                $map = $maps->prepareCartographyMap($map, $recipe->getId() === CartographyRecipe::LOCK);
+            }catch(OverflowException $exception){
+                throw new UnexpectedValueException($exception->getMessage(), 0, $exception);
+            }
+
+            $this->newMap = $map;
+            $result->setCount(1)->getExtraTags()
+                ->setLong("map_uuid", $map->id)
+                ->setInt("map_name_index", $map->id);
+        }
+
+        $this->callCraftEvent($recipe, 1, [$result]);
+
+        if(!$input->equals($ui->getItem(Player::UI_CARTOGRAPHY_INPUT)) || !$additional->equals($ui->getItem(Player::UI_CARTOGRAPHY_ADDITIONAL))){
+            throw new UnexpectedValueException("The cartography inputs changed");
+        }
+
+        $this->consumeWorkBlock($recipe, 1);
+        $this->createResult($result);
+        $this->mustTakeResult = true;
+        $this->cartographyResult = [$map, $locator];
     }
 
     private function craftShulkerBox(ShulkerBoxDyeRecipe $recipe, int $times, bool $auto) : void{
@@ -800,6 +900,10 @@ class ItemStackRequestHandler{
 
         if($slot->containerId === ContainerIds::CREATED_OUTPUT){
             return $slot;
+        }
+
+        if($slot->containerId === ContainerIds::CARTOGRAPHY_RESULT_PREVIEW && $slot->slot === Player::UI_CREATED_OUTPUT && $this->cartographyResult !== null){
+            return new StackRequestSlot(ContainerIds::CREATED_OUTPUT, null, $slot->slot, $slot->stackNetworkId);
         }
 
         [$inventory, $index] = $this->resolve($slot);

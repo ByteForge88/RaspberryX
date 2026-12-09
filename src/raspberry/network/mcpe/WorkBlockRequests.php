@@ -148,6 +148,10 @@ class WorkBlockRequests{
                 return false;
 
             case StackRequestAction::CRAFT_RECIPE_OPTIONAL:
+                if($type === ContainerWindow::TYPE_CARTOGRAPHY){
+                    return false;
+                }
+
                 $this->requireWindow(ContainerWindow::TYPE_ANVIL);
                 $this->useAnvil($action->filterStringIndex, $filterStrings);
                 return true;

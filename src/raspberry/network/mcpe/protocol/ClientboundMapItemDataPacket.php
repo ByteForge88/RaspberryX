@@ -40,7 +40,7 @@ class ClientboundMapItemDataPacket implements Packet{
     public int $offsetX = 0;
     public int $offsetY = 0;
 
-    /** Pixels in BGRA order, four bytes per pixel. */
+    /** Texture bytes from MapData in BGRA order. */
     public ?string $pixels = null;
 
     public static function getPacketId() : int{
@@ -106,9 +106,11 @@ class ClientboundMapItemDataPacket implements Packet{
             return;
         }
 
+        $pixelLength = strlen($this->pixels);
+
         if($this->width < 1 || $this->height < 1 || $this->offsetX < 0 || $this->offsetY < 0 ||
             $this->offsetX + $this->width > self::SIZE || $this->offsetY + $this->height > self::SIZE ||
-            strlen($this->pixels) !== $this->width * $this->height * 4){
+            $pixelLength !== $this->width * $this->height * 4){
             throw new InvalidArgumentException("Invalid map texture area");
         }
 
@@ -119,7 +121,15 @@ class ClientboundMapItemDataPacket implements Packet{
 
         $writer->writeBool(true);
         $writer->writeUnsignedVarInt($this->width * $this->height);
-        $writer->writeBytes($this->pixels);
+
+        // Bedrock sends RGBA. Saved textures and the plugin API use BGRA.
+        $pixels = $this->pixels;
+        for($i = 0; $i < $pixelLength; $i += 4){
+            $pixels[$i] = $this->pixels[$i + 2];
+            $pixels[$i + 2] = $this->pixels[$i];
+        }
+
+        $writer->writeBytes($pixels);
     }
 
     public function decodePayload(BinaryReader $reader) : void{

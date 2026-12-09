@@ -120,6 +120,11 @@ class CraftingManager{
             $this->addCraftingRecipe($recipe);
             ++$this->nextNetworkId;
         }
+
+        foreach(CartographyRecipe::generate($this->nextNetworkId) as $recipe){
+            $this->addCraftingRecipe($recipe);
+            ++$this->nextNetworkId;
+        }
     }
 
     /**

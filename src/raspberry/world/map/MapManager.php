@@ -29,6 +29,7 @@ use raspberry\world\World;
 use InvalidArgumentException;
 use OverflowException;
 use RuntimeException;
+use UnexpectedValueException;
 use WeakMap;
 
 use Symfony\Component\Filesystem\Filesystem;
@@ -92,6 +93,40 @@ class MapManager{
             throw new InvalidArgumentException("Map scale must be between 0 and " . MapData::MAX_SCALE);
         }
 
+        $span = MapData::SIZE << $scale;
+        $map = new MapData($this->reserveMapId(), $world->getOverworld()->getName(), $world->getDimension(),
+            self::alignCenter($x, $span), self::alignCenter($z, $span), $scale, $locked, $pixels);
+        $this->storeNewMap($map);
+        return $map;
+    }
+
+    /**
+     * @internal
+     */
+    public function prepareCartographyMap(MapData $source, bool $locked) : MapData{
+        if($source->locked || (!$locked && $source->scale >= MapData::MAX_SCALE)){
+            throw new UnexpectedValueException("This map cannot be " . ($locked ? "locked" : "zoomed out"));
+        }
+
+        $scale = $source->scale + (int) !$locked;
+        $span = MapData::SIZE << $scale;
+
+        return new MapData($this->reserveMapId(), $source->worldName, $source->dimension,
+            $locked ? $source->centerX : self::alignCenter($source->centerX, $span),
+            $locked ? $source->centerZ : self::alignCenter($source->centerZ, $span),
+            $scale, $locked, $locked ? $source->getPixels() : null);
+    }
+
+    /**
+     * @internal
+     */
+    public function storeNewMap(MapData $map) : void{
+        $this->index->save();
+        $this->saveMap($map);
+        $this->maps[$map->id] = $map;
+    }
+
+    private function reserveMapId() : int{
         $id = max(1, $this->index->getInt("nextId"));
 
         while($id < 0x7fffffff && (isset($this->maps[$id]) || is_file($this->mapPath($id)))){
@@ -102,16 +137,12 @@ class MapManager{
             throw new OverflowException("No map IDs left");
         }
 
-        $span = MapData::SIZE << $scale;
-        $map = new MapData($id, $world->getOverworld()->getName(), $world->getDimension(),
-            (int) floor(($x + 64) / $span) * $span + ($span >> 1) - 64,
-            (int) floor(($z + 64) / $span) * $span + ($span >> 1) - 64, $scale, $locked, $pixels);
-        $this->saveMap($map);
         $this->index->set("nextId", $id + 1);
-        $this->index->save();
-        $this->maps[$id] = $map;
+        return $id;
+    }
 
-        return $map;
+    private static function alignCenter(int $coordinate, int $span) : int{
+        return (int) floor(($coordinate + 64) / $span) * $span + ($span >> 1) - 64;
     }
 
     public function getMap(int $id) : ?MapData{
@@ -195,7 +226,8 @@ class MapManager{
 
         $this->requests[$player] = [$tick, $count + 1];
 
-        $items = [...$player->getInventory()->getContents(), ...$player->getOffHandInventory()->getContents(), ...$this->getFramedMaps($player)];
+        $items = [...$player->getInventory()->getContents(), ...$player->getOffHandInventory()->getContents(),
+            ...$player->getUIInventory()->getContents(), ...$this->getFramedMaps($player)];
 
         foreach($items as $item){
             if(MapData::getIdFromItem($item) === $id){

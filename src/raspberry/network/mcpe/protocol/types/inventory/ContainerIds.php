@@ -39,6 +39,7 @@ class ContainerIds{
     public const int STONECUTTER_INPUT = 53;
     public const int CARTOGRAPHY_INPUT = 55;
     public const int CARTOGRAPHY_ADDITIONAL = 56;
+    public const int CARTOGRAPHY_RESULT_PREVIEW = 57;
     public const int BARREL = 58;
     public const int CURSOR = 59;
     public const int CREATED_OUTPUT = 60;
