@@ -240,10 +240,6 @@ fn tunnel(terrain: &mut Terrain, seed: i64, chunk_x: i32, chunk_z: i32, mut x: f
                                         } else {
                                             terrain.set(bx, by, bz, blocks::AIR);
 
-                                            if above == blocks::SAND || above == blocks::RED_SAND {
-                                                terrain.set(bx, by + 1, bz, if above == blocks::RED_SAND { blocks::RED_SANDSTONE } else { blocks::SANDSTONE });
-                                            }
-
                                             if grass && is_dirt(terrain.get(bx, by - 1, bz)) {
                                                 let top = top_block(terrain, bx, bz);
                                                 terrain.set(bx, by - 1, bz, top);

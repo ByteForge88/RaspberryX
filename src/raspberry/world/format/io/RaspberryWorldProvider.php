@@ -24,7 +24,7 @@ use function time;
 /**
  * RaspberryX's own world format:
  *
- *   <world>/world.json                         metadata
+ *   <world>/world.dat                          metadata (JSON)
  *   <world>/chunks/<rx>.<rz>/<x>.<z>.chunk     one file per saved chunk, 32x32 chunks per folder
  *
  * Every file is written to a temporary file first and then renamed, so a crash
@@ -32,8 +32,9 @@ use function time;
  */
 final class RaspberryWorldProvider implements WorldProvider{
 
-    //TODO: use .dat file type 'world.dat'
-    private const string METADATA_FILE = "world.json";
+    private const string METADATA_FILE = "world.dat";
+
+    private const string LEGACY_METADATA_FILE = "world.json";
 
     private string $path;
 
@@ -48,7 +49,7 @@ final class RaspberryWorldProvider implements WorldProvider{
     }
 
     public static function exists(string $path) : bool{
-        return is_file(Path::join($path, self::METADATA_FILE));
+        return is_file(Path::join($path, self::METADATA_FILE)) || is_file(Path::join($path, self::LEGACY_METADATA_FILE));
     }
 
     public function getPath() : string{
@@ -56,7 +57,9 @@ final class RaspberryWorldProvider implements WorldProvider{
     }
 
     public function loadMetadata() : WorldMetadata{
-        $file = Path::join($this->path, self::METADATA_FILE);
+        $target = Path::join($this->path, self::METADATA_FILE);
+        $legacy = Path::join($this->path, self::LEGACY_METADATA_FILE);
+        $file = !is_file($target) && is_file($legacy) ? $legacy : $target;
         $contents = @file_get_contents($file);
 
         if($contents === false){
@@ -69,7 +72,13 @@ final class RaspberryWorldProvider implements WorldProvider{
             throw new UnexpectedValueException("World metadata must be a JSON object: {$file}");
         }
 
-        return WorldMetadata::fromArray($data);
+        $metadata = WorldMetadata::fromArray($data);
+
+        if($file === $legacy && !is_file($target) && !@rename($legacy, $target)){
+            $this->logger->warning("Could not move world metadata from {$legacy} to {$target}");
+        }
+
+        return $metadata;
     }
 
     public function saveMetadata(WorldMetadata $metadata) : void{

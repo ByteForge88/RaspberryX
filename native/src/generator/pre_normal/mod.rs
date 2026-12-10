@@ -129,6 +129,7 @@ impl PreNormal {
 
         for x in x0..x0 + 16 {
             for z in z0..z0 + 16 {
+                merged.remove_unsupported_plants(&region, x, z);
                 freeze(&region, &mut merged, x, z);
             }
         }

@@ -89,6 +89,35 @@ impl Merged {
             }
         }
     }
+
+    /// Decoration in a neighbouring chunk may carve away the soil or cut through a plant.
+    pub fn remove_unsupported_plants(&mut self, region: &Region, x: i32, z: i32) {
+        let Some((lx, lz)) = region.local(x, z) else { return };
+        let start = index(lx, 0, lz);
+        let column = &mut self.blocks[start..start + HEIGHT as usize];
+        let mut below = blocks::AIR;
+
+        for y in 0..column.len() {
+            let block = column[y];
+            //Each double plant's top immediately follows its bottom in the generator palette.
+            let supported = match block {
+                blocks::SHORT_GRASS | blocks::FERN | blocks::DANDELION..=blocks::PINK_PETALS => is_grass_or_dirt(below),
+                blocks::TALL_GRASS_BOTTOM | blocks::LARGE_FERN_BOTTOM | blocks::SUNFLOWER_BOTTOM
+                | blocks::LILAC_BOTTOM | blocks::ROSE_BUSH_BOTTOM | blocks::PEONY_BOTTOM => {
+                    is_grass_or_dirt(below) && column.get(y + 1) == Some(&(block + 1))
+                }
+                blocks::TALL_GRASS_TOP | blocks::LARGE_FERN_TOP | blocks::SUNFLOWER_TOP
+                | blocks::LILAC_TOP | blocks::ROSE_BUSH_TOP | blocks::PEONY_TOP => below == block - 1,
+                _ => true,
+            };
+
+            if !supported {
+                column[y] = blocks::AIR;
+            }
+
+            below = column[y];
+        }
+    }
 }
 
 /// One decorator's view: the bare terrain with its own writes over it.
@@ -193,15 +222,16 @@ impl<'a> View<'a> {
         (y + 1..top).all(|above| !blocks_light(self.get(x, above, z)) || is_liquid(self.get(x, above, z)))
     }
 
-    /// Hands this decorator's writes to the merged blocks, then forgets them. A block another
-    /// decorator already changed stays, except leaves under a new log.
+    /// Hands this decorator's writes to the merged blocks, then forgets them. Logs take
+    /// priority over leaves, grass and ferns from another decorator.
     pub fn merge_into(&mut self, merged: &mut Merged) {
         for &i in &self.touched {
             let i = i as usize;
             let new = self.overlay[i];
             let current = merged.blocks[i];
+            let replaces = blocks::is_leaves(current) || matches!(current, blocks::SHORT_GRASS..=blocks::LARGE_FERN_TOP);
 
-            if current == self.region.base[i] || (blocks::is_log(new) && blocks::is_leaves(current)) {
+            if current == self.region.base[i] || (blocks::is_log(new) && replaces) {
                 merged.blocks[i] = new;
             }
 
