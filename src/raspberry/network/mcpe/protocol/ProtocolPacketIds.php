@@ -155,8 +155,8 @@ final class ProtocolPacketIds{
     public const int ITEM_REGISTRY_PACKET = 0xa2;
     public const int CLIENTBOUND_DEBUG_RENDERER_PACKET = 0xa4;
     public const int SYNC_ACTOR_PROPERTY_PACKET = 0xa5;
-    public const int ADD_VOLUME_ENTITY_PACKET = 0xa6;
-    public const int REMOVE_VOLUME_ENTITY_PACKET = 0xa7;
+    //public const int ADD_VOLUME_ENTITY_PACKET = 0xa6;
+    //public const int REMOVE_VOLUME_ENTITY_PACKET = 0xa7;
     public const int SIMULATION_TYPE_PACKET = 0xa8;
     public const int NPC_DIALOGUE_PACKET = 0xa9;
     public const int EDU_URI_RESOURCE_PACKET = 0xaa;
@@ -237,6 +237,13 @@ final class ProtocolPacketIds{
     public const int PARTY_DESTINATION_COOKIE_RESPONSE_PACKET = 0x15e;
     public const int SET_PLAYER_FURNACE_OPTIONS_PACKET = 0x15f;
     public const int RECORD_STARTED_PACKET = 0x160;
+    public const int CHAT_PACKET = 0x169;
+    public const int SERVERBOUND_REQUEST_ONLINE_MUSIC_PLAYBACK_PACKET = 0x16a;
+    public const int CLIENTBOUND_ONLINE_MUSIC_PLAYBACK_RESPONSE_PACKET = 0x16b;
+    public const int PLAYER_TOGGLE_ARMOR_VISIBILITY_REQUEST_PACKET = 0x16c;
+    public const int CLIENTBOUND_MUSIC_PLAYBACK_FAILURE_PACKET = 0x16d;
+    public const int VIRTUAL_CONTAINER_OPEN_PACKET = 0x16e;
+    public const int VIRTUAL_CONTAINER_CLOSE_PACKET = 0x16f;
 
     private function __construct(){
     }
