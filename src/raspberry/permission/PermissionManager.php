@@ -9,6 +9,7 @@ use raspberry\Server;
 use Closure;
 use InvalidArgumentException;
 
+use function array_keys;
 use function array_values;
 use function is_array;
 use function is_bool;
@@ -145,6 +146,27 @@ class PermissionManager{
 
     public function getPermission(string $name) : ?Permission{
         return $this->get($name);
+    }
+
+    /**
+     * A permission can be declared on its own or as a child of another permission.
+     */
+    public function isDeclared(string $name) : bool{
+        $name = self::normalizeName($name);
+
+        if(isset($this->permissions[$name])){
+            return true;
+        }
+
+        foreach($this->permissions as $permission){
+            foreach(array_keys($permission->getChildren()) as $child){
+                if(self::normalizeName($child) === $name){
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @return array<string, Permission> */

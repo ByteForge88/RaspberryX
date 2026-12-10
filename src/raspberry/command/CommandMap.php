@@ -16,6 +16,7 @@ use InvalidArgumentException;
 
 use function array_shift;
 use function array_slice;
+use function array_unique;
 use function count;
 use function implode;
 use function is_string;
@@ -61,6 +62,22 @@ class CommandMap{
 
         $free = !isset($this->known[$label]);
         $command->register($free ? $label : $prefixed);
+
+        $permissions = $command->getPermissions();
+
+        foreach($command->getParameterBuilders() as $builder){
+            if(($permission = $builder->getPermission()) !== null){
+                $permissions[] = $permission;
+            }
+        }
+
+        $permissionManager = $this->server->getPermissionManager();
+
+        foreach(array_unique($permissions) as $permission){
+            if(!$permissionManager->isDeclared($permission)){
+                $this->server->getLogger()->error("Command /{$prefixed} uses undefined permission \"{$permission}\". Check the permission name and its declaration.");
+            }
+        }
 
         $this->commands[$command->getLabel()] = $command;
         $this->known[$prefixed] = $command;
@@ -145,13 +162,7 @@ class CommandMap{
         }
 
         if(!$command->canUse($sender)){
-            $message = $command->getPermissionMessage();
-
-            if($message !== ""){
-                $feedback->add($message === null ? new Translation("commands.generic.permission") :
-                    str_replace("<permission>", $command->getPermission() ?? "", $message), false);
-            }
-
+            $command->addPermissionDeniedFeedback($feedback);
             return $feedback;
         }
 

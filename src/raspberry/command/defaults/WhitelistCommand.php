@@ -55,7 +55,7 @@ class WhitelistCommand extends CommandBuilder{
         };
 
         if(!$sender->hasPermission("raspberry.command.whitelist." . $permission)){
-            throw new CommandException("commands.generic.permission");
+            throw new CommandException("commands.generic.error.permissions", [$label]);
         }
 
         switch($action){

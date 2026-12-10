@@ -206,14 +206,26 @@ abstract class Command{
             return true;
         }
 
-        if($this->permissionMessage !== ""){
-            $feedback = new CommandFeedback();
-            $feedback->add($this->permissionMessage === null ? new Translation("commands.generic.permission") :
-                str_replace("<permission>", $permission ?? $this->permission ?? "", $this->permissionMessage), false);
+        $feedback = new CommandFeedback();
+        $this->addPermissionDeniedFeedback($feedback, $permission);
+
+        if($feedback->getMessages() !== []){
             $sender->sendCommandFeedback($feedback);
         }
 
         return false;
+    }
+
+    /**
+     * @internal
+     */
+    public function addPermissionDeniedFeedback(CommandFeedback $feedback, ?string $permission = null) : void{
+        $message = $this->getPermissionMessage();
+
+        if($message !== ""){
+            $feedback->add($message === null ? new Translation("commands.generic.error.permissions", [$this->getLabel()]) :
+                str_replace("<permission>", $permission ?? $this->getPermission() ?? "", $message), false);
+        }
     }
 
     public function canUse(CommandSender $sender) : bool{
@@ -375,7 +387,7 @@ abstract class Command{
             if($sender->hasPermission($permission . ($sender === $target ? ".self" : ".other"))){
                 $allowed[] = $target;
             }else{
-                $this->failure(new Translation("commands.generic.permission"));
+                $this->failure(new Translation("commands.generic.error.permissions", [$this->getLabel()]));
             }
         }
 
