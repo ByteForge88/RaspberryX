@@ -5,4 +5,5 @@ pub mod old;
 pub mod blocks;
 pub mod end;
 pub mod features;
+pub mod nether;
 pub mod pre_normal;

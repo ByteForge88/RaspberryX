@@ -43,7 +43,7 @@ class GeneratorFactory{
             self::OLD => new OldGenerator($seed, $this->blockStateRegistry),
             self::PRE_NORMAL => new PreNormalGenerator($seed, $this->blockStateRegistry),
             self::VOID => new VoidGenerator($this->blockStateRegistry),
-            self::NETHER => new NetherGenerator($this->blockStateRegistry),
+            self::NETHER => new NetherGenerator($this->blockStateRegistry, $seed),
             self::THE_END => new EndGenerator($seed, $this->blockStateRegistry),
             default => throw new InvalidArgumentException("Unknown world generator '$name', available: " . implode(", ", self::NAMES))
         };

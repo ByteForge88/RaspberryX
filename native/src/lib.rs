@@ -473,6 +473,34 @@ fn spawn_job(job: impl FnOnce() -> Vec<u8> + Send + 'static) -> u64 {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rx_nether_chunk(seed: i64, chunk_x: i32, chunk_z: i32, states: *const u32, count: usize) -> u64 {
+    if states.is_null() || count != generator::blocks::count() {
+        return 0;
+    }
+
+    let states = std::slice::from_raw_parts(states, count).to_vec();
+
+    spawn_job(move || {
+        let chunk = generator::nether::generate(seed, chunk_x, chunk_z, &states);
+        adopt(chunk).to_le_bytes().to_vec()
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_nether_spawn(seed: i64, states: *const u32, count: usize) -> u64 {
+    if states.is_null() || count != generator::blocks::count() {
+        return 0;
+    }
+
+    let states = std::slice::from_raw_parts(states, count).to_vec();
+
+    spawn_job(move || {
+        let (x, y, z) = generator::nether::spawn(seed, &states);
+        [x, y, z].iter().flat_map(|value| value.to_le_bytes()).collect()
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn rx_end_chunk(seed: i64, chunk_x: i32, chunk_z: i32, biome: u32, air: u32, end_stone: u32, obsidian: u32, platform_x: i32, platform_y: i32, platform_z: i32, platform_radius: i32) -> u64 {
     spawn_job(move || {
         let chunk = generator::end::generate(seed, chunk_x, chunk_z, biome, [air, end_stone, obsidian], [platform_x, platform_y, platform_z, platform_radius]);

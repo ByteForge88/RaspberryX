@@ -181,6 +181,21 @@ blocks! {
     WEEPING_VINES_23 = "minecraft:weeping_vines[weeping_vines_age=23]",
     WEEPING_VINES_24 = "minecraft:weeping_vines[weeping_vines_age=24]",
     WEEPING_VINES_25 = "minecraft:weeping_vines[weeping_vines_age=25]",
+    NETHERRACK = "minecraft:netherrack",
+    SOUL_SAND = "minecraft:soul_sand",
+    SOUL_SOIL = "minecraft:soul_soil",
+    BASALT = "minecraft:basalt[pillar_axis=y]",
+    BLACKSTONE = "minecraft:blackstone",
+    MAGMA = "minecraft:magma",
+    GLOWSTONE = "minecraft:glowstone",
+    QUARTZ_ORE = "minecraft:quartz_ore",
+    NETHER_GOLD_ORE = "minecraft:nether_gold_ore",
+    ANCIENT_DEBRIS = "minecraft:ancient_debris",
+    CRIMSON_ROOTS = "minecraft:crimson_roots",
+    WARPED_ROOTS = "minecraft:warped_roots",
+    CRIMSON_FUNGUS = "minecraft:crimson_fungus",
+    WARPED_FUNGUS = "minecraft:warped_fungus",
+    NETHER_SPROUTS = "minecraft:nether_sprouts",
 }
 
 pub fn brown_mushroom_block(bits: u8) -> Block {

@@ -4,43 +4,96 @@ declare(strict_types=1);
 
 namespace raspberry\world\generator;
 
-use raspberry\block\BlockState;
 use raspberry\block\BlockStateRegistry;
 
 use raspberry\math\Vector3;
 
+use raspberry\native\Native;
+
 use raspberry\world\Chunk;
-use raspberry\world\Dimension;
 
-class NetherGenerator implements Generator{
+use Closure;
+use UnexpectedValueException;
 
-    private const int FLOOR_TOP = 31;
+use function strlen;
+use function unpack;
+use function usleep;
 
-    private const int CEILING_BOTTOM = 123;
+class NetherGenerator implements AsyncGenerator{
 
-    private BlockState $bedrock;
+    private const int WAIT_MICROSECONDS = 200;
 
-    private BlockState $netherrack;
+    private ?Vector3 $spawn = null;
 
-    public function __construct(BlockStateRegistry $registry){
-        $this->bedrock = $registry->getDefaultState("minecraft:bedrock");
-        $this->netherrack = $registry->getDefaultState("minecraft:netherrack");
-    }
+    public function __construct(private readonly BlockStateRegistry $registry, private readonly int $seed = 0){}
 
     public function getName() : string{
         return GeneratorFactory::NETHER;
     }
 
     public function getSpawn() : ?Vector3{
-        return new Vector3(0.5, self::FLOOR_TOP + 1, 0.5);
+        if($this->spawn !== null){
+            return $this->spawn;
+        }
+
+        [$ids, $count] = NativeBlocks::get($this->registry);
+        $id = Native::get()->rx_nether_spawn($this->seed, $ids, $count);
+
+        if($id === 0){
+            throw new UnexpectedValueException("The native library would not look for a Nether spawn");
+        }
+
+        $result = null;
+        Native::await($id, function(string $data) use (&$result) : void{
+            $result = $data;
+        });
+
+        while($result === null){
+            if(Native::poll() === 0){
+                usleep(self::WAIT_MICROSECONDS);
+            }
+        }
+
+        if(strlen($result) !== 12){
+            throw new UnexpectedValueException("The native library could not find a Nether spawn");
+        }
+
+        $values = unpack("l3", $result);
+        return $this->spawn = new Vector3($values[1] + 0.5, (float) $values[2], $values[3] + 0.5);
     }
 
     public function generateChunk(Chunk $chunk) : void{
-        $dimension = Dimension::NETHER;
-        $chunk->fillBiome($dimension->getDefaultBiome());
-        $chunk->fill($dimension->getMinY(), $dimension->getMinY(), $this->bedrock);
-        $chunk->fill($dimension->getMinY() + 1, self::FLOOR_TOP, $this->netherrack);
-        $chunk->fill(self::CEILING_BOTTOM, $dimension->getMaxY() - 1, $this->netherrack);
-        $chunk->fill($dimension->getMaxY(), $dimension->getMaxY(), $this->bedrock);
+        $done = false;
+        $this->generateChunkLater($chunk, function() use (&$done) : void{
+            $done = true;
+        });
+
+        while(!$done){
+            if(Native::poll() === 0){
+                usleep(self::WAIT_MICROSECONDS);
+            }
+        }
+    }
+
+    public function generateChunkLater(Chunk $chunk, Closure $onDone) : void{
+        $ffi = Native::get();
+        [$ids, $count] = NativeBlocks::get($this->registry);
+        $id = $ffi->rx_nether_chunk($this->seed, $chunk->getX(), $chunk->getZ(), $ids, $count);
+
+        if($id === 0){
+            throw new UnexpectedValueException("The native library would not make chunk {$chunk->getX()}, {$chunk->getZ()}");
+        }
+
+        Native::await($id, function(string $data) use ($ffi, $chunk, $onDone) : void{
+            if(strlen($data) !== 8){
+                $onDone();
+                throw new UnexpectedValueException("The native library failed to make chunk {$chunk->getX()}, {$chunk->getZ()}");
+            }
+
+            $handle = unpack("P", $data)[1];
+            $ffi->rx_chunk_copy($handle, $chunk->getHandle());
+            $ffi->rx_chunk_free($handle);
+            $onDone();
+        });
     }
 }

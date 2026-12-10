@@ -175,8 +175,8 @@ pub fn grow_tree(canvas: &mut WorldCanvas, kind: i32, x: i32, y: i32, z: i32, se
         MANGROVE => features::tree(canvas, &mut random, Tree::Mangrove, x, y, z),
         PALE_OAK => pale_oak(canvas, &mut random, x, y, z),
         AZALEA => azalea(canvas, &mut random, x, y, z),
-        CRIMSON_FUNGUS => huge_fungus(canvas, &mut random, x, y, z, true),
-        WARPED_FUNGUS => huge_fungus(canvas, &mut random, x, y, z, false),
+        CRIMSON_FUNGUS => huge_fungus(canvas, &mut random, x, y, z, true, false),
+        WARPED_FUNGUS => huge_fungus(canvas, &mut random, x, y, z, false, false),
         _ => false,
     }
 }
@@ -697,7 +697,7 @@ fn between(random: &mut JavaRandom, min: i32, max: i32) -> i32 {
     min + random.next_int_bounded(max - min + 1)
 }
 
-fn huge_fungus(canvas: &mut impl Canvas, random: &mut JavaRandom, x: i32, y: i32, z: i32, crimson: bool) -> bool {
+pub(crate) fn huge_fungus(canvas: &mut impl Canvas, random: &mut JavaRandom, x: i32, y: i32, z: i32, crimson: bool, natural: bool) -> bool {
     let nylium = if crimson { blocks::CRIMSON_NYLIUM } else { blocks::WARPED_NYLIUM };
 
     if y < 1 || canvas.get(x, y - 1, z) != nylium {
@@ -710,7 +710,7 @@ fn huge_fungus(canvas: &mut impl Canvas, random: &mut JavaRandom, x: i32, y: i32
         height *= 2;
     }
 
-    if y + height + 1 >= canvas.height() {
+    if y + height + 1 >= canvas.height() || (natural && (y..y + height).any(|by| canvas.get(x, by, z) != blocks::AIR)) {
         return false;
     }
 
