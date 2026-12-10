@@ -375,7 +375,10 @@ class Chunk{
         }
     }
 
-    private static function air() : BlockState{
+    /**
+     * @internal
+     */
+    public static function air() : BlockState{
         static $air = null;
         return $air ??= new BlockState(BlockIds::AIR);
     }

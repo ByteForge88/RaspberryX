@@ -504,7 +504,7 @@ abstract class Mob extends Living{
     }
 
     /**
-     * Lava, fire, cactus and the like, the void, and being stuck in a block.
+     * Lava, fire, cactus and the like, and being stuck in a block.
      *
      * @throws JsonException
      */
@@ -532,10 +532,6 @@ abstract class Mob extends Living{
             if($hazard !== null){
                 $this->damage($hazard);
             }
-        }
-
-        if($this->position->y < $this->world->getMinY() - 64){
-            $this->damage(new DamageSource(DamageSource::CAUSE_VOID, 4.0));
         }
 
         if($this->ticksLived % 10 === 0){

@@ -20,8 +20,6 @@ use raspberry\lang\Translation;
 
 use raspberry\player\Player;
 
-use raspberry\world\Chunk;
-
 use function mt_rand;
 
 class SummonCommand extends CommandBuilder{
@@ -44,10 +42,6 @@ class SummonCommand extends CommandBuilder{
             $position = $sender->getPosition();
         }else{
             throw new CommandException("commands.summon.failed");
-        }
-
-        if($position->y < Chunk::MIN_Y || $position->y > Chunk::MAX_Y){
-            throw new CommandException("commands.summon.outOfWorld");
         }
 
         $world = $sender instanceof Player ? $sender->getWorld() : Server::getInstance()->getWorldManager()->getDefaultWorld();

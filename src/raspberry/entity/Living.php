@@ -38,6 +38,14 @@ abstract class Living extends Entity{
 
     public const int MAX_AIR = 300;
 
+    /** the void hurts at Y -81 in the Overworld and Y -17 in the Nether and End */
+    public const int VOID_DEPTH = 17;
+
+    /** 4 health (2 hearts) every half second */
+    public const float VOID_DAMAGE = 4.0;
+
+    private const int VOID_DAMAGE_TICKS = 10;
+
     private const int AIR_REFILL = 4;
 
     private const float INFESTED_CHANCE = 0.1;
@@ -71,6 +79,8 @@ abstract class Living extends Entity{
 
     protected bool $breathing = true;
 
+    private int $lastVoidDamageTick = -self::VOID_DAMAGE_TICKS;
+
     public function __construct(World $world, Vector3 $position){
         parent::__construct($world, $position);
         $this->effects = new EffectManager($this);
@@ -81,6 +91,15 @@ abstract class Living extends Entity{
         $this->tickInvulnerability();
         $this->tickFire();
         $this->tickAir();
+        $this->tickVoidDamage($currentTick);
+    }
+
+    protected function tickVoidDamage(int $currentTick) : void{
+        if($this->isAlive() && $this->position->y <= $this->world->getMinY() - self::VOID_DEPTH &&
+            $currentTick - $this->lastVoidDamageTick >= self::VOID_DAMAGE_TICKS){
+            $this->lastVoidDamageTick = $currentTick;
+            $this->damage(new DamageSource(DamageSource::CAUSE_VOID, self::VOID_DAMAGE));
+        }
     }
 
     public function isOnFire() : bool{

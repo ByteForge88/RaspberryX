@@ -135,14 +135,6 @@ use function sqrt;
 class Player extends Human implements CommandSender{
     use PermissibleTrait;
 
-    /** players this far below the bottom of the world (Y -104) are hurt by the void */
-    public const int VOID_DEPTH = 40;
-
-    /** 4 health (2 hearts) every half second */
-    public const float VOID_DAMAGE = 4.0;
-
-    private const int VOID_DAMAGE_TICKS = 10;
-
     public const int MAX_XP_LEVEL = 24791;
 
     /** a head inside a full block takes this much damage every this many ticks */
@@ -250,8 +242,6 @@ class Player extends Human implements CommandSender{
     private bool $movedSinceContact = false;
 
     private bool $onGround = true;
-
-    private int $lastVoidDamageTick = 0;
 
     private int $lastSuffocationTick = 0;
 
@@ -1336,9 +1326,8 @@ class Player extends Human implements CommandSender{
             ++$this->sleepTicks;
         }
 
-        if($this->position->y < $this->world->getMinY() - self::VOID_DEPTH && $currentTick - $this->lastVoidDamageTick >= self::VOID_DAMAGE_TICKS){
-            $this->lastVoidDamageTick = $currentTick;
-            $this->damage(new DamageSource(DamageSource::CAUSE_VOID, self::VOID_DAMAGE));
+        if(!$this->gameMode->isInvulnerable()){
+            $this->tickVoidDamage($currentTick);
         }
 
         if($currentTick - $this->lastSuffocationTick >= self::SUFFOCATION_TICKS && $this->isHeadInBlock()){

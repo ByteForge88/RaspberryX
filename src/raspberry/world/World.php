@@ -890,17 +890,28 @@ class World{
     }
 
     /**
+     * Outside the build height, use the biome at the nearest end of the column.
+     *
      * @throws JsonException
      */
     public function getBiome(int $x, int $y, int $z) : Biome{
+        $y = max($this->getMinY(), min($this->getMaxY(), $y));
         return BiomeRegistry::get($this->loadChunk($x >> 4, $z >> 4)->getBiome($x & 15, $y, $z & 15));
     }
 
     public function getBlock(int $x, int $y, int $z) : BlockState{
+        if($y < $this->getMinY() || $y > $this->getMaxY()){
+            return Chunk::air();
+        }
+
         return $this->loadChunk($x >> 4, $z >> 4)->getBlock($x & 15, $y, $z & 15);
     }
 
     public function getSecondaryBlock(int $x, int $y, int $z) : BlockState{
+        if($y < $this->getMinY() || $y > $this->getMaxY()){
+            return Chunk::air();
+        }
+
         return $this->loadChunk($x >> 4, $z >> 4)->getBlock($x & 15, $y, $z & 15, 1);
     }
 
@@ -1062,6 +1073,10 @@ class World{
     }
 
     public function getBlockEntity(int $x, int $y, int $z) : ?BlockEntity{
+        if($y < $this->getMinY() || $y > $this->getMaxY()){
+            return null;
+        }
+
         return $this->loadChunk($x >> 4, $z >> 4)->getBlockEntity($x & 15, $y, $z & 15);
     }
 
