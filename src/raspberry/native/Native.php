@@ -57,8 +57,13 @@ class Native{
         void rx_map_colors_with_biomes(const uint32_t* states, const uint32_t* colors, size_t count, const uint32_t* biomes, const uint32_t* water, size_t biome_count);
 
         uint64_t rx_sqlite_open(const char* path, size_t path_len);
+        uint64_t rx_sqlite_open_flags(const char* path, size_t path_len, uint32_t flags);
+        uint32_t rx_sqlite_version(void);
         uint64_t rx_sqlite_submit(uint64_t db, const char* request, size_t request_len);
         void rx_sqlite_close(uint64_t db);
+        uint64_t rx_mysql_open(const char* options, size_t length);
+        uint64_t rx_mysql_submit(uint64_t db, const char* request, size_t length);
+        void rx_mysql_close(uint64_t db);
         uint64_t rx_map_render(const uint64_t* chunks, const int32_t* positions, size_t count, int32_t left, int32_t top, int32_t player_x, int32_t player_z, uint32_t scale, int32_t dimension, const char* pixels, size_t length);
 
         void rx_generator_states(char** out, size_t* out_length);

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
 static POOL: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
-static SQLITE_POOL: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
+static DATABASE_POOL: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 
 fn worker_count() -> usize {
     thread::available_parallelism().map_or(2, |cores| cores.get()).saturating_sub(1).clamp(1, 16)
@@ -42,8 +42,8 @@ pub fn spawn(job: impl FnOnce() + Send + 'static) {
     let _ = sender.send(Box::new(job));
 }
 
-pub fn spawn_sqlite(job: impl FnOnce() + Send + 'static) {
-    let sender = SQLITE_POOL.get_or_init(|| start("sqlite ", worker_count().min(2)))
+pub fn spawn_database(job: impl FnOnce() + Send + 'static) {
+    let sender = DATABASE_POOL.get_or_init(|| start("database ", worker_count().min(2)))
         .lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let _ = sender.send(Box::new(job));
 }

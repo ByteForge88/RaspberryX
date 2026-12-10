@@ -1,60 +1,48 @@
-use std::collections::{HashMap, VecDeque};
-use std::error::Error;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::io::Read;
+use std::panic::catch_unwind;
 use std::path::Path;
 use std::slice;
 use std::str;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
+use rusqlite::backup::{Backup, StepResult};
 use rusqlite::fallible_iterator::FallibleIterator;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::{Value as SqlValue, ValueRef};
-use rusqlite::{Batch, Connection, Statement};
+use rusqlite::{Batch, Connection, LoadExtensionGuard, OpenFlags, Statement};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Number, Value};
 
-use crate::{completions, pool};
+use super::database::{self, Result};
 
 const MAX_PATH: usize = 32768;
-const MAX_REQUEST: usize = 1024 * 1024;
 const MAX_RESULT: usize = 8 * 1024 * 1024;
 const MAX_STATEMENTS: usize = 128;
-const MAX_QUEUE: usize = 64;
 const MAX_ROWS: usize = 50_000;
-
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
-type Connections = HashMap<u64, Arc<Database>>;
-
-static NEXT_DB: AtomicU64 = AtomicU64::new(1);
-static DATABASES: OnceLock<Mutex<Connections>> = OnceLock::new();
-
-struct Database {
-    path: String,
-    state: Mutex<State>,
-}
-
-#[derive(Default)]
-struct State {
-    waiting: VecDeque<Job>,
-    connection: Option<Connection>,
-    running: bool,
-    closed: bool,
-}
-
-struct Job {
-    id: u64,
-    request: Vec<u8>,
-}
 
 #[derive(Deserialize)]
 struct Request {
+    #[serde(default)]
     transaction: bool,
     #[serde(default)]
     script: bool,
+    #[serde(default)]
     statements: Vec<Query>,
+    operation: Option<Operation>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind")]
+enum Operation {
+    Open,
+    Backup { path: String, destination: String },
+    Blob { database: String, table: String, column: String, rowid: i64 },
+    Extension { path: String },
+    Timeout { milliseconds: u32 },
+    Extended { enabled: bool },
+    Inspect { sql: String, params: Option<Value> },
 }
 
 #[derive(Deserialize)]
@@ -73,132 +61,120 @@ struct QueryResult {
     last_insert_id: i64,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+#[derive(Clone)]
+struct Options {
+    path: String,
+    flags: u32,
 }
 
-fn databases() -> MutexGuard<'static, Connections> {
-    lock(DATABASES.get_or_init(|| Mutex::new(HashMap::new())))
+static DATABASES: database::Registry<Connection, Options> = OnceLock::new();
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_sqlite_open(path: *const u8, length: usize) -> u64 {
+    rx_sqlite_open_flags(path, length, 6)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_sqlite_open(path: *const u8, path_len: usize) -> u64 {
+pub unsafe extern "C" fn rx_sqlite_open_flags(path: *const u8, length: usize, flags: u32) -> u64 {
     catch_unwind(|| {
-        if path.is_null() || path_len == 0 || path_len > MAX_PATH {
+        if path.is_null() || length == 0 || length > MAX_PATH || !matches!(flags, 1 | 2 | 6) {
             return 0;
         }
-        let Ok(path) = str::from_utf8(slice::from_raw_parts(path, path_len)) else {
-            return 0;
-        };
+        let Ok(path) = str::from_utf8(slice::from_raw_parts(path, length)) else { return 0 };
         if path.contains('\0') || (path != ":memory:" && !Path::new(path).is_absolute()) {
             return 0;
         }
-
-        let id = NEXT_DB.fetch_add(1, Ordering::Relaxed);
-        databases().insert(id, Arc::new(Database {
-            path: path.to_owned(),
-            state: Mutex::new(State::default()),
-        }));
-        id
+        database::register(&DATABASES, Options { path: path.into(), flags }, execute)
     }).unwrap_or(0)
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rx_sqlite_submit(db: u64, request: *const u8, request_len: usize) -> u64 {
-    catch_unwind(|| {
-        if request.is_null() || request_len == 0 || request_len > MAX_REQUEST {
-            return 0;
-        }
-        let database = databases().get(&db).cloned();
-        let Some(database) = database else { return 0 };
-        let request = slice::from_raw_parts(request, request_len).to_vec();
-        let mut state = lock(&database.state);
-        if state.closed || state.waiting.len() >= MAX_QUEUE {
-            return 0;
-        }
-
-        let id = completions::next_id();
-        state.waiting.push_back(Job { id, request });
-        let start = !state.running;
-        state.running = true;
-        drop(state);
-        if start {
-            pool::spawn_sqlite(move || run_next(database));
-        }
-        id
-    }).unwrap_or(0)
+pub unsafe extern "C" fn rx_sqlite_submit(db: u64, request: *const u8, length: usize) -> u64 {
+    database::submit(&DATABASES, db, request, length)
 }
 
 #[no_mangle]
 pub extern "C" fn rx_sqlite_close(db: u64) {
-    let _ = catch_unwind(|| {
-        let database = databases().remove(&db);
-        if let Some(database) = database {
-            let mut state = lock(&database.state);
-            state.closed = true;
-            let start = !state.running;
-            drop(state);
-            if start {
-                pool::spawn_sqlite(move || run_next(database));
-            }
-        }
-    });
+    database::close(&DATABASES, db);
 }
 
-fn run_next(database: Arc<Database>) {
-    // Never hold the queue lock while SQLite opens, runs SQL, or closes a file.
-    let (job, mut connection) = {
-        let mut state = lock(&database.state);
-        (state.waiting.pop_front(), state.connection.take())
-    };
-
-    if let Some(job) = job {
-        let response = match catch_unwind(AssertUnwindSafe(|| {
-            if connection.is_none() {
-                connection = Some(open(&database.path)?);
-            }
-            run_request(connection.as_mut().unwrap(), &job.request)
-        })) {
-            Ok(Ok(response)) => response,
-            Ok(Err(error)) => error_reply(&error.to_string()),
-            Err(_) => {
-                connection = None;
-                error_reply("The SQLite worker panicked")
-            }
-        };
-        completions::complete(job.id, response);
-    }
-
-    let mut state = lock(&database.state);
-    let more = !state.waiting.is_empty();
-    if more || !state.closed {
-        state.connection = connection;
-    }
-    state.running = more;
-    drop(state);
-    if more {
-        pool::spawn_sqlite(move || run_next(database));
-    }
+#[no_mangle]
+pub extern "C" fn rx_sqlite_version() -> u32 {
+    rusqlite::version_number() as u32
 }
 
-fn open(path: &str) -> Result<Connection> {
-    let connection = if path == ":memory:" {
-        Connection::open_in_memory()?
-    } else {
-        Connection::open(path)?
-    };
+fn execute(options: &Options, connection: &mut Option<Connection>, request: &[u8]) -> Result<Vec<u8>> {
+    if connection.is_none() {
+        *connection = Some(open(options)?);
+    }
+    run_request(connection.as_mut().unwrap(), request)
+}
+
+fn open(options: &Options) -> Result<Connection> {
+    let flags = OpenFlags::from_bits_retain(options.flags as i32) | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(&options.path, flags)?;
     connection.busy_timeout(Duration::from_secs(5))?;
     connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_RESULT as i32)?;
     connection.pragma_update(None, "foreign_keys", true)?;
     Ok(connection)
 }
 
-fn error_reply(message: &str) -> Vec<u8> {
-    json!({ "error": message }).to_string().into_bytes()
-}
-
 fn run_request(connection: &mut Connection, request: &[u8]) -> Result<Vec<u8>> {
     let request: Request = serde_json::from_slice(request)?;
+    if let Some(operation) = request.operation {
+        let value = match operation {
+            Operation::Open => Value::Bool(true),
+            Operation::Backup { path, destination } => {
+                let source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                source.busy_timeout(Duration::from_secs(5))?;
+                let backup = Backup::new_with_names(&source, "main", connection, destination.as_str())?;
+                if !matches!(backup.step(-1)?, StepResult::Done) {
+                    return Err("SQLite backup could not complete because the database is busy".into());
+                }
+                Value::Bool(true)
+            }
+            Operation::Blob { database, table, column, rowid } => {
+                let mut blob = connection.blob_open(database.as_str(), table.as_str(), column.as_str(), rowid, true)?;
+                if blob.len() > MAX_RESULT / 2 {
+                    return Err("SQLite BLOB exceeds 4 MiB".into());
+                }
+                let mut bytes = Vec::with_capacity(blob.len());
+                blob.read_to_end(&mut bytes)?;
+                row_value(ValueRef::Blob(&bytes))?
+            }
+            Operation::Extension { path } => {
+                if !Path::new(&path).is_absolute() || path.contains('\0') {
+                    return Err("A SQLite extension needs an absolute library path".into());
+                }
+                unsafe {
+                    let _guard = LoadExtensionGuard::new(connection)?;
+                    connection.load_extension(path, None::<&str>)?;
+                }
+                Value::Bool(true)
+            }
+            Operation::Timeout { milliseconds } => {
+                connection.busy_timeout(Duration::from_millis(u64::from(milliseconds)))?;
+                Value::Bool(true)
+            }
+            Operation::Extended { enabled } => {
+                let code = unsafe { rusqlite::ffi::sqlite3_extended_result_codes(connection.handle(), i32::from(enabled)) };
+                Value::Bool(code == rusqlite::ffi::SQLITE_OK)
+            }
+            Operation::Inspect { sql, params } => {
+                let mut statement = prepare(connection, &sql)?;
+                if params.is_some() {
+                    bind(&mut statement, params)?;
+                }
+                json!({
+                    "readOnly": statement.readonly(),
+                    "explain": statement.is_explain(),
+                    "paramCount": statement.parameter_count(),
+                    "sql": statement.expanded_sql(),
+                })
+            }
+        };
+        return Ok(serde_json::to_vec(&json!({ "value": value }))?);
+    }
     if request.statements.is_empty() || request.statements.len() > MAX_STATEMENTS ||
         (!request.transaction && request.statements.len() != 1) {
         return Err("Expected one statement or a transaction with 1 to 128 statements".into());
@@ -244,9 +220,8 @@ fn run_queries(connection: &Connection, queries: Vec<Query>) -> Result<Vec<u8>> 
     let mut remaining = MAX_RESULT;
     let mut rows_left = MAX_ROWS;
     let mut results = Vec::with_capacity(queries.len());
-    for (index, query) in queries.into_iter().enumerate() {
-        let result = run_query(connection, query, &mut remaining, &mut rows_left)
-            .map_err(|error| format!("SQLite statement {}: {error}", index + 1))?;
+    for query in queries {
+        let result = run_query(connection, query, &mut remaining, &mut rows_left)?;
         results.push(result);
     }
 
@@ -262,8 +237,8 @@ struct Response {
     results: Vec<QueryResult>,
 }
 
-fn run_query(connection: &Connection, query: Query, remaining: &mut usize, rows_left: &mut usize) -> Result<QueryResult> {
-    if query.sql.contains('\0') {
+fn prepare<'a>(connection: &'a Connection, sql: &str) -> Result<Statement<'a>> {
+    if sql.contains('\0') {
         return Err("SQL contains a NUL byte".into());
     }
 
@@ -271,7 +246,7 @@ fn run_query(connection: &Connection, query: Query, remaining: &mut usize, rows_
     // transaction and must be able to roll it back if a later statement fails.
     connection.authorizer(Some(authorize));
     let prepared = (|| -> Result<Statement<'_>> {
-        let mut batch = Batch::new(connection, &query.sql);
+        let mut batch = Batch::new(connection, sql);
         let statement = batch.next()?.ok_or("SQL is empty")?;
         if batch.next()?.is_some() {
             return Err("Use transaction() for multiple SQL statements".into());
@@ -280,7 +255,12 @@ fn run_query(connection: &Connection, query: Query, remaining: &mut usize, rows_
     })();
     connection.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
 
-    let mut statement = prepared?;
+    prepared
+}
+
+
+fn run_query(connection: &Connection, query: Query, remaining: &mut usize, rows_left: &mut usize) -> Result<QueryResult> {
+    let mut statement = prepare(connection, &query.sql)?;
     bind(&mut statement, query.params)?;
     let columns: Vec<String> = statement.column_names().into_iter().map(str::to_owned).collect();
     *remaining = remaining.checked_sub(serde_json::to_vec(&columns)?.len()).ok_or("SQLite result exceeds 8 MiB")?;

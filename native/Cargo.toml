@@ -13,7 +13,8 @@ crate-type = ["cdylib"]
 [dependencies]
 #deflate for packet compression
 miniz_oxide = "0.8.9"
-rusqlite = { version = "0.37", features = ["bundled", "hooks", "limits"] }
+rusqlite = { version = "0.37", features = ["backup", "blob", "bundled", "hooks", "limits", "load_extension"] }
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "rustls-tls-ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
