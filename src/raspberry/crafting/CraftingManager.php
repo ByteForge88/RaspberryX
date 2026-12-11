@@ -132,6 +132,11 @@ class CraftingManager{
                 ++$this->nextNetworkId;
             }
         }
+
+        foreach(DyeRecipe::generate($this->nextNetworkId) as $recipe){
+            $this->addCraftingRecipe($recipe);
+            ++$this->nextNetworkId;
+        }
     }
 
     /**

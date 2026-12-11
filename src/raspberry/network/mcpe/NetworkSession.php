@@ -151,6 +151,7 @@ use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\player\GameMode;
+use raspberry\player\LegacyAchievements;
 use raspberry\player\Player;
 use raspberry\player\MovementCheck;
 
@@ -1575,8 +1576,16 @@ class NetworkSession{
     private function handlePlayerAction(PlayerActionPacket $packet) : void{
         if($packet->action === PlayerActionPacket::ACTION_STOP_SLEEPING){
             $this->player?->wake();
-        }elseif($packet->action === PlayerActionPacket::ACTION_SWAP_OFFHAND && $packet->actorRuntimeId === $this->player?->getId()){
-            $this->swapOffhand();
+            return;
+        }
+
+        $player = $this->player;
+        if($player !== null && !$player->isDead() && $packet->actorRuntimeId === $player->getId()){
+            if($packet->action === PlayerActionPacket::ACTION_SWAP_OFFHAND){
+                $this->swapOffhand();
+            }else{
+                $this->handleBlockAction($player, $packet->action, $packet->x, $packet->y, $packet->z, $packet->face);
+            }
         }
     }
 
@@ -1652,6 +1661,10 @@ class NetworkSession{
         $position = $player->getPosition();
 
         $this->sendDataPacket(ContainerOpenPacket::create(InventoryContentPacket::WINDOW_INVENTORY, ContainerOpenPacket::TYPE_INVENTORY, $position->getFloorX(), $position->getFloorY(), $position->getFloorZ(), -1));
+
+        if($player->isAlive()){
+            $player->awardAchievement(LegacyAchievements::OPEN_INVENTORY);
+        }
     }
 
     private function handleContainerClose(ContainerClosePacket $packet) : void{
@@ -1709,6 +1722,8 @@ class NetworkSession{
             }
         }elseif($packet->type === InventoryTransactionPacket::TYPE_MISMATCH){
             $manager->sendAll();
+        }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_BREAK_BLOCK){
+            $this->finishBlockBreak($player, $packet->useItem);
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_BLOCK){
             $player->getBlockPlacer()->useItemOn($packet->useItem);
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_AIR){
@@ -1834,7 +1849,7 @@ class NetworkSession{
         }
 
         $player->getInventory()->setItem($slot, (clone $item)->setCount($item->getCount() - $count));
-        $player->dropItem($event->getItem());
+        $player->dropItem($event->getItem())?->recordThrower($player);
     }
 
     public function sendHeldItem(Player $holder) : void{
@@ -2364,25 +2379,17 @@ class NetworkSession{
      * Breaking blocks, and the inventory request the client sends when mining with a tool.
      */
     private function handleBlockActions(Player $player, PlayerAuthInputPacket $packet) : void{
-        $breaker = $player->getBlockBreaker();
-        $breaker->onInputTick();
+        $player->getBlockBreaker()->onInputTick();
 
         foreach($packet->blockActions as $action){
-            match($action->action){
-                PlayerBlockAction::START_BREAK => $breaker->start($action->x, $action->y, $action->z, $action->face),
-                //moving on to the next block while holding the button
-                PlayerBlockAction::CONTINUE_DESTROY_BLOCK => $breaker->isBreaking($action->x, $action->y, $action->z) ? $breaker->setFace($action->face) : $breaker->start($action->x, $action->y, $action->z, $action->face),
-                PlayerBlockAction::ABORT_BREAK => $breaker->abort(),
-                PlayerBlockAction::PREDICT_DESTROY_BLOCK, PlayerBlockAction::STOP_BREAK => $breaker->finish($action->x, $action->y, $action->z),
-                default => null
-            };
+            $this->handleBlockAction($player, $action->action, $action->x, $action->y, $action->z, $action->face);
         }
 
         $interaction = $packet->itemInteraction;
 
         if($interaction !== null){
             if($interaction->action === UseItemData::ACTION_BREAK_BLOCK){
-                $breaker->finish($interaction->x, $interaction->y, $interaction->z);
+                $this->finishBlockBreak($player, $interaction);
             }elseif($interaction->action === UseItemData::ACTION_CLICK_BLOCK){
                 $player->getBlockPlacer()->useItemOn($interaction);
             }elseif($interaction->action === UseItemData::ACTION_CLICK_AIR){
@@ -2398,6 +2405,25 @@ class NetworkSession{
 
         if($packet->itemStackRequest !== null){
             $this->itemStackRequestHandler?->handleRequests([$packet->itemStackRequest]);
+        }
+    }
+
+    private function handleBlockAction(Player $player, int $action, int $x, int $y, int $z, int $face) : void{
+        $breaker = $player->getBlockBreaker();
+
+        match($action){
+            PlayerBlockAction::START_BREAK, PlayerBlockAction::CONTINUE_DESTROY_BLOCK => $breaker->start($x, $y, $z, $face),
+            PlayerBlockAction::ABORT_BREAK => $breaker->stop($x, $y, $z, true),
+            PlayerBlockAction::STOP_BREAK => $breaker->stop($x, $y, $z, false),
+            PlayerBlockAction::CRACK_BREAK => $breaker->isBreaking($x, $y, $z) ? $breaker->setFace($face) : null,
+            PlayerBlockAction::PREDICT_DESTROY_BLOCK => $breaker->finish($x, $y, $z, $face),
+            default => null
+        };
+    }
+
+    private function finishBlockBreak(Player $player, UseItemData $data) : void{
+        if(!$player->isDead() && $this->selectHotbarSlot($player, $data->hotbarSlot)){
+            $player->getBlockBreaker()->finish($data->x, $data->y, $data->z, $data->face);
         }
     }
 

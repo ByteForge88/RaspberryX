@@ -49,6 +49,7 @@ use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
+use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
@@ -114,6 +115,7 @@ use raspberry\network\mcpe\protocol\BookEditPacket;
 use raspberry\network\mcpe\protocol\ClientboundMapItemDataPacket;
 use raspberry\network\mcpe\protocol\MapInfoRequestPacket;
 use raspberry\network\mcpe\protocol\BlockPickRequestPacket;
+use raspberry\network\mcpe\protocol\GuiDataPickItemPacket;
 use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
@@ -122,6 +124,7 @@ use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
 use raspberry\network\mcpe\protocol\TransferPacket;
 use raspberry\network\mcpe\protocol\GameRulesChangedPacket;
 use raspberry\network\mcpe\protocol\PlayerStartItemCooldownPacket;
+use raspberry\network\mcpe\protocol\CompletedUsingItemPacket;
 use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
 use raspberry\network\mcpe\protocol\ServerboundLoadingScreenPacket;
 use raspberry\network\nethernet\NetherNetIdentity;
@@ -1108,6 +1111,7 @@ class Server{
             ToastRequestPacket::class,
             ModalFormRequestPacket::class,
             ModalFormResponsePacket::class,
+            ClientboundCloseFormPacket::class,
             ServerSettingsRequestPacket::class,
             ServerSettingsResponsePacket::class,
             SetHudPacket::class,
@@ -1170,6 +1174,7 @@ class Server{
             ClientboundMapItemDataPacket::class,
             MapInfoRequestPacket::class,
             BlockPickRequestPacket::class,
+            GuiDataPickItemPacket::class,
             ActorPickRequestPacket::class,
             PlayerToggleCrafterSlotRequestPacket::class,
             MobEffectPacket::class,
@@ -1181,6 +1186,7 @@ class Server{
             TransferPacket::class,
             GameRulesChangedPacket::class,
             PlayerStartItemCooldownPacket::class,
+            CompletedUsingItemPacket::class,
             ChangeDimensionPacket::class,
             ServerboundLoadingScreenPacket::class
         ] as $packet){

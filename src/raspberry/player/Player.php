@@ -7,6 +7,7 @@ namespace raspberry\player;
 use raspberry\entity\Entity;
 use raspberry\entity\Human;
 use raspberry\entity\Living;
+use raspberry\entity\Mob;
 use raspberry\entity\Skin;
 use raspberry\entity\Vehicle;
 use raspberry\entity\Rideable;
@@ -14,6 +15,7 @@ use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\LeashKnot;
+use raspberry\entity\object\Minecart;
 use raspberry\entity\object\Painting;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
@@ -98,6 +100,7 @@ use raspberry\permission\PermissionLevel;
 use raspberry\permission\PermissibleTrait;
 use raspberry\permission\PermissionManager;
 
+use raspberry\utils\TextFormat;
 use raspberry\utils\UUID;
 
 use raspberry\world\Chunk;
@@ -114,6 +117,7 @@ use JsonException;
 
 use function abs;
 use function array_any;
+use function array_keys;
 use function array_map;
 use function sin;
 use function ceil;
@@ -294,6 +298,9 @@ class Player extends Human implements CommandSender{
 
     private RecipeBook $recipeBook;
 
+    /** @var array<string, true> */
+    private array $achievements = [];
+
     private BlockBreaker $blockBreaker;
 
     private BlockPlacer $blockPlacer;
@@ -319,6 +326,8 @@ class Player extends Human implements CommandSender{
     }
 
     private ?Rideable $vehicle = null;
+
+    private ?Vector3 $minecartStart = null;
 
     private ?MovementCheck $movementCheck = null;
 
@@ -433,6 +442,17 @@ class Player extends Human implements CommandSender{
             $this->recipeBook->load($recipes->getAllValues());
         }
 
+        $this->achievements = [];
+        $achievements = $data->getListTag("Achievements");
+
+        if($achievements !== null && $achievements->getTagType() === Tag::TAG_STRING){
+            foreach($achievements->getAllValues() as $id){
+                if(LegacyAchievements::get($id) !== null){
+                    $this->achievements[$id] = true;
+                }
+            }
+        }
+
         $heldSlot = $data->getInt("SelectedInventorySlot", 0);
 
         if($heldSlot >= 0 && $heldSlot < PlayerInventory::HOTBAR_SIZE){
@@ -472,6 +492,7 @@ class Player extends Human implements CommandSender{
             ->setTag("Offhand", self::writeItems($this->offHandInventory, false))
             ->setTag("EnderChestInventory", self::writeItems($this->enderInventory, true))
             ->setTag("UnlockedRecipes", new ListTag(array_map(fn(string $id) => new StringTag($id), $this->recipeBook->getUnlocked()), Tag::TAG_STRING))
+            ->setTag("Achievements", new ListTag(array_map(fn(string $id) => new StringTag($id), $this->getAchievements()), Tag::TAG_STRING))
             ->setTag("ActiveEffects", $this->saveEffects());
 
         if($this->spawnPosition !== null && $this->spawnWorldName !== null){
@@ -602,11 +623,49 @@ class Player extends Human implements CommandSender{
         return $this->recipeBook;
     }
 
+    public function hasAchievement(string $id) : bool{
+        return isset($this->achievements[$id]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getAchievements() : array{
+        return array_keys($this->achievements);
+    }
+
+    /**
+     * Awards a legacy achievement once its prerequisite has been earned.
+     */
+    public function awardAchievement(string $id) : bool{
+        $achievement = LegacyAchievements::get($id);
+
+        if($achievement === null || $this->hasAchievement($id)){
+            return false;
+        }
+
+        [$name, $required] = $achievement;
+
+        if($required !== null && !$this->hasAchievement($required)){
+            return false;
+        }
+
+        $this->achievements[$id] = true;
+        $server = $this->session->getServer();
+        $server->broadcastMessage($server->getLanguage()->translate("achievement.earned", [
+            "player" => $this->getName(),
+            "achievement" => TextFormat::GREEN . "[" . $name . "]" . TextFormat::RESET
+        ]));
+        return true;
+    }
+
     public function getBlockBreaker() : BlockBreaker{
         return $this->blockBreaker;
     }
 
-    /** @internal */
+    /**
+     * @internal
+     */
     public function getBookEditor() : BookEditor{
         return $this->bookEditor;
     }
@@ -640,6 +699,7 @@ class Player extends Human implements CommandSender{
      */
     public function setVehicle(?Rideable $vehicle) : void{
         $this->vehicle = $vehicle;
+        $this->minecartStart = $vehicle instanceof Minecart && !$this->hasAchievement(LegacyAchievements::ON_A_RAIL) ? $vehicle->getPosition() : null;
         $this->fallDistance = 0.0;
         $this->broadcastEffectVisuals();
     }
@@ -653,6 +713,16 @@ class Player extends Human implements CommandSender{
      */
     public function onVehicleMoved() : void{
         $this->fallDistance = 0.0;
+
+        if($this->minecartStart !== null && $this->vehicle instanceof Minecart){
+            $position = $this->vehicle->getPosition();
+            $dx = $position->x - $this->minecartStart->x;
+            $dz = $position->z - $this->minecartStart->z;
+
+            if($dx * $dx + $dz * $dz >= 1000 * 1000 && $this->awardAchievement(LegacyAchievements::ON_A_RAIL)){
+                $this->minecartStart = null;
+            }
+        }
     }
 
     public function getMovementCheck() : MovementCheck{
@@ -1595,9 +1665,15 @@ class Player extends Human implements CommandSender{
         $breachLevel = $held->getEnchantmentLevel(Enchantment::BREACH);
         $armorEffectiveness = max(0.0, 1.0 - 0.15 * $breachLevel);
 
-        if(!$target->damage(new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness))){
+        $source = new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness);
+
+        if(!$target->damage($source)){
             $this->broadcastNear($target, LevelSoundEventPacket::create(LevelSoundEvent::ATTACK_NODAMAGE, $position->x, $position->y, $position->z));
             return false;
+        }
+
+        if($target instanceof Mob && $source->getAmount() >= 18.0){
+            $this->awardAchievement(LegacyAchievements::OVERKILL);
         }
 
         if($maceSmashDamage !== null){
@@ -2295,6 +2371,13 @@ class Player extends Human implements CommandSender{
      */
     public function sendForm(Form $form, Closure $onResponse) : int{
         return $this->forms->send($form, $onResponse);
+    }
+
+    /**
+     * Closes all server forms and cancels their pending callbacks with Form::SERVER_CLOSED.
+     */
+    public function closeForms() : void{
+        $this->forms->closeAll();
     }
 
     /**

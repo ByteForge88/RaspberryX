@@ -13,6 +13,7 @@ use raspberry\entity\Human;
 use raspberry\entity\Living;
 use raspberry\entity\EntityIds;
 use raspberry\entity\damage\DamageSource;
+use raspberry\entity\monster\Skeleton;
 
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -29,6 +30,7 @@ use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\GameMode;
+use raspberry\player\LegacyAchievements;
 use raspberry\player\Player;
 
 use raspberry\world\GameRules;
@@ -262,9 +264,22 @@ class Arrow extends Projectile{
             $target->setOnFire(self::FIRE_SECONDS);
         }
 
-        if(!$target->damage(new DamageSource(DamageSource::CAUSE_PROJECTILE, (float) $damage, $this->getOwner() ?? $this))){
+        $owner = $this->getOwner();
+
+        if(!$target->damage(new DamageSource(DamageSource::CAUSE_PROJECTILE, (float) $damage, $owner ?? $this))){
             $this->setMotion(new Vector3($this->motion->x * -0.1, $this->motion->y * -0.1, $this->motion->z * -0.1));
             return;
+        }
+
+        if($owner instanceof Player && $target instanceof Skeleton && !$target->isAlive() && $owner->getWorld() === $target->getWorld()){
+            $from = $owner->getPosition();
+            $to = $target->getPosition();
+            $dx = $from->x - $to->x;
+            $dz = $from->z - $to->z;
+
+            if($dx * $dx + $dz * $dz >= 50 * 50){
+                $owner->awardAchievement(LegacyAchievements::SNIPE_SKELETON);
+            }
         }
 
         if($target->wasLastHitFresh()){

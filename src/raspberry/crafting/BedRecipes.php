@@ -12,7 +12,7 @@ use Generator;
 class BedRecipes{
 
     /** wool colors in bed data value order */
-    private const array COLORS = [
+    public const array COLORS = [
         "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
         "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
     ];

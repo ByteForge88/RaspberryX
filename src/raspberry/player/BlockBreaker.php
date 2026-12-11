@@ -70,6 +70,8 @@ class BlockBreaker{
     /** @var array{int, int, int}|null */
     private ?array $target = null;
 
+    private ?int $stoppedAt = null;
+
     private int $startTick = 0;
 
     /** redone every tick, so switching tools counts */
@@ -107,6 +109,14 @@ class BlockBreaker{
     public function onInputTick() : void{
         ++$this->inputTicks;
 
+        if($this->stoppedAt !== null){
+            if($this->inputTicks - $this->stoppedAt > 1){
+                $this->abort();
+            }
+
+            return;
+        }
+
         if($this->target === null){
             return;
         }
@@ -121,7 +131,7 @@ class BlockBreaker{
         }
 
         if(!$this->player->getGameMode()->hasInstantBuild()){
-            $ticks = BlockBreakInfo::get($block->getName())->getBreakTicks($this->player->getInventory()->getItemInHand(), $block->getName(), $this->getSpeedMultiplier());
+            $ticks = $this->getBreakTicks($block);
 
             if($ticks !== $this->breakTicks){
                 $this->breakTicks = $ticks;
@@ -155,6 +165,11 @@ class BlockBreaker{
      * @throws JsonException
      */
     public function start(int $x, int $y, int $z, int $face = Facing::UP) : void{
+        if($this->stoppedAt === null && $this->isBreaking($x, $y, $z)){
+            $this->setFace($face);
+            return;
+        }
+
         $this->abort();
 
         $block = $this->getBreakableBlock($x, $y, $z);
@@ -193,13 +208,18 @@ class BlockBreaker{
             return;
         }
 
-        $this->breakTicks = BlockBreakInfo::get($block->getName())->getBreakTicks($this->player->getInventory()->getItemInHand(), $block->getName(), $this->getSpeedMultiplier());
+        $this->breakTicks = $this->getBreakTicks($block);
 
         if($this->breakTicks > 0){
+            $this->progress = 1 / $this->breakTicks;
             $this->broadcastToAll(LevelEventPacket::create(LevelEvent::START_BLOCK_CRACKING, $x, $y, $z, intdiv(65535, $this->breakTicks)), $x, $z);
         }else{
             $this->progress = 1.0;
         }
+    }
+
+    private function getBreakTicks(BlockState $block) : int{
+        return BlockBreakInfo::get($block->getName())->getBreakTicks($this->player->getInventory()->getItemInHand(), $block->getName(), $this->getSpeedMultiplier());
     }
 
     private function getSpeedMultiplier() : float{
@@ -213,6 +233,8 @@ class BlockBreaker{
     }
 
     public function abort() : void{
+        $this->stoppedAt = null;
+
         if($this->target === null){
             return;
         }
@@ -225,13 +247,26 @@ class BlockBreaker{
         }
     }
 
+    public function stop(int $x, int $y, int $z, bool $aborted) : void{
+        if(!$this->isBreaking($x, $y, $z)){
+            return;
+        }
+
+        if($aborted){
+            $this->abort();
+        }else{
+            // A completion can arrive just after the stop.
+            $this->stoppedAt ??= $this->inputTicks;
+        }
+    }
+
     /**
      * The client says the block broke. It is broken when the player was breaking that block
      * long enough, else the client gets the block back.
      *
      * @throws JsonException
      */
-    public function finish(int $x, int $y, int $z) : void{
+    public function finish(int $x, int $y, int $z, int $face = Facing::UP) : void{
         $block = $this->getBreakableBlock($x, $y, $z);
 
         if($block === null){
@@ -250,8 +285,8 @@ class BlockBreaker{
         $creative = $this->player->getGameMode()->hasInstantBuild();
         $breaking = $this->isBreaking($x, $y, $z);
 
-        if(!$breaking && $creative){
-            $this->start($x, $y, $z);
+        if(!$breaking && ($creative || $this->getBreakTicks($block) === 0)){
+            $this->start($x, $y, $z, $face);
             $breaking = $this->isBreaking($x, $y, $z);
         }
 
@@ -261,7 +296,9 @@ class BlockBreaker{
             default => null
         };
 
-        $this->abort();
+        if($breaking){
+            $this->abort();
+        }
 
         if($reason !== null){
             $this->player->getNetworkSession()->getServer()->getLogger()->debug("{$this->player->getName()} could not break the block at $x $y $z: $reason");

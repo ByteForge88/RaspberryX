@@ -10,6 +10,7 @@ use raspberry\crafting\CopyingRecipe;
 use raspberry\crafting\CartographyRecipe;
 use raspberry\crafting\CraftingManager;
 use raspberry\crafting\CraftingRecipe;
+use raspberry\crafting\DyeRecipe;
 use raspberry\crafting\RecipeIngredient;
 use raspberry\crafting\ShapedRecipe;
 use raspberry\crafting\ShulkerBoxDyeRecipe;
@@ -180,6 +181,18 @@ class ItemTranslator{
             $unlockItem = $unlockItems[0];
             $unlockItem->meta = $unlockItem->name === ItemIds::SHULKER_SHELL ? 1 : 0;
             $unlockItem->name .= ":" . $unlockItem->meta;
+        }elseif($recipe instanceof DyeRecipe){
+            $colored = $recipe->getColoredIngredient();
+
+            foreach([...$descriptors, ...$unlockItems] as $descriptor){
+                if($descriptor->name === $colored->getItemId()){
+                    $descriptor->name .= ":" . $colored->getMeta();
+                }
+            }
+
+            if($colored->getItemId() === ItemIds::BED){
+                $output[0]->blockRuntimeId = 0;
+            }
         }
 
         return new CraftingRecipeData(

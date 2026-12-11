@@ -21,6 +21,7 @@ use raspberry\item\Item;
 
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\GuiDataPickItemPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
 
 class ItemPicker{
@@ -89,7 +90,7 @@ class ItemPicker{
         $heldItem = $inventory->getItem($held);
 
         if($heldItem->canStackWith($item)){
-            return true;
+            return $this->showPick($heldItem, $held);
         }
 
         foreach($inventory->getContents() as $slot => $existing){
@@ -103,7 +104,7 @@ class ItemPicker{
 
             $inventory->setItem($slot, $heldItem);
             $inventory->setItem($held, $existing);
-            return true;
+            return $this->showPick($existing, $held);
         }
 
         if(!$create){
@@ -121,7 +122,7 @@ class ItemPicker{
         }
 
         $inventory->setItem($held, $item);
-        return true;
+        return $this->showPick($item, $held);
     }
 
     private function select(int $slot, Item $item, bool $place = false) : bool{
@@ -143,6 +144,11 @@ class ItemPicker{
 
         $inventory->setHeldSlot($slot);
         $player->getNetworkSession()->sendDataPacket(PlayerHotbarPacket::create($slot));
+        return $this->showPick($item, $slot);
+    }
+
+    private function showPick(Item $item, int $slot) : bool{
+        $this->player->getNetworkSession()->sendDataPacket(GuiDataPickItemPacket::create($item->getDisplayName(), "", $slot));
         return true;
     }
 }

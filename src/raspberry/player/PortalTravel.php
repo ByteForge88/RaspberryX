@@ -221,6 +221,7 @@ class PortalTravel{
         $player->teleport($target, null, null, $destination);
 
         if($player->getWorld() === $destination && $player->getPosition()->equals($target)){
+            $player->awardAchievement(LegacyAchievements::THE_END_EXIT);
             $player->getNetworkSession()->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::PORTAL_TRAVEL, $target->x, $target->y, $target->z));
         }
     }
@@ -281,6 +282,7 @@ class PortalTravel{
             }
         }
 
+        $player->awardAchievement(LegacyAchievements::THE_END);
         $session->sendDataPacket(LevelSoundEventPacket::create(LevelSoundEvent::PORTAL_TRAVEL, $target->x, $target->y, $target->z));
     }
 
@@ -359,7 +361,12 @@ class PortalTravel{
         }
 
         $this->cooldown = self::COOLDOWN;
-        $player->teleport(self::exitPosition($destination, $portal), null, null, $destination);
+        $exit = self::exitPosition($destination, $portal);
+        $player->teleport($exit, null, null, $destination);
+
+        if($destination->getDimension() === Dimension::NETHER && $player->getWorld() === $destination && $player->getPosition()->equals($exit)){
+            $player->awardAchievement(LegacyAchievements::PORTAL);
+        }
     }
 
     /**

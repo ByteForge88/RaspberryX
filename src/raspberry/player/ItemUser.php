@@ -38,6 +38,7 @@ use raspberry\item\enchantment\Enchantment;
 
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\CompletedUsingItemPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
@@ -439,6 +440,18 @@ class ItemUser{
 
             if(!$event->isCancelled() && $inventory->getHeldSlot() === $slot && $held->equals($inventory->getItem($slot))){
                 $this->consume($held);
+
+                $session = $player->getNetworkSession();
+                $id = $held->getId();
+                $networkId = $session->getServer()->getItemTypeDictionary()->getRuntimeId($id);
+
+                if($networkId !== null && $networkId >= -32768 && $networkId <= 32767){
+                    $method = match($id){
+                        ItemIds::POTION, ItemIds::MILK_BUCKET, ItemIds::OMINOUS_BOTTLE, ItemIds::HONEY_BOTTLE => CompletedUsingItemPacket::CONSUME,
+                        default => CompletedUsingItemPacket::EAT
+                    };
+                    $session->sendDataPacket(CompletedUsingItemPacket::create($networkId, $method));
+                }
                 return;
             }
         }
@@ -555,6 +568,10 @@ class ItemUser{
             }
 
             $this->playSound(LevelSoundEvent::BURP);
+
+            if($id === ItemIds::ENCHANTED_GOLDEN_APPLE){
+                $player->awardAchievement(LegacyAchievements::OVERPOWERED);
+            }
         }
     }
 

@@ -6,6 +6,7 @@ namespace raspberry\entity\animal;
 
 use raspberry\entity\Mob;
 use raspberry\entity\EntityFactory;
+use raspberry\entity\EntityIds;
 use raspberry\entity\object\ExperienceOrb;
 
 use raspberry\nbt\tag\CompoundTag;
@@ -13,6 +14,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
+use raspberry\player\LegacyAchievements;
 use raspberry\player\Player;
 
 use function in_array;
@@ -177,6 +179,11 @@ abstract class Animal extends Mob{
 
         if($feeder !== null && $feeder->isOnline()){
             ExperienceOrb::award($this->world, $this->position, mt_rand(1, 7));
+            $type = $this->getNetworkTypeId();
+
+            if($baby instanceof self && $type === $partner->getNetworkTypeId() && ($type === EntityIds::COW || $type === EntityIds::MOOSHROOM)){
+                $feeder->awardAchievement(LegacyAchievements::BREED_COW);
+            }
         }
     }
 

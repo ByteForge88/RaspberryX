@@ -40,6 +40,7 @@ use raspberry\network\mcpe\protocol\types\inventory\ItemStackResponse;
 use raspberry\network\mcpe\protocol\types\inventory\StackRequestAction;
 use raspberry\network\mcpe\protocol\types\inventory\StackRequestSlot;
 
+use raspberry\player\LegacyAchievements;
 use raspberry\player\Player;
 use raspberry\player\GameMode;
 
@@ -102,6 +103,11 @@ class ItemStackRequestHandler{
 
     /** how many of $created are left; can be more than a stack after shift-click crafting */
     private int $createdCount = 0;
+
+    private bool $createdFromRecipe = false;
+
+    /** @var array<string, true> */
+    private array $craftedAchievements = [];
 
     /** @var list<array{Item, int}> outputs of a recipe with more than one, waiting for a create action */
     private array $pendingResults = [];
@@ -188,6 +194,7 @@ class ItemStackRequestHandler{
         $this->checkCraftResult();
         $this->created = (clone $item)->setCount(1);
         $this->createdCount = $item->getCount();
+        $this->createdFromRecipe = false;
         $this->madeResult = true;
     }
 
@@ -198,6 +205,8 @@ class ItemStackRequestHandler{
         $this->drops = [];
         $this->created = null;
         $this->createdCount = 0;
+        $this->createdFromRecipe = false;
+        $this->craftedAchievements = [];
         $this->pendingResults = [];
         $this->madeResult = false;
         $this->mustTakeResult = false;
@@ -237,7 +246,7 @@ class ItemStackRequestHandler{
             }
 
             $response = new ItemStackResponse(ItemStackResponse::STATUS_OK, $request->requestId, array_map(array_values(...), $this->responseSlots));
-            $this->collectFurnaceExperience($request);
+            $this->collectFurnaceExperience();
 
             foreach($this->changes as $key => [$inventory, $index]){
                 if($inventory instanceof ArmorInventory ||
@@ -247,6 +256,11 @@ class ItemStackRequestHandler{
             }
 
             $this->workBlocks->onRequestDone(true);
+            $this->collectBrewedPotion();
+
+            foreach($this->craftedAchievements as $achievement => $_){
+                $this->player->awardAchievement($achievement);
+            }
         }catch(UnexpectedValueException $exception){
             $this->undo();
             foreach($this->changes as $key => [$inventory, $index]){
@@ -270,7 +284,7 @@ class ItemStackRequestHandler{
         }
 
         foreach($this->drops as $item){
-            $this->player->dropItem($item);
+            $this->player->dropItem($item)?->recordThrower($this->player);
         }
 
         $this->changes = [];
@@ -396,7 +410,7 @@ class ItemStackRequestHandler{
         }
 
         if($slot->containerId === ContainerIds::CREATED_OUTPUT){
-            $this->takeCreated($count);
+            $this->takeCreated($count, false);
             return;
         }
 
@@ -420,6 +434,7 @@ class ItemStackRequestHandler{
 
         $this->created = $item->setCount(1);
         $this->createdCount = $item->getMaxStackSize();
+        $this->createdFromRecipe = false;
     }
 
     /**
@@ -627,6 +642,7 @@ class ItemStackRequestHandler{
 
         $this->created = $item->setCount(1);
         $this->createdCount = $count;
+        $this->createdFromRecipe = true;
     }
 
     /** @return list<Item> */
@@ -742,9 +758,15 @@ class ItemStackRequestHandler{
     /**
      * Takes items out of the created output slot.
      */
-    private function takeCreated(int $count) : Item{
+    private function takeCreated(int $count, bool $collect = true) : Item{
         if($this->created === null || $count < 1 || $count > $this->createdCount){
             throw new UnexpectedValueException("Cannot take {$count} items from the created output, it holds {$this->createdCount}");
+        }
+
+        if($collect && $this->createdFromRecipe){
+            foreach(LegacyAchievements::forCraftedItem($this->created->getId()) as $achievement){
+                $this->craftedAchievements[$achievement] = true;
+            }
         }
 
         $taken = (clone $this->created)->setCount($count);
@@ -778,16 +800,36 @@ class ItemStackRequestHandler{
     /**
      * Taking from a furnace's output gives the player the experience it stored.
      */
-    private function collectFurnaceExperience(ItemStackRequest $request) : void{
+    private function collectFurnaceExperience() : void{
         $furnace = $this->inventoryManager->getWindow()?->getEntity();
 
         if(!$furnace instanceof Furnace){
             return;
         }
 
-        foreach($request->actions as $action){
-            if($action->source?->containerId === ContainerIds::FURNACE_RESULT){
-                ExperienceOrb::award($this->player->getWorld(), $this->player->getPosition(), $furnace->collectExperience());
+        $inventory = $furnace->getInventory();
+        $before = $this->changes[self::key($inventory, Furnace::SLOT_OUTPUT)][2] ?? null;
+
+        if($before !== null && $before->getCount() > $inventory->getItem(Furnace::SLOT_OUTPUT)->getCount()){
+            ExperienceOrb::award($this->player->getWorld(), $this->player->getPosition(), $furnace->collectExperience());
+            LegacyAchievements::onSmeltedItem($this->player, $before->getId());
+        }
+    }
+
+    private function collectBrewedPotion() : void{
+        $stand = $this->inventoryManager->getWindow()?->getEntity();
+
+        if(!$stand instanceof BrewingStand){
+            return;
+        }
+
+        $inventory = $stand->getInventory();
+
+        foreach(BrewingStand::POTION_SLOTS as $slot){
+            $before = $this->changes[self::key($inventory, $slot)][2] ?? null;
+
+            if($before !== null && in_array($before->getId(), [ItemIds::POTION, ItemIds::SPLASH_POTION, ItemIds::LINGERING_POTION], true) && !$before->equals($inventory->getItem($slot))){
+                $this->player->awardAchievement(LegacyAchievements::BREW_POTION);
                 return;
             }
         }

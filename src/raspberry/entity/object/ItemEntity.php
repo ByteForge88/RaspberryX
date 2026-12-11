@@ -12,6 +12,7 @@ use raspberry\entity\Human;
 use raspberry\event\player\PlayerPickupItemEvent;
 
 use raspberry\item\Item;
+use raspberry\item\ItemIds;
 use raspberry\item\ItemProperties;
 use raspberry\item\ItemSerializer;
 
@@ -23,6 +24,8 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\protocol\TakeItemActorPacket;
 
 use raspberry\player\GameMode;
+use raspberry\player\LegacyAchievements;
+use raspberry\player\Player;
 
 use raspberry\world\Chunk;
 use raspberry\world\World;
@@ -75,6 +78,8 @@ class ItemEntity extends Entity{
 
     private bool $viewersUpdated = false;
 
+    private ?string $throwerUuid = null;
+
     public function __construct(World $world, Vector3 $position, Item $item, ?Vector3 $motion = null, int $pickupDelay = self::DEFAULT_PICKUP_DELAY){
         if($item->isNull()){
             throw new InvalidArgumentException("Cannot drop an empty item");
@@ -110,6 +115,9 @@ class ItemEntity extends Entity{
 
         $entity = new self($world, new Vector3($x, $y, $z), $item, new Vector3($tag->getFloat("MotionX", 0.0) ?? 0.0, $tag->getFloat("MotionY", 0.0) ?? 0.0, $tag->getFloat("MotionZ", 0.0) ?? 0.0), $tag->getShort("PickupDelay", 0) ?? 0);
         $entity->age = $tag->getShort("Age", 0) ?? 0;
+        if($item->getId() === ItemIds::DIAMOND){
+            $entity->throwerUuid = $tag->getString("ThrowerUuid");
+        }
         $entity->lavaTicks = max(0, min(self::LAVA_BURN_TICKS - 1, $tag->getByte("LavaTicks", 0) ?? 0));
 
         return $entity;
@@ -134,6 +142,10 @@ class ItemEntity extends Entity{
             $tag->setByte("LavaTicks", $this->lavaTicks);
         }
 
+        if($this->throwerUuid !== null){
+            $tag->setString("ThrowerUuid", $this->throwerUuid);
+        }
+
         $tag->setTag("Item", ItemSerializer::serialize($this->item));
         return $tag;
     }
@@ -148,6 +160,15 @@ class ItemEntity extends Entity{
 
     public function getItem() : Item{
         return clone $this->item;
+    }
+
+    /**
+     * @internal
+     */
+    public function recordThrower(Player $player) : void{
+        if($this->item->getId() === ItemIds::DIAMOND){
+            $this->throwerUuid = $player->getUuid()->toString();
+        }
     }
 
     public function getMotion() : Vector3{
@@ -373,6 +394,16 @@ class ItemEntity extends Entity{
 
             $packet = TakeItemActorPacket::create($this->id, $player->getId());
             $player->getNetworkSession()->sendDataPacket($packet);
+            LegacyAchievements::onPickup($player, $this->item->getId());
+
+            if($this->throwerUuid !== null && $this->throwerUuid !== $player->getUuid()->toString()){
+                foreach($player->getNetworkSession()->getServer()->getInGamePlayers() as $thrower){
+                    if($thrower->getUuid()->toString() === $this->throwerUuid){
+                        $thrower->awardAchievement(LegacyAchievements::DIAMONDS_TO_YOU);
+                        break;
+                    }
+                }
+            }
 
             foreach($this->viewers as $viewer){
                 if($viewer !== $player){
@@ -383,7 +414,8 @@ class ItemEntity extends Entity{
             $this->close();
 
             if($leftover !== null){
-                new ItemEntity($this->world, $this->position, $leftover, null, 0);
+                $rest = new ItemEntity($this->world, $this->position, $leftover, null, 0);
+                $rest->throwerUuid = $this->throwerUuid;
             }
 
             return true;
@@ -402,7 +434,7 @@ class ItemEntity extends Entity{
         $half = self::SIZE / 2;
 
         foreach($this->world->getEntities() as $other){
-            if(!$other instanceof ItemEntity || $other === $this || $other->closed){
+            if(!$other instanceof ItemEntity || $other === $this || $other->closed || $other->throwerUuid !== $this->throwerUuid){
                 continue;
             }
 
@@ -416,11 +448,13 @@ class ItemEntity extends Entity{
             $total = $item->getCount() + $this->item->getCount();
             $merged = new self($this->world, $position, (clone $item)->setCount(min($total, $max)), $other->motion, max($this->pickupDelay, $other->pickupDelay));
             $merged->age = min($this->age, $other->age);
+            $merged->throwerUuid = $this->throwerUuid;
             $merged->lavaTicks = max($this->lavaTicks, $other->lavaTicks);
 
             if($total > $max){
                 $rest = new self($this->world, $this->position, (clone $this->item)->setCount($total - $max), $this->motion, $this->pickupDelay);
                 $rest->age = $this->age;
+                $rest->throwerUuid = $this->throwerUuid;
                 $rest->lavaTicks = $this->lavaTicks;
             }
 

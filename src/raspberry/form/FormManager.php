@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\form;
 
+use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
 use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
@@ -51,6 +52,22 @@ class FormManager{
         $this->pending[$id] = [$form, $onResponse];
         $this->player->getNetworkSession()->sendDataPacket(ModalFormRequestPacket::create($id, $json));
         return $id;
+    }
+
+    /**
+     * Closes every server form currently on the client and cancels pending modal callbacks.
+     */
+    public function closeAll() : void{
+        $pending = $this->pending;
+        $this->pending = [];
+
+        if($this->player->isSpawned() && $this->player->isOnline()){
+            $this->player->getNetworkSession()->sendDataPacket(new ClientboundCloseFormPacket());
+        }
+
+        foreach($pending as [, $onResponse]){
+            $this->invokeCallback($onResponse, null, Form::SERVER_CLOSED);
+        }
     }
 
     /**
@@ -129,11 +146,7 @@ class FormManager{
             return;
         }
 
-        try{
-            $onResponse($this->player, $response, $reason);
-        }catch(Throwable $error){
-            $this->player->getNetworkSession()->getServer()->getLogger()->error("Form callback for {$this->player->getName()} failed: " . $error->getMessage());
-        }
+        $this->invokeCallback($onResponse, $response, $reason);
     }
 
     /**
@@ -144,6 +157,17 @@ class FormManager{
         $this->settings = null;
         $this->settingsId = null;
         $this->settingsRequested = false;
+    }
+
+    /**
+     * @param Closure(Player, array|bool|int|null, ?int) : void $onResponse
+     */
+    private function invokeCallback(Closure $onResponse, array|bool|int|null $response, ?int $reason) : void{
+        try{
+            $onResponse($this->player, $response, $reason);
+        }catch(Throwable $error){
+            $this->player->getNetworkSession()->getServer()->getLogger()->error("Form callback for {$this->player->getName()} failed: " . $error->getMessage());
+        }
     }
 
     private function allocateId() : int{

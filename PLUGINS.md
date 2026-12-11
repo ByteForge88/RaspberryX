@@ -388,6 +388,8 @@ $player->sendForm($form, function(Player $player, ?int $button, ?int $reason) : 
 
 A simple form returns the zero-based button index. A modal form created with `Form::modal($title, $content, $yes, $no)` returns a boolean. A custom form created with `Form::custom($title, $elements)` returns a list in element order. Each element uses Bedrock's custom form fields, such as `["type" => "toggle", "text" => "Enabled", "default" => true]`. If the form closes without an answer, the callback receives `null` and a reason of `Form::USER_CLOSED` or `Form::USER_BUSY`.
 
+Call `Player::closeForms()` to return the player to the HUD from server forms. Each pending modal callback receives `null` and `Form::SERVER_CLOSED` once. The configured server settings form stays available when the player reopens settings.
+
 Call `Player::setServerSettingsForm($customForm, $callback)` to supply a settings tab for that player. Pass `null` to clear it. Call `sendForm()` once the player has joined.
 
 | Task | API |

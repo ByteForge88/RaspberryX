@@ -15,6 +15,7 @@ use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\damage\DamageSource;
 use raspberry\entity\monster\Creeper;
+use raspberry\entity\monster\Monster;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\LeashKnot;
 
@@ -35,6 +36,7 @@ use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
+use raspberry\player\LegacyAchievements;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
@@ -761,6 +763,11 @@ abstract class Mob extends Living{
         }
 
         $killer = $this->getKiller();
+
+        if($killer !== null && $this instanceof Monster){
+            $killer->awardAchievement(LegacyAchievements::KILL_ENEMY);
+        }
+
         $looting = $killer?->getInventory()->getItemInHand()->getEnchantmentLevel(Enchantment::LOOTING) ?? 0;
 
         $loot = $this->world->getGameRules()->getBool(GameRules::DO_MOB_LOOT);

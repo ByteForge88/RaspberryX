@@ -22,6 +22,7 @@ final readonly class Form{
 
     public const int USER_CLOSED = ModalFormResponsePacket::USER_CLOSED;
     public const int USER_BUSY = ModalFormResponsePacket::USER_BUSY;
+    public const int SERVER_CLOSED = 2;
 
     /** @param array<string, mixed> $data */
     private function __construct(private array $data){
