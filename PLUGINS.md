@@ -399,6 +399,22 @@ Call `Player::setServerSettingsForm($customForm, $callback)` to supply a setting
 | Shake or stop the camera | `Player::shakeCamera(0.75, 2.0)` or `Player::stopCameraShake()`. Duration is in seconds. |
 | Play or stop a named sound | `Player::playSound("random.orb")` or `Player::stopSound("random.orb")`. `World::playSound($position, "random.orb")` plays it to players viewing the chunk. |
 
+Use camera methods after the player joins. Preset names are available as constants on `raspberry\network\mcpe\protocol\types\CameraPreset`.
+
+```php
+use raspberry\math\Vector3;
+use raspberry\network\mcpe\protocol\CameraInstructionPacket;
+use raspberry\network\mcpe\protocol\types\CameraPreset;
+
+$player->setCamera(CameraPreset::FREE, new Vector3(12.0, 100.0, -4.0),
+    pitch: 25.0, yaw: 130.0, seconds: 2.0, easing: CameraInstructionPacket::IN_OUT_SINE);
+$player->fadeCamera(0.5, 1.0, 2.0, 255, 64, 0);
+// When the scene ends, restore the normal camera.
+$player->clearCamera();
+```
+
+Use `registerCameraPreset(new CameraPreset("myplugin:lobby", CameraPreset::FREE, x: 12.0, y: 100.0, z: -4.0))` to add a preset for one player's session. Apply it by name with `setCamera("myplugin:lobby")`. A shot can also use `facing: new Vector3(...)` in place of pitch and yaw. Chunk streaming stays centered on the player.
+
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
 
 Use `Player::playTrackedSound("random.orb")` to get a handle for a single sound on that player. Pass the handle and a `ClientboundUpdateSoundDataPacket` constant to `Player::updateTrackedSound()`. `SET_VOLUME`, `SET_PITCH` and `SEEK` take one value, with seek in seconds. `FADE` takes a duration in seconds followed by the target volume. `PAUSE`, `RESUME` and `STOP` just take the handle and update type.

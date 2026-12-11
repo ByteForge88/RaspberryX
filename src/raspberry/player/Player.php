@@ -93,6 +93,8 @@ use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
+use raspberry\network\mcpe\protocol\CameraInstructionPacket;
+use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
@@ -103,6 +105,7 @@ use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
+use raspberry\network\mcpe\protocol\types\CameraPreset;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
@@ -130,6 +133,8 @@ use function abs;
 use function array_any;
 use function array_keys;
 use function array_map;
+use function array_search;
+use function array_values;
 use function sin;
 use function ceil;
 use function cos;
@@ -145,6 +150,7 @@ use function min;
 use function mt_getrandmax;
 use function mt_rand;
 use function microtime;
+use function preg_match;
 use function sqrt;
 
 class Player extends Human implements CommandSender{
@@ -239,6 +245,11 @@ class Player extends Human implements CommandSender{
     private ?int $inputLocks = null;
 
     private ?int $controlScheme = null;
+
+    /**
+     * @var array<string, CameraPreset>
+     */
+    private array $cameraPresets;
 
     private AuthenticatedLogin $identity;
 
@@ -359,6 +370,7 @@ class Player extends Human implements CommandSender{
         $this->scoreboard = new Scoreboard($session);
         $this->bossBar = new BossBar($this);
         $this->forms = new FormManager($this);
+        $this->cameraPresets = CameraPreset::defaults();
         $this->identity = $identity;
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying();
@@ -2646,6 +2658,96 @@ class Player extends Human implements CommandSender{
         if($this->controlScheme !== null){
             $this->session->sendDataPacket(ClientboundControlSchemeSetPacket::create($this->controlScheme));
         }
+    }
+
+    /**
+     * Adds a custom preset for this session. Its parent must already be available to the player.
+     */
+    public function registerCameraPreset(CameraPreset $preset) : void{
+        if(preg_match('/^[a-z0-9_]+:[a-z0-9_.-]+$/D', $preset->name) !== 1 || isset($this->cameraPresets[$preset->name])){
+            throw new InvalidArgumentException("Invalid or duplicate camera preset {$preset->name}");
+        }
+
+        if(!isset($this->cameraPresets[$preset->parent])){
+            throw new InvalidArgumentException("Unknown parent camera preset {$preset->parent}");
+        }
+
+        $this->cameraPresets[$preset->name] = $preset;
+
+        if($this->session->getState() >= NetworkSession::STATE_LOADING){
+            $this->sendCameraPresets();
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function sendCameraPresets() : void{
+        $this->session->sendDataPacket(new CameraPresetsPacket(array_values($this->cameraPresets)));
+    }
+
+    /**
+     * Switches this player's camera to a preset. The optional ease duration is in seconds.
+     */
+    public function setCamera(string $preset, ?Vector3 $position = null, ?float $pitch = null, ?float $yaw = null,
+        float $seconds = 0.0, int $easing = CameraInstructionPacket::LINEAR, ?Vector3 $facing = null) : void{
+        $index = array_search($preset, array_keys($this->cameraPresets), true);
+
+        if($index === false){
+            throw new InvalidArgumentException("Unknown camera preset {$preset}");
+        }
+
+        if(!is_finite($seconds) || $seconds < 0.0 || $easing < 0 || $easing > 32){
+            throw new InvalidArgumentException("Invalid camera easing type or duration");
+        }
+
+        if(($pitch === null) !== ($yaw === null) || ($pitch !== null && $facing !== null)){
+            throw new InvalidArgumentException("Supply both pitch and yaw or a facing position");
+        }
+
+        foreach([$position?->x, $position?->y, $position?->z, $pitch, $yaw, $facing?->x, $facing?->y, $facing?->z] as $coordinate){
+            if($coordinate !== null && !is_finite($coordinate)){
+                throw new InvalidArgumentException("Camera coordinates and rotation must be finite");
+            }
+        }
+
+        $packet = new CameraInstructionPacket;
+        $packet->preset = $index;
+        $packet->position = $position === null ? null : clone $position;
+        $packet->rotation = $pitch === null ? null : [$pitch, $yaw];
+        $packet->facing = $facing === null ? null : clone $facing;
+        $packet->easeSeconds = $seconds > 0.0 ? $seconds : null;
+        $packet->easeType = $easing;
+        $this->session->sendDataPacket($packet);
+    }
+
+    public function clearCamera() : void{
+        $packet = new CameraInstructionPacket;
+        $packet->clear = true;
+        $this->session->sendDataPacket($packet);
+    }
+
+    /**
+     * Fades the screen to an RGB color. Durations are in seconds and RGB components range from 0 to 255.
+     */
+    public function fadeCamera(float $fadeIn, float $hold, float $fadeOut, int $red = 0, int $green = 0, int $blue = 0) : void{
+        foreach([$fadeIn, $hold, $fadeOut] as $seconds){
+            if(!is_finite($seconds) || $seconds < 0.0){
+                throw new InvalidArgumentException("Camera fade durations must be finite and non-negative");
+            }
+        }
+
+        foreach([$red, $green, $blue] as $component){
+            if($component < 0 || $component > 255){
+                throw new InvalidArgumentException("Camera fade colors must be between 0 and 255");
+            }
+        }
+
+        $packet = new CameraInstructionPacket;
+        $packet->fade = true;
+        $packet->fadeTimes = [$fadeIn, $hold, $fadeOut];
+        $packet->fadeColor = [$red / 255, $green / 255, $blue / 255];
+        $this->session->sendDataPacket($packet);
     }
 
     public function shakeCamera(float $intensity, float $seconds, bool $rotational = false) : void{

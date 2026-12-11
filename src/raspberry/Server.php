@@ -54,6 +54,8 @@ use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\CameraInstructionPacket;
+use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
@@ -1126,6 +1128,8 @@ class Server{
             ServerSettingsRequestPacket::class,
             ServerSettingsResponsePacket::class,
             SetHudPacket::class,
+            CameraInstructionPacket::class,
+            CameraPresetsPacket::class,
             CameraShakePacket::class,
             ClientboundControlSchemeSetPacket::class,
             UpdateClientInputLocksPacket::class,

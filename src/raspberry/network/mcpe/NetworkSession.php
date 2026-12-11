@@ -2279,6 +2279,7 @@ class NetworkSession{
             $status->status = PlayStatusPacket::PLAYER_SPAWN;
 
             $this->sendAbilities();
+            $this->player?->sendCameraPresets();
             $this->lastMovementSpeed = null;
             $this->sendAttributes();
             $this->sendOwnMetadata();
