@@ -1,5 +1,7 @@
 //! The Nether's enclosed terrain, lava seas and biome surfaces.
 
+use std::collections::HashMap;
+
 use super::blocks::{self, Block};
 use super::features::Canvas;
 use crate::chunk::Chunk;
@@ -10,7 +12,8 @@ use crate::random::JavaRandom;
 const WIDTH: i32 = 16;
 const HEIGHT: i32 = 128;
 const LAVA_LEVEL: i32 = 31;
-const MARGIN: i32 = 8;
+const FEATURE_REACH: i32 = 7;
+const MARGIN: i32 = 16;
 const SIDE: i32 = WIDTH + 2 * MARGIN;
 
 const WASTES: u32 = 8;
@@ -118,8 +121,12 @@ fn density(random: &mut JavaRandom, x: i32, z: i32) -> ([f64; GRID_SIZE], [f64; 
     (ground, std::array::from_fn(|i| tunnels[i].abs().max(bends[i].abs())))
 }
 
-fn biome(heat: &Simplex, moisture: &Simplex, x: i32, z: i32) -> u32 {
+fn biome(heat: &Simplex, moisture: &Simplex, detail: &Simplex, x: i32, z: i32) -> u32 {
     let (x, z) = (x as f64, z as f64);
+    let dx = detail.sample(x / 41.0, z / 41.0) * 22.0 + detail.sample(x / 15.0, z / 15.0) * 5.0;
+    let dz = detail.sample(x / 41.0 + 19.0, z / 41.0 - 37.0) * 22.0
+        + detail.sample(x / 15.0 - 13.0, z / 15.0 + 17.0) * 5.0;
+    let (x, z) = (x + dx, z + dz);
     let heat = heat.sample(x / 305.0, z / 305.0) * 0.84 + heat.sample(x / 122.0, z / 122.0) * 0.16;
     let moisture = moisture.sample(x / 305.0, z / 305.0) * 0.84 + moisture.sample(x / 122.0, z / 122.0) * 0.16;
 
@@ -135,7 +142,6 @@ fn biome(heat: &Simplex, moisture: &Simplex, x: i32, z: i32) -> u32 {
 
 fn surface(terrain: &mut Terrain, detail: &Simplex, seed: i64, x: i32, z: i32) {
     let biome = terrain.biome(x, z);
-    let patch = detail.sample(x as f64 / 23.0, z as f64 / 23.0);
     let mut random = seeded(seed ^ 897317, x, z);
 
     for y in 5..123 {
@@ -145,30 +151,25 @@ fn surface(terrain: &mut Terrain, detail: &Simplex, seed: i64, x: i32, z: i32) {
 
         let above = terrain.get(x, y + 1, z);
         let below = terrain.get(x, y - 1, z);
+        let ceiling = below == blocks::AIR && y > LAVA_LEVEL + 4;
+        let exposed = matches!(above, blocks::AIR | blocks::LAVA);
 
-        if below == blocks::AIR && y > LAVA_LEVEL + 4 {
+        if !ceiling && !exposed {
+            continue;
+        }
+
+        let (px, pz) = (x as f64 + y as f64 * 0.23, z as f64 - y as f64 * 0.31);
+        let patch = detail.sample(px / 23.0, pz / 23.0) * 0.66 + detail.sample(px / 8.0 + 21.0, pz / 8.0 - 14.0) * 0.34;
+
+        if ceiling {
             match biome {
                 BASALT_DELTAS if patch > -0.68 => terrain.set(x, y, z, blocks::BASALT),
                 SOUL_SAND_VALLEY => terrain.set(x, y, z, if patch > 0.0 { blocks::SOUL_SAND } else { blocks::SOUL_SOIL }),
                 _ => (),
             }
-
-            if biome == SOUL_SAND_VALLEY && random.next_int_bounded(150) == 0 {
-                let base = (y - 7 - random.next_int_bounded(20)).max(LAVA_LEVEL + 1);
-
-                for cy in (base..y).rev() {
-                    if terrain.get(x, cy, z) != blocks::AIR {
-                        break;
-                    }
-
-                    terrain.set(x, cy, z, blocks::BASALT);
-                }
-            } else if random.next_int_bounded(195) == 0 {
-                terrain.set(x, y - 1, z, blocks::GLOWSTONE);
-            }
         }
 
-        if above != blocks::AIR && above != blocks::LAVA {
+        if !exposed {
             continue;
         }
 
@@ -177,7 +178,6 @@ fn surface(terrain: &mut Terrain, detail: &Simplex, seed: i64, x: i32, z: i32) {
             CRIMSON_FOREST if dry && y > LAVA_LEVEL && patch > -0.56 => blocks::CRIMSON_NYLIUM,
             WARPED_FOREST if dry && y > LAVA_LEVEL && patch > -0.52 => blocks::WARPED_NYLIUM,
             SOUL_SAND_VALLEY => if patch > 0.0 { blocks::SOUL_SAND } else { blocks::SOUL_SOIL },
-            BASALT_DELTAS if (-0.68..-0.55).contains(&patch) && dry => blocks::MAGMA,
             BASALT_DELTAS if patch > -0.68 => if patch > -0.16 { blocks::BASALT } else { blocks::BLACKSTONE },
             WASTES if (27..=36).contains(&y) && patch > 0.24 => blocks::GRAVEL,
             WASTES if (27..=36).contains(&y) && patch < -0.48 => blocks::SOUL_SAND,
@@ -199,54 +199,231 @@ fn surface(terrain: &mut Terrain, detail: &Simplex, seed: i64, x: i32, z: i32) {
                 terrain.set(x, cy, z, filler);
             }
         }
+    }
+}
 
-        if dry && top == blocks::BASALT && patch > 0.2 {
-            let height = 1 + (patch * 5.0) as i32 + random.next_int_bounded(3);
+type Position = (i32, i32, i32);
+const NEIGHBOURS: [Position; 6] = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
 
-            for cy in y + 1..(y + height + 1).min(123) {
-                if terrain.get(x, cy, z) != blocks::AIR {
+/// Each feature sees the same undecorated terrain when generated from either side of a chunk edge.
+struct Feature<'a> {
+    terrain: &'a Terrain,
+    blocks: HashMap<Position, Block>,
+}
+
+impl Canvas for Feature<'_> {
+    fn get(&self, x: i32, y: i32, z: i32) -> Block {
+        self.blocks.get(&(x, y, z)).copied().unwrap_or_else(|| self.terrain.get(x, y, z))
+    }
+
+    fn set(&mut self, x: i32, y: i32, z: i32, block: Block) {
+        if (1..123).contains(&y) {
+            self.blocks.insert((x, y, z), block);
+        }
+    }
+
+    fn height(&self) -> i32 {
+        123
+    }
+}
+
+fn floor_near(canvas: &impl Canvas, x: i32, y: i32, z: i32, within: i32, ground: impl Fn(Block) -> bool) -> Option<i32> {
+    (0..=within).flat_map(|dy| [y - dy, y + dy])
+        .find(|&cy| (5..123).contains(&cy)
+            && matches!(canvas.get(x, cy, z), blocks::AIR | blocks::LAVA)
+            && ground(canvas.get(x, cy - 1, z)))
+}
+
+fn basalt_ground(block: Block) -> bool {
+    matches!(block, blocks::NETHERRACK | blocks::BASALT | blocks::BLACKSTONE | blocks::MAGMA)
+}
+
+fn basalt_columns(canvas: &mut impl Canvas, random: &mut JavaRandom, (x, y, z): Position) {
+    let Some(base) = floor_near(canvas, x, y, z, 4, basalt_ground) else { return };
+    let reach = 2 + random.next_int_bounded(5);
+    let height = 4 + random.next_int_bounded(7);
+
+    for dx in -reach..=reach {
+        for dz in -reach..=reach {
+            let distance = dx.abs() + dz.abs();
+            if distance > reach {
+                continue;
+            }
+
+            let step = if distance == 0 { height } else {
+                height * (reach + 1 - distance) / (reach + 1) + random.next_int_bounded(3) - 1
+            };
+
+            let (bx, bz) = (x + dx, z + dz);
+            let Some(by) = floor_near(canvas, bx, base, bz, 3, basalt_ground) else { continue };
+
+            for cy in by..(by + step).min(123) {
+                if !matches!(canvas.get(bx, cy, bz), blocks::AIR | blocks::LAVA) {
                     break;
                 }
 
-                terrain.set(x, cy, z, blocks::BASALT);
+                canvas.set(bx, cy, bz, blocks::BASALT);
             }
         }
     }
 }
 
-/// Anchors belong to world-space cells, so the same fungus can reach both sides of a chunk.
-fn vegetation(terrain: &mut Terrain, seed: i64, x0: i32, z0: i32) {
-    for gx in (x0 - 3).div_euclid(8)..=(x0 + WIDTH + 2).div_euclid(8) {
-        for gz in (z0 - 3).div_euclid(8)..=(z0 + WIDTH + 2).div_euclid(8) {
-            let mut random = seeded(seed ^ 768149, gx, gz);
-            let (x, z) = (gx * 8 + 3 + random.next_int_bounded(2), gz * 8 + 3 + random.next_int_bounded(2));
+fn basalt_pillar(canvas: &mut impl Canvas, random: &mut JavaRandom, (x, y, z): Position) {
+    let Some(top) = (y..(y + 5).min(122)).find(|&cy| {
+        canvas.get(x, cy, z) == blocks::AIR && matches!(canvas.get(x, cy + 1, z),
+            blocks::NETHERRACK | blocks::SOUL_SAND | blocks::SOUL_SOIL)
+    }) else { return };
 
-            if x < x0 - 3 || x >= x0 + WIDTH + 3 || z < z0 - 3 || z >= z0 + WIDTH + 3 {
-                continue;
+    let mut bottom = top;
+    let mut shoulders = [true; 4];
+
+    for cy in (5..=top).rev() {
+        if canvas.get(x, cy, z) != blocks::AIR {
+            break;
+        }
+
+        canvas.set(x, cy, z, blocks::BASALT);
+        bottom = cy;
+
+        for (i, (dx, dz)) in [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().enumerate() {
+            shoulders[i] = shoulders[i] && random.next_int_bounded(if cy == top { 3 } else { 9 }) != 0 &&
+                canvas.get(x + dx, cy, z + dz) == blocks::AIR;
+
+            if shoulders[i] {
+                canvas.set(x + dx, cy, z + dz, blocks::BASALT);
             }
+        }
+    }
 
-            let y = LAVA_LEVEL + 2 + random.next_int_bounded(73);
+    for dx in -1..=1 {
+        for dz in -1..=1 {
+            let (bx, bz) = (x + dx, z + dz);
 
-            for dy in 0..12 {
-                let y = y + dy;
+            if canvas.get(bx, bottom, bz) == blocks::AIR && matches!(canvas.get(bx, bottom - 1, bz),
+                blocks::NETHERRACK | blocks::BASALT | blocks::SOUL_SAND | blocks::SOUL_SOIL)
+            {
+                canvas.set(bx, bottom, bz, blocks::BASALT);
+            }
+        }
+    }
+}
 
-                if (y..y + 5).any(|cy| terrain.get(x, cy, z) != blocks::AIR) {
-                    continue;
-                }
+fn delta(canvas: &mut Feature<'_>, random: &mut JavaRandom, (x, y, z): Position) {
+    let exposed = |canvas: &Feature<'_>, bx, bz| basalt_ground(canvas.get(bx, y, bz)) &&
+        canvas.get(bx, y + 1, bz) == blocks::AIR && [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter()
+            .all(|(dx, dz)| basalt_ground(canvas.get(bx + dx, y, bz + dz)) || matches!(canvas.get(bx + dx, y, bz + dz), blocks::LAVA));
 
-                let grew = match terrain.get(x, y - 1, z) {
-                    blocks::CRIMSON_NYLIUM => huge_fungus(terrain, &mut random, x, y, z, true, true),
-                    blocks::WARPED_NYLIUM => huge_fungus(terrain, &mut random, x, y, z, false, true),
-                    _ => continue,
-                };
+    if y <= LAVA_LEVEL || !exposed(canvas, x, z) {
+        return;
+    }
 
-                if grew {
-                    break;
+    let (rx, rz) = (1 + random.next_int_bounded(3), 1 + random.next_int_bounded(3));
+
+    for dx in -rx..=rx {
+        for dz in -rz..=rz {
+            let (bx, bz) = (x + dx, z + dz);
+
+            if dx.abs() + dz.abs() <= rx.max(rz) && exposed(canvas, bx, bz) {
+                let block = if random.next_int_bounded(5) == 0 { blocks::MAGMA } else { blocks::LAVA };
+                canvas.set(bx, y, bz, block);
+            }
+        }
+    }
+}
+
+fn glowstone(canvas: &mut Feature<'_>, random: &mut JavaRandom, (x, y, z): Position) {
+    let Some(top) = (y..(y + 5).min(122)).find(|&cy| {
+        canvas.get(x, cy, z) == blocks::AIR && matches!(canvas.get(x, cy + 1, z), blocks::NETHERRACK | blocks::BASALT)
+    }) else { return };
+
+    canvas.set(x, top, z, blocks::GLOWSTONE);
+
+    for _ in 0..1500 {
+        let bx = x + random.next_int_bounded(8) - random.next_int_bounded(8);
+        let bz = z + random.next_int_bounded(8) - random.next_int_bounded(8);
+        let by = top - random.next_int_bounded(12);
+
+        if by > 4 && canvas.get(bx, by, bz) == blocks::AIR &&
+            NEIGHBOURS.iter().filter(|&&(dx, dy, dz)| canvas.get(bx + dx, by + dy, bz + dz) == blocks::GLOWSTONE)
+                .take(2).count() == 1
+        {
+            canvas.set(bx, by, bz, blocks::GLOWSTONE);
+        }
+    }
+
+    if canvas.blocks.len() < 7 {
+        canvas.blocks.clear();
+    }
+}
+
+enum Decoration {
+    Columns,
+    Pillar,
+    Glowstone,
+    Fungus,
+    Delta,
+}
+
+fn decorate(terrain: &mut Terrain, seed: i64, chunk_x: i32, chunk_z: i32) {
+    let (x0, z0) = (chunk_x * WIDTH, chunk_z * WIDTH);
+    let mut placed = HashMap::new();
+
+    for cx in chunk_x - 1..=chunk_x + 1 {
+        for cz in chunk_z - 1..=chunk_z + 1 {
+            let mut random = seeded(seed ^ 768149, cx, cz);
+            let pillars = 10 + random.next_int_bounded(11);
+
+            for (kind, attempts) in [(Decoration::Columns, 5), (Decoration::Pillar, pillars), (Decoration::Glowstone, 6), (Decoration::Fungus, 8), (Decoration::Delta, 50)] {
+                for _ in 0..attempts {
+                    let (x, z) = (cx * WIDTH + random.next_int_bounded(WIDTH), cz * WIDTH + random.next_int_bounded(WIDTH));
+                    let y = random.next_int_bounded(if matches!(kind, Decoration::Fungus) { 121 } else { 125 });
+                    let mut feature_random = JavaRandom::new(random.next_long());
+
+                    if x < x0 - FEATURE_REACH || x >= x0 + WIDTH + FEATURE_REACH ||
+                        z < z0 - FEATURE_REACH || z >= z0 + WIDTH + FEATURE_REACH
+                    {
+                        continue;
+                    }
+
+                    let biome = terrain.biome(x, z);
+                    let mut feature = Feature { terrain, blocks: HashMap::new() };
+
+                    match kind {
+                        Decoration::Columns if biome == BASALT_DELTAS => basalt_columns(&mut feature, &mut feature_random, (x, y, z)),
+                        Decoration::Pillar if biome == SOUL_SAND_VALLEY => basalt_pillar(&mut feature, &mut feature_random, (x, y, z)),
+                        Decoration::Glowstone => glowstone(&mut feature, &mut feature_random, (x, y, z)),
+                        Decoration::Delta if biome == BASALT_DELTAS => delta(&mut feature, &mut feature_random, (x, y, z)),
+                        Decoration::Fungus if matches!(biome, CRIMSON_FOREST | WARPED_FOREST) => {
+                            let crimson = biome == CRIMSON_FOREST;
+                            let nylium = if crimson { blocks::CRIMSON_NYLIUM } else { blocks::WARPED_NYLIUM };
+
+                            if let Some(base) = floor_near(&feature, x, y, z, 5, |block| block == nylium) {
+                                huge_fungus(&mut feature, &mut feature_random, x, base, z, crimson, true);
+                            }
+                        }
+                        _ => (),
+                    }
+
+                    for (pos, block) in feature.blocks {
+                        let entry = placed.entry(pos).or_insert(block);
+
+                        if matches!(block, blocks::CRIMSON_STEM | blocks::WARPED_STEM) &&
+                            matches!(*entry, blocks::NETHER_WART_BLOCK | blocks::WARPED_WART_BLOCK | blocks::SHROOMLIGHT)
+                        {
+                            *entry = block;
+                        }
+                    }
                 }
             }
         }
     }
 
+    for ((x, y, z), block) in placed {
+        terrain.set(x, y, z, block);
+    }
+}
+
+fn vegetation(terrain: &mut Terrain, seed: i64, x0: i32, z0: i32) {
     for x in x0..x0 + WIDTH {
         for z in z0..z0 + WIDTH {
             let mut random = seeded(seed ^ 927713, x, z);
@@ -325,7 +502,7 @@ pub fn generate(seed: i64, chunk_x: i32, chunk_z: i32, states: &[u32]) -> Chunk 
     for lx in 0..SIDE {
         for lz in 0..SIDE {
             let (x, z) = (terrain.x + lx, terrain.z + lz);
-            terrain.biomes[(lx * SIDE + lz) as usize] = biome(&heat, &moisture, x, z);
+            terrain.biomes[(lx * SIDE + lz) as usize] = biome(&heat, &moisture, &detail, x, z);
             //Bedrock is continuous within each column and the pattern is shared by all seeds.
             let mut random = seeded(57631, x, z);
             let floor = 1 + random.next_int_bounded(4);
@@ -354,6 +531,7 @@ pub fn generate(seed: i64, chunk_x: i32, chunk_z: i32, states: &[u32]) -> Chunk 
         }
     }
 
+    decorate(&mut terrain, seed, chunk_x, chunk_z);
     vegetation(&mut terrain, seed, x0, z0);
     ores(&mut terrain, seed, chunk_x, chunk_z);
     let mut chunk = Chunk::new(states[blocks::AIR as usize], WASTES);

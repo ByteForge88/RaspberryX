@@ -714,6 +714,12 @@ pub(crate) fn huge_fungus(canvas: &mut impl Canvas, random: &mut JavaRandom, x: 
         return false;
     }
 
+    if natural && (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz)))
+        .filter(|&(dx, dz)| canvas.get(x + dx, y + height, z + dz) == blocks::AIR).count() < 6
+    {
+        return false;
+    }
+
     let stem = if crimson { blocks::CRIMSON_STEM } else { blocks::WARPED_STEM };
     let hat = if crimson { blocks::NETHER_WART_BLOCK } else { blocks::WARPED_WART_BLOCK };
 
