@@ -6,8 +6,11 @@ namespace raspberry\network\mcpe\protocol;
 
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\encoding\BinaryWriter;
+use raspberry\network\mcpe\resourcepack\ResourcePack;
 
 use UnexpectedValueException;
+
+use function count;
 
 class ResourcePackStackPacket implements Packet{
 
@@ -17,18 +20,26 @@ class ResourcePackStackPacket implements Packet{
 
     public int $editorPackTypes = self::EDITOR_PACK_NONE;
 
-    //TODO: custom resource packs
     public string $baseGameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
+
+    /**
+     * @param array<string, ResourcePack> $packs
+     */
+    public function __construct(public array $packs = [], public bool $required = false){}
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::RESOURCE_PACK_STACK_PACKET;
     }
 
     public function encodePayload(BinaryWriter $writer) : void{
-        $writer->writeBool(false); //Packs required
+        $writer->writeBool($this->required);
+        $writer->writeUnsignedVarInt(count($this->packs));
 
-        //empty resource-pack stack
-        $writer->writeUnsignedVarInt(0);
+        foreach($this->packs as $pack){
+            $writer->writeString($pack->id->toString());
+            $writer->writeString($pack->version, 64);
+            $writer->writeString(""); //Subpack name
+        }
 
         $writer->writeString($this->baseGameVersion, 64);
 

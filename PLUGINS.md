@@ -357,6 +357,18 @@ $bossBar->setProgress(0.5);
 
 Scores and the plugin boss bar belong to the viewer's current session. Call `removeScore()` to delete an entry, `clearDisplay()` to clear a slot while keeping its scores, or `removeObjective()` to delete the objective. Call `hide()` to remove the boss bar. Use progress values from 0.0 to 1.0.
 
+## Resource packs
+
+Register a local `.mcpack` or `.zip` with a root `manifest.json` and resource modules. Packs are offered to new connections in registration order.
+
+```php
+$this->saveResource("example.mcpack");
+$packs = $this->getServer()->getResourcePackManager();
+$pack = $packs->addPack($this->getDataFolder() . "example.mcpack");
+```
+
+Call `setRequired(true)` to require acceptance of the registered packs. Call `removePack($pack->id)` to remove one from future connections. Increment the manifest version when publishing updated pack contents so the client can download the update.
+
 ## Block updates
 
 Use `Player::sendBlockChanges([[$x, $y, $z, $state], ...])` to send temporary block visuals to one player. Each entry uses a `BlockState`. Pass `layer: 1` for the secondary liquid layer. Send the current world block states to restore the view.

@@ -7,10 +7,16 @@ namespace raspberry\network\mcpe\resourcepack;
 use raspberry\network\mcpe\protocol\ResourcePacksInfoPacket;
 use raspberry\network\mcpe\protocol\ResourcePackStackPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
+use raspberry\network\mcpe\protocol\ResourcePackChunkDataPacket;
+use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
+use raspberry\network\mcpe\protocol\ResourcePackDataInfoPacket;
 
 use LogicException;
 use UnexpectedValueException;
 
+use function array_shift;
+use function array_values;
+use function explode;
 use function hrtime;
 
 class ResourcePackNegotiation{
@@ -27,6 +33,19 @@ class ResourcePackNegotiation{
 
     private bool $receivedDownloadRequest = false;
 
+    /**
+     * @var list<ResourcePack>
+     */
+    private array $queue = [];
+
+    private ?ResourcePack $active = null;
+    private int $nextChunk = 0;
+
+    /**
+     * @param array<string, ResourcePack> $packs
+     */
+    public function __construct(private array $packs = [], private bool $required = false){}
+
     public function begin() : ResourcePacksInfoPacket{
         if($this->state !== self::NEW){
             throw new LogicException("Resource-pack negotiation has already started");
@@ -35,7 +54,7 @@ class ResourcePackNegotiation{
         $this->state = self::WAITING_FOR_DOWNLOADS;
         $this->deadlineNs = hrtime(true) + self::TIMEOUT_NS;
 
-        return new ResourcePacksInfoPacket();
+        return new ResourcePacksInfoPacket($this->packs, $this->required);
     }
 
     public function isComplete() : bool{
@@ -46,7 +65,7 @@ class ResourcePackNegotiation{
         return $this->state !== self::NEW && $this->state !== self::COMPLETE && $nowNs >= $this->deadlineNs;
     }
 
-    public function handle(ResourcePackClientResponsePacket $response) : ?ResourcePackStackPacket{
+    public function handle(ResourcePackClientResponsePacket $response) : ResourcePackStackPacket|ResourcePackDataInfoPacket|null{
         if($this->state === self::NEW || $this->state === self::COMPLETE){
             throw new UnexpectedValueException("Resource-pack response arrived outside negotiation");
         }
@@ -59,29 +78,38 @@ class ResourcePackNegotiation{
             throw new UnexpectedValueException("Client cancelled resource-pack negotiation");
         }
 
-        if($response->packIds !== []){
-            throw new UnexpectedValueException("Client requested packs that the server did not advertise");
-        }
-
         switch($response->status){
             case ResourcePackClientResponsePacket::DOWNLOADING:
-                if($this->state !== self::WAITING_FOR_DOWNLOADS || $this->receivedDownloadRequest
-                ){
+                if($this->state !== self::WAITING_FOR_DOWNLOADS || $this->receivedDownloadRequest){
                     throw new UnexpectedValueException("Unexpected or repeated resource-pack download request");
                 }
 
+                $requested = [];
+
+                foreach($response->packIds as $id){
+                    $uuid = explode("_", $id, 2)[0];
+                    $pack = $this->packs[$uuid] ?? null;
+
+                    if($pack === null || ($id !== $uuid && $id !== $pack->getNetworkId()) || isset($requested[$uuid])){
+                        throw new UnexpectedValueException("Unexpected or duplicate resource-pack ID");
+                    }
+
+                    $requested[$uuid] = $pack;
+                }
+
+                $this->queue = array_values($requested);
                 $this->receivedDownloadRequest = true;
-                return null;
+                return $this->startNextDownload();
 
             case ResourcePackClientResponsePacket::DOWNLOADING_FINISHED:
-                if($this->state !== self::WAITING_FOR_DOWNLOADS){
+                if($this->state !== self::WAITING_FOR_DOWNLOADS || $this->active !== null){
                     throw new UnexpectedValueException("Unexpected downloads-finished response");
                 }
 
                 $this->state = self::WAITING_FOR_STACK;
                 $this->deadlineNs = hrtime(true) + self::TIMEOUT_NS;
 
-                return new ResourcePackStackPacket();
+                return new ResourcePackStackPacket($this->packs, $this->required);
 
             case ResourcePackClientResponsePacket::STACK_FINISHED:
                 if($this->state !== self::WAITING_FOR_STACK){
@@ -94,5 +122,45 @@ class ResourcePackNegotiation{
             default:
                 throw new UnexpectedValueException("Unknown resource-pack response");
         }
+    }
+
+    /**
+     * @return list<ResourcePackChunkDataPacket|ResourcePackDataInfoPacket>
+     */
+    public function handleChunkRequest(ResourcePackChunkRequestPacket $request) : array{
+        $pack = $this->active;
+
+        if($this->state !== self::WAITING_FOR_DOWNLOADS || $pack === null || $this->isExpired(hrtime(true)) ||
+            ($request->packId !== $pack->getNetworkId() && $request->packId !== $pack->id->toString()) ||
+            $request->index !== $this->nextChunk){
+            throw new UnexpectedValueException("Unexpected resource-pack chunk request");
+        }
+
+        $data = $pack->readChunk($request->index);
+        $packets = [new ResourcePackChunkDataPacket($request->packId, $request->index, $request->index * ResourcePack::CHUNK_SIZE, $data)];
+        $this->deadlineNs = hrtime(true) + self::TIMEOUT_NS;
+
+        if(++$this->nextChunk === $pack->getChunkCount()){
+            $next = $this->startNextDownload();
+
+            if($next !== null){
+                $packets[] = $next;
+            }
+        }
+
+        return $packets;
+    }
+
+    private function startNextDownload() : ?ResourcePackDataInfoPacket{
+        $this->active = array_shift($this->queue);
+        $this->nextChunk = 0;
+        $pack = $this->active;
+
+        if($pack === null){
+            return null;
+        }
+
+        $this->deadlineNs = hrtime(true) + self::TIMEOUT_NS;
+        return new ResourcePackDataInfoPacket($pack->getNetworkId(), ResourcePack::CHUNK_SIZE, $pack->getChunkCount(), $pack->size, $pack->sha256);
     }
 }

@@ -26,7 +26,7 @@ class ResourcePackClientResponsePacket implements Packet{
         self::STACK_FINISHED => "resourcepackstackfinished"
     ];
 
-    private const int MAX_PACKS = 128;
+    public const int MAX_PACKS = 128;
     private const int MAX_PACK_ID_BYTES = 256;
 
     public int $status = self::CANCEL;

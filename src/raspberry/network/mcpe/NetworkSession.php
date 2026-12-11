@@ -55,6 +55,7 @@ use raspberry\network\mcpe\protocol\ProtocolPacketIds;
 use raspberry\network\mcpe\protocol\RequestChunkRadiusPacket;
 use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
+use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 use raspberry\network\mcpe\protocol\StartGamePacket;
 use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
@@ -256,6 +257,8 @@ class NetworkSession{
     private ?AuthenticatedLogin $identity = null;
 
     private ?ResourcePackNegotiation $resourcePacks = null;
+
+    private bool $resourcePacksRequired = false;
 
     private ?Player $player = null;
 
@@ -478,6 +481,15 @@ class NetworkSession{
         }
 
         switch($packetId){
+            case ProtocolPacketIds::RESOURCE_PACK_CHUNK_REQUEST_PACKET:
+                if($this->state !== self::STATE_RESOURCE_PACKS || !$reliable || !$fromPrimaryClient || $this->resourcePacks === null){
+                    throw new UnexpectedValueException("Unexpected resource-pack chunk request");
+                }
+
+                $request = $this->decode($buffer, ResourcePackChunkRequestPacket::class);
+                $this->sendDataPackets($this->resourcePacks->handleChunkRequest($request));
+                return;
+
             case ProtocolPacketIds::RESOURCE_PACK_CLIENT_RESPONSE_PACKET:
                 if($this->state !== self::STATE_RESOURCE_PACKS || !$reliable || !$fromPrimaryClient){
                     throw new UnexpectedValueException("Unexpected resource-pack response");
@@ -721,6 +733,8 @@ class NetworkSession{
 
             case ProtocolPacketIds::RESOURCE_PACKS_INFO_PACKET:
             case ProtocolPacketIds::RESOURCE_PACK_STACK_PACKET:
+            case ProtocolPacketIds::RESOURCE_PACK_DATA_INFO_PACKET:
+            case ProtocolPacketIds::RESOURCE_PACK_CHUNK_DATA_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only resource-pack packet");
         }
 
@@ -2236,7 +2250,9 @@ class NetworkSession{
         $logger->info($language->translate("player.authenticated", ["player" => $identity->username]));
 
         $this->state = self::STATE_RESOURCE_PACKS;
-        $this->resourcePacks = new ResourcePackNegotiation();
+        $packs = $this->server->getResourcePackManager();
+        $this->resourcePacksRequired = $packs->arePacksRequired();
+        $this->resourcePacks = new ResourcePackNegotiation($packs->getPacks(), $this->resourcePacksRequired);
 
         $this->sendDataPacket($this->resourcePacks->begin());
     }
@@ -2246,10 +2262,10 @@ class NetworkSession{
 
         $this->server->getLogger()->debug("Session {$this->id}: resource-pack response " . $packet->getStatusName());
 
-        $stack = $negotiation->handle($packet);
+        $reply = $negotiation->handle($packet);
 
-        if($stack !== null){
-            $this->sendDataPacket($stack);
+        if($reply !== null){
+            $this->sendDataPacket($reply);
         }
 
         if($negotiation->isComplete()){
@@ -2333,6 +2349,7 @@ class NetworkSession{
         $startGame->y = $eyes->y;
         $startGame->z = $eyes->z;
         $startGame->difficulty = $this->server->getDifficulty()->value;
+        $startGame->texturePacksRequired = $this->resourcePacksRequired;
         $startGame->serverAuthoritativeInventory = true;
         $startGame->serverAuthoritativeBlockBreaking = true;
         $startGame->gameRules = $world->getGameRules()->getAll();

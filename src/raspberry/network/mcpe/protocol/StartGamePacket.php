@@ -81,6 +81,7 @@ class StartGamePacket implements Packet{
 
     public bool $achievementsDisabled = true;
     public bool $commandsEnabled = true;
+    public bool $texturePacksRequired = false;
 
     public string $baseGameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
     public string $gameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
@@ -140,7 +141,7 @@ class StartGamePacket implements Packet{
         $writer->writeVarInt(4); //Xbox Live broadcast mode: public
         $writer->writeVarInt(4); //platform broadcast mode: public
         $writer->writeBool($this->commandsEnabled);
-        $writer->writeBool(false); //texture packs required
+        $writer->writeBool($this->texturePacksRequired);
         $this->writeGameRules($writer);
         $writer->writeUnsignedInt(0); //experiments
         $writer->writeBool(false); //experiments previously toggled

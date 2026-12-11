@@ -32,7 +32,11 @@ use raspberry\network\mcpe\protocol\PlayStatusPacket;
 use raspberry\network\mcpe\protocol\ProtocolInfo;
 use raspberry\network\mcpe\protocol\RequestChunkRadiusPacket;
 use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
+use raspberry\network\mcpe\protocol\ResourcePackChunkDataPacket;
+use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
+use raspberry\network\mcpe\protocol\ResourcePackDataInfoPacket;
+use raspberry\network\mcpe\resourcepack\ResourcePackManager;
 use raspberry\network\mcpe\protocol\ResourcePacksInfoPacket;
 use raspberry\network\mcpe\protocol\ResourcePackStackPacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
@@ -349,6 +353,8 @@ class Server{
 
     private WorldManager $worldManager;
 
+    private ResourcePackManager $resourcePackManager;
+
     private ?Lodestones $lodestones = null;
 
     private ?MapManager $mapManager = null;
@@ -470,6 +476,7 @@ class Server{
         $this->consoleSender = new ConsoleCommandSender($this->logger, $this->permissionManager, $this->language);
         $this->registerCommands();
 
+        $this->resourcePackManager = new ResourcePackManager;
         $this->pluginManager = new PluginManager($this, Path::join($this->dataPath, "plugin_data"));
         $this->pluginManager->loadPlugins(Path::join($this->dataPath, "plugins"));
         $this->pluginManager->enablePlugins(PluginLoadOrder::STARTUP);
@@ -560,6 +567,10 @@ class Server{
     public function getPluginCommand(string $name) : ?PluginCommand{
         $command = $this->commandMap->getCommand($name);
         return $command instanceof PluginCommand ? $command : null;
+    }
+
+    public function getResourcePackManager() : ResourcePackManager{
+        return $this->resourcePackManager;
     }
 
     public function getPluginManager() : PluginManager{
@@ -1109,6 +1120,9 @@ class Server{
             ResourcePacksInfoPacket::class,
             ResourcePackStackPacket::class,
             ResourcePackClientResponsePacket::class,
+            ResourcePackDataInfoPacket::class,
+            ResourcePackChunkDataPacket::class,
+            ResourcePackChunkRequestPacket::class,
             JigsawStructureDataPacket::class,
             VoxelShapesPacket::class,
             StartGamePacket::class,
