@@ -1421,8 +1421,10 @@ class NetworkSession{
     }
 
     private function handleLoadingScreen(ServerboundLoadingScreenPacket $packet) : void{
-        if($packet->type === ServerboundLoadingScreenPacket::TYPE_END && ($packet->loadingScreenId === null || $packet->loadingScreenId === $this->loadingScreenId)){
+        if($this->changingDimensionSince !== null && $packet->type === ServerboundLoadingScreenPacket::TYPE_END &&
+            ($packet->loadingScreenId === null || $packet->loadingScreenId === $this->loadingScreenId)){
             $this->changingDimensionSince = null;
+            $this->player?->resendClientControls();
         }
     }
 
@@ -1516,6 +1518,7 @@ class NetworkSession{
         $this->sendAttributes();
         $this->sendAbilities();
         $this->sendOwnMetadata();
+        $player->resendClientControls();
     }
 
     private static function createHumanMetadata(Human $human) : EntityMetadata{

@@ -401,6 +401,12 @@ Call `Player::setServerSettingsForm($customForm, $callback)` to supply a setting
 
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
 
+Call `Player::setInputLocks(UpdateClientInputLocksPacket::CAMERA | UpdateClientInputLocksPacket::JUMP)` to lock those client inputs. The mask replaces the previous mask. Use `getInputLocks()` to read it and pass `UpdateClientInputLocksPacket::NONE` to clear it. The client applies these locks to player input while world physics continue normally.
+
+Use `Player::setControlScheme(ClientboundControlSchemeSetPacket::CAMERA_RELATIVE_STRAFE)` for camera-relative movement. `getControlScheme()` returns the session's selected scheme. Pass `ClientboundControlSchemeSetPacket::LOCKED_PLAYER_RELATIVE_STRAFE` to restore Bedrock's default.
+
+Use `Entity::playAnimation("animation.creeper.swelling")` to start an animation available on the Bedrock client. Viewers of the entity receive the animation, and a player entity also receives its own animation. Optional arguments set the next state, blend-out time, stop expression, controller and MoLang version.
+
 ## Achievements and emotes
 
 Use `raspberry\player\Achievements` for RaspberryX achievement IDs. `Player::awardAchievement(Achievements::MINE_WOOD)` checks prerequisites and records the unlock. `Player::hasAchievement($id)` and `Player::getAchievements()` read saved progress.

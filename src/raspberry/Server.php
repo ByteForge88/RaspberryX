@@ -55,6 +55,8 @@ use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
+use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\BossEventPacket;
@@ -106,6 +108,7 @@ use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\AnimatePacket;
+use raspberry\network\mcpe\protocol\AnimateEntityPacket;
 use raspberry\network\mcpe\protocol\EmotePacket;
 use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\PlayerActionPacket;
@@ -1120,6 +1123,8 @@ class Server{
             ServerSettingsResponsePacket::class,
             SetHudPacket::class,
             CameraShakePacket::class,
+            ClientboundControlSchemeSetPacket::class,
+            UpdateClientInputLocksPacket::class,
             PlayerFogPacket::class,
             PlaySoundPacket::class,
             BossEventPacket::class,
@@ -1166,6 +1171,7 @@ class Server{
             LevelEventPacket::class,
             LevelSoundEventPacket::class,
             AnimatePacket::class,
+            AnimateEntityPacket::class,
             EmotePacket::class,
             EmoteListPacket::class,
             PlayerActionPacket::class,

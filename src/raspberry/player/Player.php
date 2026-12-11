@@ -92,6 +92,8 @@ use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
+use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
@@ -223,6 +225,10 @@ class Player extends Human implements CommandSender{
     private BossBar $bossBar;
 
     private FormManager $forms;
+
+    private ?int $inputLocks = null;
+
+    private ?int $controlScheme = null;
 
     private AuthenticatedLogin $identity;
 
@@ -2223,6 +2229,7 @@ class Player extends Human implements CommandSender{
      */
     public function onSpawned() : void{
         $this->spawned = true;
+        $this->resendClientControls();
 
         foreach($this->effects->all() as $effect){
             $this->session->sendEffect(MobEffectPacket::EVENT_ADD, $effect);
@@ -2511,6 +2518,54 @@ class Player extends Human implements CommandSender{
         }
 
         $this->session->sendDataPacket(PlayerFogPacket::create($fogIds));
+    }
+
+    /**
+     * Replaces the set of client inputs that are disabled. Pass zero to clear the locks.
+     */
+    public function setInputLocks(int $locks) : void{
+        if(($locks & ~UpdateClientInputLocksPacket::ALL) !== 0){
+            throw new InvalidArgumentException("Unknown client input lock flags {$locks}");
+        }
+
+        $this->inputLocks = $locks;
+
+        if($this->spawned){
+            $this->session->sendDataPacket(UpdateClientInputLocksPacket::create($locks));
+        }
+    }
+
+    public function getInputLocks() : int{
+        return $this->inputLocks ?? UpdateClientInputLocksPacket::NONE;
+    }
+
+    public function setControlScheme(int $scheme) : void{
+        if($scheme < ClientboundControlSchemeSetPacket::LOCKED_PLAYER_RELATIVE_STRAFE || $scheme > ClientboundControlSchemeSetPacket::PLAYER_RELATIVE_STRAFE){
+            throw new InvalidArgumentException("Unknown client control scheme {$scheme}");
+        }
+
+        $this->controlScheme = $scheme;
+
+        if($this->spawned){
+            $this->session->sendDataPacket(ClientboundControlSchemeSetPacket::create($scheme));
+        }
+    }
+
+    public function getControlScheme() : int{
+        return $this->controlScheme ?? ClientboundControlSchemeSetPacket::LOCKED_PLAYER_RELATIVE_STRAFE;
+    }
+
+    /**
+     * @internal
+     */
+    public function resendClientControls() : void{
+        if($this->inputLocks !== null){
+            $this->session->sendDataPacket(UpdateClientInputLocksPacket::create($this->inputLocks));
+        }
+
+        if($this->controlScheme !== null){
+            $this->session->sendDataPacket(ClientboundControlSchemeSetPacket::create($this->controlScheme));
+        }
     }
 
     public function shakeCamera(float $intensity, float $seconds, bool $rotational = false) : void{

@@ -11,13 +11,17 @@ use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\AnimateEntityPacket;
+
 use raspberry\player\Player;
 
 use raspberry\world\Position;
 use raspberry\world\World;
 
+use InvalidArgumentException;
 use LogicException;
 
+use function is_finite;
 use function max;
 use function sqrt;
 
@@ -106,6 +110,38 @@ abstract class Entity{
      */
     public function tick(int $currentTick) : void{
 
+    }
+
+    /**
+     * Starts a Bedrock animation for clients that can see this entity.
+     */
+    public function playAnimation(string $animation, string $nextState = "default", float $blendOutTime = 0.0, string $stopExpression = "0",
+        string $controller = "__runtime_controller", int $stopExpressionVersion = 0) : void{
+        if($animation === "" || !is_finite($blendOutTime) || $blendOutTime < 0.0 ||
+            $stopExpressionVersion < 0 || $stopExpressionVersion > 0x7fffffff){
+            throw new InvalidArgumentException("Invalid entity animation");
+        }
+
+        if($this->closed){
+            return;
+        }
+
+        $packet = new AnimateEntityPacket();
+        $packet->animation = $animation;
+        $packet->nextState = $nextState;
+        $packet->stopExpression = $stopExpression;
+        $packet->stopExpressionVersion = $stopExpressionVersion;
+        $packet->controller = $controller;
+        $packet->blendOutTime = $blendOutTime;
+        $packet->actorRuntimeIds = [$this->id];
+
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+
+        if($this instanceof Player && $this->isSpawned()){
+            $this->getNetworkSession()->sendDataPacket($packet);
+        }
     }
 
     /**
