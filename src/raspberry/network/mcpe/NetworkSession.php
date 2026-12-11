@@ -161,6 +161,7 @@ use raspberry\math\Vector3;
 
 use raspberry\player\GameMode;
 use raspberry\player\GraphicsMode;
+use raspberry\player\LocatorBar;
 use raspberry\player\Achievements;
 use raspberry\player\Player;
 use raspberry\player\MovementCheck;
@@ -860,6 +861,10 @@ class NetworkSession{
 
         if($this->joined && $this->player !== null){
             $this->player->tick($currentTick);
+
+            if($currentTick % LocatorBar::UPDATE_TICKS === $this->player->getId() % LocatorBar::UPDATE_TICKS){
+                $this->player->getLocatorBar()->tick();
+            }
         }
 
         $this->sendQueuedChunks();

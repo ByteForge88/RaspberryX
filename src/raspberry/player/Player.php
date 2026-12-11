@@ -243,6 +243,8 @@ class Player extends Human implements CommandSender{
 
     private BossBar $bossBar;
 
+    private LocatorBar $locatorBar;
+
     private FormManager $forms;
 
     private ?InventoryOptions $inventoryOptions = null;
@@ -385,6 +387,7 @@ class Player extends Human implements CommandSender{
         $this->session = $session;
         $this->scoreboard = new Scoreboard($session);
         $this->bossBar = new BossBar($this);
+        $this->locatorBar = new LocatorBar($this);
         $this->forms = new FormManager($this);
         $this->cameraPresets = CameraPreset::defaults();
         $this->identity = $identity;
@@ -2622,6 +2625,10 @@ class Player extends Human implements CommandSender{
 
     public function getScoreboard() : Scoreboard{
         return $this->scoreboard;
+    }
+
+    public function getLocatorBar() : LocatorBar{
+        return $this->locatorBar;
     }
 
     public function getBossBar() : BossBar{

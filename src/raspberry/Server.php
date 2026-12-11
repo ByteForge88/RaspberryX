@@ -54,6 +54,8 @@ use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\LocatorBarPacket;
+use raspberry\network\mcpe\protocol\PlayerLocationPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\ShowProfilePacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
@@ -1133,6 +1135,8 @@ class Server{
             ServerSettingsRequestPacket::class,
             ServerSettingsResponsePacket::class,
             SetHudPacket::class,
+            LocatorBarPacket::class,
+            PlayerLocationPacket::class,
             ShowCreditsPacket::class,
             ShowProfilePacket::class,
             CameraInstructionPacket::class,

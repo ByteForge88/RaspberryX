@@ -357,6 +357,23 @@ $bossBar->setProgress(0.5);
 
 Scores and the plugin boss bar belong to the viewer's current session. Call `removeScore()` to delete an entry, `clearDisplay()` to clear a slot while keeping its scores, or `removeObjective()` to delete the objective. Call `hide()` to remove the boss bar. Use progress values from 0.0 to 1.0.
 
+## Locator bar
+
+Players in the same world appear on the locator bar. Sneaking, invisibility, a worn pumpkin or mob head, and spectator mode conceal a player from it.
+
+Use `Player::getLocatorBar()` to manage waypoints for one viewer.
+
+```php
+use raspberry\math\Vector3;
+
+$locator = $player->getLocatorBar();
+$waypoint = $locator->addWaypoint(new Vector3(100.5, 64.0, 20.5), color: 0xffffd354);
+$locator->moveWaypoint($waypoint, new Vector3(120.5, 64.0, 20.5));
+$locator->removeWaypoint($waypoint);
+```
+
+Waypoint colors use ARGB. Pass `texture`, `size`, or `dimension` to customize the icon and its destination dimension. Add waypoints after the player has joined.
+
 ## Maps
 
 Use `Server::getInstance()->getMapManager()` to create and look up persistent maps.
