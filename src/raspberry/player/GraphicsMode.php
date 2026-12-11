@@ -10,4 +10,5 @@ enum GraphicsMode : int{
     case FANCY = 1;
     case ADVANCED = 2;
     case RAY_TRACED = 3;
+
 }

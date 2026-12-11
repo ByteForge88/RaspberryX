@@ -44,6 +44,7 @@ use raspberry\network\mcpe\protocol\NetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\Packet;
 use raspberry\network\mcpe\protocol\PlayerAuthInputPacket;
 use raspberry\network\mcpe\protocol\PlayerActionPacket;
+use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\PlayStatusPacket;
@@ -510,6 +511,16 @@ class NetworkSession{
 
             case ProtocolPacketIds::INTERACT_PACKET:
                 $this->handleInteract($this->decode($buffer, InteractPacket::class));
+                return;
+
+            case ProtocolPacketIds::SHOW_CREDITS_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player?->isShowingCredits()){
+                    $packet = $this->decode($buffer, ShowCreditsPacket::class);
+
+                    if($packet->status === ShowCreditsPacket::END && $packet->actorRuntimeId === $this->player->getId()){
+                        $this->player->finishCredits();
+                    }
+                }
                 return;
 
             case ProtocolPacketIds::PLAYER_ACTION_PACKET:

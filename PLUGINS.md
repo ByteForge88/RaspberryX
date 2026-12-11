@@ -152,7 +152,7 @@ $this->getServer()->getPluginManager()->registerEvent(PlayerJoinEvent::class, fu
 - **block**: BlockBreakEvent, BlockBurnEvent, BlockChangeEvent, BlockDetachEvent, BlockFadeEvent, BlockFallEvent, BlockFormEvent, BlockGrowEvent, BlockIgniteEvent, BlockPlaceEvent, BlockSpreadEvent, LeavesDecayEvent, SignChangeEvent, StructureGrowEvent
 - **entity**: EntityBlockChangeEvent, EntityCombustEvent, EntityDamageEvent, EntityDeathEvent, EntityDespawnEvent, EntityEffectAddEvent, EntityEffectRemoveEvent, EntityRegainHealthEvent, EntityShootBowEvent, EntitySpawnEvent, EntityTeleportEvent, EntityTrampleFarmlandEvent, ExplosionPrimeEvent, ItemSpawnEvent, ProjectileLaunchEvent
 - **inventory**: CraftItemEvent, FurnaceBurnEvent, FurnaceSmeltEvent, InventoryCloseEvent, InventoryOpenEvent, InventoryTransactionEvent
-- **player**: PlayerBedEnterEvent, PlayerBedLeaveEvent, PlayerBucketEmptyEvent, PlayerBucketFillEvent, PlayerChatEvent, PlayerClientOptionsChangeEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerEmoteEvent, PlayerExhaustEvent, PlayerExperienceChangeEvent, PlayerGameModeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerItemHeldEvent, PlayerItemUseEvent, PlayerJoinEvent, PlayerJumpEvent, PlayerKickEvent, PlayerLoginEvent, PlayerMoveEvent, PlayerPickupItemEvent, PlayerPreLoginEvent, PlayerQuitEvent, PlayerRespawnEvent, PlayerToggleFlightEvent, PlayerToggleGlideEvent, PlayerToggleSneakEvent, PlayerToggleSprintEvent, PlayerToggleSwimEvent
+- **player**: PlayerBedEnterEvent, PlayerBedLeaveEvent, PlayerBucketEmptyEvent, PlayerBucketFillEvent, PlayerChatEvent, PlayerClientOptionsChangeEvent, PlayerCommandEvent, PlayerCreditsFinishedEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerEmoteEvent, PlayerExhaustEvent, PlayerExperienceChangeEvent, PlayerGameModeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerItemHeldEvent, PlayerItemUseEvent, PlayerJoinEvent, PlayerJumpEvent, PlayerKickEvent, PlayerLoginEvent, PlayerMoveEvent, PlayerPickupItemEvent, PlayerPreLoginEvent, PlayerQuitEvent, PlayerRespawnEvent, PlayerToggleFlightEvent, PlayerToggleGlideEvent, PlayerToggleSneakEvent, PlayerToggleSprintEvent, PlayerToggleSwimEvent
 - **plugin**: PluginEnableEvent, PluginDisableEvent
 - **server**: DataPacketReceiveEvent, DataPacketSendEvent, ServerCommandEvent
 - **world**: ChunkLoadEvent, ChunkUnloadEvent, ExplosionEvent, LightningStrikeEvent, SpawnChangeEvent, WeatherChangeEvent, WorldLoadEvent, WorldSaveEvent, WorldUnloadEvent
@@ -424,6 +424,10 @@ Call `Player::setInputLocks(UpdateClientInputLocksPacket::CAMERA | UpdateClientI
 Use `Player::setControlScheme(ClientboundControlSchemeSetPacket::CAMERA_RELATIVE_STRAFE)` for camera-relative movement. `getControlScheme()` returns the session's selected scheme. Pass `ClientboundControlSchemeSetPacket::LOCKED_PLAYER_RELATIVE_STRAFE` to restore Bedrock's default.
 
 Use `Entity::playAnimation("animation.creeper.swelling")` to start an animation available on the Bedrock client. Viewers of the entity receive the animation, and a player entity also receives its own animation. Optional arguments set the next state, blend-out time, stop expression, controller and MoLang version.
+
+Use `Player::showCredits()` to open the Bedrock credits. `Player::isShowingCredits()` is true while the server awaits the client's completion. Listen for `PlayerCreditsFinishedEvent` to continue a plugin scene after the player finishes or skips the credits. The first End exit waits for that confirmation before starting the return to the Overworld.
+
+Use `$viewer->showProfile($target->getXuid())` to open another player's Xbox profile on the viewer's client. It requires a valid XUID and a client that can display Xbox profiles.
 
 ## Player session settings
 

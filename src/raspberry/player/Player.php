@@ -25,6 +25,7 @@ use raspberry\entity\projectile\ThrownTrident;
 use raspberry\event\player\PlayerBedEnterEvent;
 use raspberry\event\player\PlayerBedLeaveEvent;
 use raspberry\event\player\PlayerClientOptionsChangeEvent;
+use raspberry\event\player\PlayerCreditsFinishedEvent;
 use raspberry\event\player\PlayerDeathEvent;
 use raspberry\event\player\PlayerEmoteEvent;
 use raspberry\event\player\PlayerExhaustEvent;
@@ -103,6 +104,8 @@ use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\ShowCreditsPacket;
+use raspberry\network\mcpe\protocol\ShowProfilePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
@@ -155,6 +158,8 @@ use function mt_rand;
 use function microtime;
 use function preg_match;
 use function sqrt;
+use function strcmp;
+use function strlen;
 
 class Player extends Human implements CommandSender{
     use PermissibleTrait;
@@ -250,6 +255,8 @@ class Player extends Human implements CommandSender{
     private ?int $controlScheme = null;
 
     private bool $commandsEnabled = true;
+
+    private bool $showingCredits = false;
 
     private ?GraphicsMode $graphicsMode = null;
 
@@ -433,6 +440,7 @@ class Player extends Human implements CommandSender{
     }
 
     public function loadData(CompoundTag $data) : void{
+        $this->portalTravel->setSeenEndCredits($data->getByte("SeenCredits", 0) === 1);
         $this->gameMode = GameMode::tryFrom($data->getInt("PlayerGameType", $this->gameMode->value)) ?? $this->gameMode;
 
         foreach($data->getListTag("ActiveEffects")?->getValue() ?? [] as $tag){
@@ -536,6 +544,7 @@ class Player extends Human implements CommandSender{
             ->setTag("Rotation", new ListTag([new FloatTag($this->yaw), new FloatTag($this->pitch)]))
             ->setInt("PlayerGameType", $this->gameMode->value)
             ->setByte("Flying", $this->flying ? 1 : 0)
+            ->setByte("SeenCredits", $this->portalTravel->hasSeenEndCredits() ? 1 : 0)
             ->setFloat("Health", $this->dead ? $this->maxHealth : $this->health)
             ->setFloat("AbsorptionAmount", $this->dead ? 0.0 : $this->absorption)
             ->setInt("FoodLevel", $this->dead ? self::MAX_FOOD : $this->food)
@@ -2818,6 +2827,52 @@ class Player extends Human implements CommandSender{
         $this->session->sendDataPacket($packet);
     }
 
+    /**
+     * Opens the credits for this player. Returns false if the screen is already open or the player is unavailable.
+     */
+    public function showCredits() : bool{
+        if($this->showingCredits || $this->isDead() || !$this->isOnline() ||
+            $this->session->getState() !== NetworkSession::STATE_IN_GAME || $this->session->isChangingDimension()){
+            return false;
+        }
+
+        $this->showingCredits = true;
+        $this->session->sendDataPacket(new ShowCreditsPacket($this->getId()));
+        return true;
+    }
+
+    public function isShowingCredits() : bool{
+        return $this->showingCredits;
+    }
+
+    /**
+     * @internal
+     */
+    public function finishCredits() : void{
+        if($this->showingCredits){
+            $this->showingCredits = false;
+            $this->portalTravel->finishEndCredits();
+            (new PlayerCreditsFinishedEvent($this))->call();
+        }
+    }
+
+    /**
+     * Asks this player's client to open an Xbox profile by XUID.
+     */
+    public function showProfile(string $xuid) : bool{
+        if(preg_match('/^[1-9][0-9]{0,19}$/D', $xuid) !== 1 ||
+            (strlen($xuid) === 20 && strcmp($xuid, "18446744073709551615") > 0)){
+            throw new InvalidArgumentException("Invalid Xbox user ID");
+        }
+
+        if(!$this->isOnline() || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ShowProfilePacket($xuid));
+        return true;
+    }
+
     public function shakeCamera(float $intensity, float $seconds, bool $rotational = false) : void{
         if(!is_finite($intensity) || $intensity < 0.0 || $intensity > 4.0 || !is_finite($seconds) || $seconds < 0.0){
             throw new InvalidArgumentException("Camera shake needs an intensity from 0 to 4 and a non-negative duration");
@@ -2908,6 +2963,7 @@ class Player extends Human implements CommandSender{
             return;
         }
 
+        $this->showingCredits = false;
         $this->forms->clear();
         $this->clearPermissionAttachments();
         $this->wake();

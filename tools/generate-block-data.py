@@ -759,7 +759,7 @@ def php_class(namespace, class_name, description, version, constants, source="be
 
     lines.append("}")
 
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines)
 
 
 def states_json(version, blocks):

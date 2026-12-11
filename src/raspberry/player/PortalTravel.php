@@ -64,15 +64,42 @@ class PortalTravel{
     private bool $travelling = false;
     private bool $inEndPortal = false;
     private int $endTravelId = 0;
+    private bool $seenEndCredits = false;
+    private ?World $creditsExitWorld = null;
 
     public function __construct(Player $player){
         $this->player = $player;
+    }
+
+    public function hasSeenEndCredits() : bool{
+        return $this->seenEndCredits;
+    }
+
+    public function setSeenEndCredits(bool $seen) : void{
+        $this->seenEndCredits = $seen;
+    }
+
+    /**
+     * @internal
+     */
+    public function finishEndCredits() : void{
+        $world = $this->creditsExitWorld;
+        $this->creditsExitWorld = null;
+
+        if($world !== null && $this->player->getWorld() === $world && !$this->player->isDead()){
+            $this->seenEndCredits = true;
+            $this->leaveEnd($world);
+        }
     }
 
     /**
      * @throws JsonException
      */
     public function tick() : void{
+        if($this->creditsExitWorld !== null){
+            return;
+        }
+
         $player = $this->player;
         $portal = $player->getGameMode()->hasCollision() && !$player->getNetworkSession()->isChangingDimension() ? $this->findPortal() : null;
 
@@ -84,7 +111,11 @@ class PortalTravel{
                 $world = $player->getWorld();
 
                 if($world->getDimension() === Dimension::THE_END){
-                    $this->leaveEnd($world);
+                    if(!$this->seenEndCredits && ($player->isShowingCredits() || $player->showCredits())){
+                        $this->creditsExitWorld = $world;
+                    }else{
+                        $this->leaveEnd($world);
+                    }
                 }else{
                     $this->enterEnd($world);
                 }
