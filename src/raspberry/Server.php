@@ -59,6 +59,8 @@ use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
+use raspberry\network\mcpe\protocol\RecordStartedPacket;
 use raspberry\network\mcpe\protocol\BossEventPacket;
 use raspberry\network\mcpe\protocol\SetDisplayObjectivePacket;
 use raspberry\network\mcpe\protocol\RemoveObjectivePacket;
@@ -1129,6 +1131,8 @@ class Server{
             UpdateClientInputLocksPacket::class,
             PlayerFogPacket::class,
             PlaySoundPacket::class,
+            ClientboundUpdateSoundDataPacket::class,
+            RecordStartedPacket::class,
             BossEventPacket::class,
             SetDisplayObjectivePacket::class,
             RemoveObjectivePacket::class,

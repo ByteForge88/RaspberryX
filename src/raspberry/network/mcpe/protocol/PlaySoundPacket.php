@@ -11,6 +11,8 @@ use raspberry\network\encoding\BinaryWriter;
 
 class PlaySoundPacket implements Packet{
 
+    private static int $nextSoundHandle = 1;
+
     public string $soundName = "";
 
     public float $x = 0.0;
@@ -37,6 +39,10 @@ class PlaySoundPacket implements Packet{
         $packet->volume = $volume;
         $packet->pitch = $pitch;
         return $packet;
+    }
+
+    public static function allocateHandle() : int{
+        return self::$nextSoundHandle++;
     }
 
     public static function getPacketId() : int{

@@ -14,7 +14,19 @@ use raspberry\math\Vector3;
 use raspberry\nbt\NbtException;
 use raspberry\nbt\tag\CompoundTag;
 
+use raspberry\network\mcpe\NetworkSession;
+use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
+use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\RecordStartedPacket;
+
+use raspberry\player\Player;
+
 use raspberry\world\World;
+
+use WeakReference;
+
+use function strlen;
+use function substr;
 
 class Jukebox extends BlockEntity implements TickableBlockEntity{
 
@@ -49,6 +61,11 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
 
     private int $ticksPlaying = 0;
 
+    private ?int $soundHandle = null;
+
+    /** @var array<int, WeakReference<NetworkSession>> */
+    private array $listeners = [];
+
     /** nearby redstone may still have power saved from a playing disc */
     private bool $updateOnLoad = false;
 
@@ -82,7 +99,51 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
 
         $this->record = (clone $disc)->setCount(1);
         $this->ticksPlaying = 1;
+        $this->soundHandle = PlaySoundPacket::allocateHandle();
         $this->updatePlayback($world);
+
+        foreach($world->getPlayersViewing($this->getX() >> 4, $this->getZ() >> 4) as $player){
+            $this->sendPlayback($player);
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function sendPlayback(Player $player) : void{
+        if($this->soundHandle === null || $this->record === null || isset($this->listeners[$player->getId()])){
+            return;
+        }
+
+        [$x, $y, $z] = [$this->getX(), $this->getY(), $this->getZ()];
+        $sound = "record." . substr($this->record->getId(), strlen("minecraft:music_disc_"));
+        $packet = PlaySoundPacket::create($sound, new Vector3($x + 0.5, $y + 0.5, $z + 0.5));
+        $packet->loopCount = 0;
+        $packet->bypassListenerRange = true;
+        $packet->soundHandle = $this->soundHandle;
+        $packet->playbackPosition = ($this->ticksPlaying - 1) / 20.0;
+
+        $session = $player->getNetworkSession();
+        $this->listeners[$player->getId()] = WeakReference::create($session);
+        $session->sendDataPackets([$packet, RecordStartedPacket::create($x, $y, $z, $this->soundHandle)]);
+    }
+
+    /**
+     * @internal
+     */
+    public function stopSound() : void{
+        if($this->soundHandle === null){
+            return;
+        }
+
+        $packet = ClientboundUpdateSoundDataPacket::create($this->soundHandle, ClientboundUpdateSoundDataPacket::STOP);
+        $listeners = $this->listeners;
+        $this->listeners = [];
+        $this->soundHandle = null;
+
+        foreach($listeners as $listener){
+            $listener->get()?->sendDataPacket($packet);
+        }
     }
 
     public function tick(World $world, int $currentTick) : void{
@@ -97,6 +158,7 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
 
         if(++$this->ticksPlaying > self::DISCS[$this->record->getId()][1]){
             $this->ticksPlaying = 0;
+            $this->stopSound();
             $this->updatePlayback($world);
         }
     }
@@ -126,6 +188,7 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
     }
 
     public function readData(CompoundTag $nbt) : void{
+        $this->stopSound();
         $this->record = null;
         $this->ticksPlaying = 0;
         $this->updateOnLoad = false;
@@ -171,6 +234,7 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
 
         $this->record = null;
         $this->ticksPlaying = 0;
+        $this->stopSound();
         $this->updatePlayback($world);
 
         return $record;

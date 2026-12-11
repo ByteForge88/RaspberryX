@@ -401,6 +401,8 @@ Call `Player::setServerSettingsForm($customForm, $callback)` to supply a setting
 
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
 
+Use `Player::playTrackedSound("random.orb")` to get a handle for a single sound on that player. Pass the handle and a `ClientboundUpdateSoundDataPacket` constant to `Player::updateTrackedSound()`. `SET_VOLUME`, `SET_PITCH` and `SEEK` take one value, with seek in seconds. `FADE` takes a duration in seconds followed by the target volume. `PAUSE`, `RESUME` and `STOP` just take the handle and update type.
+
 Call `Player::setInputLocks(UpdateClientInputLocksPacket::CAMERA | UpdateClientInputLocksPacket::JUMP)` to lock those client inputs. The mask replaces the previous mask. Use `getInputLocks()` to read it and pass `UpdateClientInputLocksPacket::NONE` to clear it. The client applies these locks to player input while world physics continue normally.
 
 Use `Player::setControlScheme(ClientboundControlSchemeSetPacket::CAMERA_RELATIVE_STRAFE)` for camera-relative movement. `getControlScheme()` returns the session's selected scheme. Pass `ClientboundControlSchemeSetPacket::LOCKED_PLAYER_RELATIVE_STRAFE` to restore Bedrock's default.

@@ -98,6 +98,7 @@ use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
@@ -2665,6 +2666,25 @@ class Player extends Human implements CommandSender{
      */
     public function playSound(string $sound, ?Vector3 $position = null, float $volume = 1.0, float $pitch = 1.0) : void{
         $this->session->sendDataPacket(PlaySoundPacket::create($sound, $position ?? $this->position, $volume, $pitch));
+    }
+
+    /**
+     * Starts a sound and returns the handle used to update it for this player.
+     */
+    public function playTrackedSound(string $sound, ?Vector3 $position = null, float $volume = 1.0, float $pitch = 1.0) : int{
+        $packet = PlaySoundPacket::create($sound, $position ?? $this->position, $volume, $pitch);
+        $handle = PlaySoundPacket::allocateHandle();
+        $packet->soundHandle = $handle;
+        $this->session->sendDataPacket($packet);
+        return $handle;
+    }
+
+    /**
+     * Updates one sound instance. The value is volume, pitch, fade duration or seek time,
+     * depending on the update type. Fade and seek times are in seconds.
+     */
+    public function updateTrackedSound(int $handle, int $type, float $value = 0.0, float $targetVolume = 0.0) : void{
+        $this->session->sendDataPacket(ClientboundUpdateSoundDataPacket::create($handle, $type, $value, $targetVolume));
     }
 
     /**

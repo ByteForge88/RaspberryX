@@ -19,6 +19,7 @@ use raspberry\block\entity\BlockEntity;
 use raspberry\block\entity\BlockEntityFactory;
 use raspberry\block\entity\Campfire;
 use raspberry\block\entity\ItemFrame;
+use raspberry\block\entity\Jukebox;
 use raspberry\block\entity\TickableBlockEntity;
 use raspberry\block\entity\ContainerBlockEntity;
 use raspberry\block\redstone\RedstoneUpdater;
@@ -788,6 +789,12 @@ class World{
 
         (new ChunkUnloadEvent($this, $chunk))->call();
 
+        foreach($chunk->getBlockEntities() as $blockEntity){
+            if($blockEntity instanceof Jukebox){
+                $blockEntity->stopSound();
+            }
+        }
+
         $saved = [];
 
         foreach($this->entities as $entity){
@@ -1016,6 +1023,12 @@ class World{
         }
 
         if($old !== $block->getName() && BlockEntityFactory::getSaveId($old) !== BlockEntityFactory::getSaveId($block->getName())){
+            $blockEntity = $chunk->getBlockEntity($x & 15, $y, $z & 15);
+
+            if($blockEntity instanceof Jukebox){
+                $blockEntity->stopSound();
+            }
+
             $chunk->removeBlockEntity($x & 15, $y, $z & 15);
         }
 

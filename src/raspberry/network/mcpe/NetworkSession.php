@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\network\mcpe;
 
 use raspberry\block\entity\ItemFrame;
+use raspberry\block\entity\Jukebox;
 
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
@@ -2654,6 +2655,8 @@ class NetworkSession{
             foreach($chunk->getBlockEntities() as $blockEntity){
                 if($blockEntity instanceof ItemFrame){
                     $this->server->getMapManager()->watchFrame($this->player, $blockEntity);
+                }elseif($blockEntity instanceof Jukebox){
+                    $blockEntity->sendPlayback($this->player);
                 }
             }
         });
