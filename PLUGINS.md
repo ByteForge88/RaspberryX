@@ -357,6 +357,12 @@ $bossBar->setProgress(0.5);
 
 Scores and the plugin boss bar belong to the viewer's current session. Call `removeScore()` to delete an entry, `clearDisplay()` to clear a slot while keeping its scores, or `removeObjective()` to delete the objective. Call `hide()` to remove the boss bar. Use progress values from 0.0 to 1.0.
 
+## Block updates
+
+Use `Player::sendBlockChanges([[$x, $y, $z, $state], ...])` to send temporary block visuals to one player. Each entry uses a `BlockState`. Pass `layer: 1` for the secondary liquid layer. Send the current world block states to restore the view.
+
+Use `World::setBlockWithActorTransition()` for a real block change linked to a moving actor. Pass `BlockActorTransition::BLOCK_TO_ACTOR` to show the actor as the block changes, or `ACTOR_TO_BLOCK` before closing an actor that becomes a block. The enum is in `raspberry\network\mcpe\protocol\types\block`.
+
 ## Locator bar
 
 Players in the same world appear on the locator bar. Sneaking, invisibility, a worn pumpkin or mob head, and spectator mode conceal a player from it.

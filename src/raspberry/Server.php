@@ -115,6 +115,8 @@ use raspberry\network\mcpe\protocol\TakeItemActorPacket;
 use raspberry\network\mcpe\protocol\CraftingDataPacket;
 use raspberry\network\mcpe\protocol\UnlockedRecipesPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
+use raspberry\network\mcpe\protocol\UpdateBlockSyncedPacket;
+use raspberry\network\mcpe\protocol\UpdateSubChunkBlocksPacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\AddActorPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
@@ -1193,6 +1195,8 @@ class Server{
             CraftingDataPacket::class,
             UnlockedRecipesPacket::class,
             UpdateBlockPacket::class,
+            UpdateBlockSyncedPacket::class,
+            UpdateSubChunkBlocksPacket::class,
             StopSoundPacket::class,
             LevelEventPacket::class,
             LevelSoundEventPacket::class,

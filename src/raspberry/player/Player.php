@@ -68,6 +68,7 @@ use raspberry\nbt\NbtException;
 use raspberry\block\Beds;
 use raspberry\block\BigDripleaf;
 use raspberry\block\BlockIds;
+use raspberry\block\BlockState;
 use raspberry\block\BlockCollision;
 use raspberry\block\BlockProperties;
 use raspberry\block\PointedDripstone;
@@ -110,6 +111,7 @@ use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
+use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\types\CameraPreset;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
@@ -2625,6 +2627,28 @@ class Player extends Human implements CommandSender{
 
     public function getScoreboard() : Scoreboard{
         return $this->scoreboard;
+    }
+
+    /**
+     * Sends viewer-only block states. Layer 0 is the primary block and layer 1 is its secondary liquid layer.
+     *
+     * @param list<array{int, int, int, BlockState}> $changes
+     */
+    public function sendBlockChanges(array $changes, int $layer = 0) : void{
+        if($layer !== 0 && $layer !== 1){
+            throw new InvalidArgumentException("Block layer must be 0 or 1");
+        }
+
+        $translator = $this->getServer()->getBlockTranslator();
+        $packets = [];
+
+        foreach($changes as [$x, $y, $z, $block]){
+            $packet = UpdateBlockPacket::create($x, $y, $z, $translator->getNetworkId($block));
+            $packet->layer = $layer;
+            $packets[] = $packet;
+        }
+
+        $this->session->sendDataPackets($packets);
     }
 
     public function getLocatorBar() : LocatorBar{

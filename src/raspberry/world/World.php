@@ -65,6 +65,10 @@ use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\GameRulesChangedPacket;
 use raspberry\network\mcpe\protocol\SpawnParticleEffectPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\UpdateBlockPacket;
+use raspberry\network\mcpe\protocol\UpdateBlockSyncedPacket;
+use raspberry\network\mcpe\protocol\types\block\BlockActorTransition;
+use raspberry\network\mcpe\protocol\types\block\BlockChangeEntry;
 
 use Closure;
 use JsonException;
@@ -990,6 +994,25 @@ class World{
      * @throws JsonException
      */
     public function setBlock(int $x, int $y, int $z, BlockState $block) : void{
+        $this->applyBlockChange($x, $y, $z, $block);
+    }
+
+    /**
+     * Changes a block and links the render update to a moving actor in this world.
+     *
+     * @throws JsonException
+     */
+    public function setBlockWithActorTransition(int $x, int $y, int $z, BlockState $block, Entity $actor,
+        BlockActorTransition $transition) : void{
+        if($actor->getWorld() !== $this || $actor->isClosed()){
+            throw new InvalidArgumentException("The moving block actor must be active in this world");
+        }
+
+        $this->applyBlockChange($x, $y, $z, $block, $actor, $transition);
+    }
+
+    private function applyBlockChange(int $x, int $y, int $z, BlockState $block, ?Entity $actor = null,
+        BlockActorTransition $transition = BlockActorTransition::BLOCK_TO_ACTOR) : void{
         $chunk = $this->loadChunk($x >> 4, $z >> 4);
         $oldState = $chunk->getBlock($x & 15, $y, $z & 15);
         $old = $oldState->getName();
@@ -1049,9 +1072,22 @@ class World{
             $this->light->update($x, $y, $z);
         }
 
+        $blockNetworkId = null;
+
         foreach($this->getPlayersViewing($x >> 4, $z >> 4) as $player){
             $session = $player->getNetworkSession();
-            $session->sendBlock($x, $y, $z, $block);
+
+            if($actor !== null && $transition === BlockActorTransition::BLOCK_TO_ACTOR){
+                $actor->spawnTo($player);
+            }
+
+            if($actor !== null && isset($actor->getViewers()[$player->getId()])){
+                $blockNetworkId ??= Server::getInstance()->getBlockTranslator()->getNetworkId($block);
+                $session->sendDataPacket(new UpdateBlockSyncedPacket(new BlockChangeEntry($x, $y, $z, $blockNetworkId,
+                    UpdateBlockPacket::FLAG_NETWORK | UpdateBlockPacket::FLAG_NEIGHBORS, $actor->getId(), $transition->value)));
+            }else{
+                $session->sendBlock($x, $y, $z, $block);
+            }
 
             if($secondaryChanged){
                 $session->sendBlockLayer($x, $y, $z, $newSecondary, 1);

@@ -12,6 +12,8 @@ use raspberry\event\block\BlockFallEvent;
 
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\types\block\BlockActorTransition;
+
 use raspberry\world\Chunk;
 use raspberry\world\World;
 
@@ -54,7 +56,8 @@ class FallingBlocks{
             return;
         }
 
-        $world->setBlock($x, $y, $z, Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR));
-        new FallingBlock($world, new Vector3($x + 0.5, $y, $z + 0.5), $block);
+        $actor = new FallingBlock($world, new Vector3($x + 0.5, $y, $z + 0.5), $block);
+        $air = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR);
+        $world->setBlockWithActorTransition($x, $y, $z, $air, $actor, BlockActorTransition::BLOCK_TO_ACTOR);
     }
 }

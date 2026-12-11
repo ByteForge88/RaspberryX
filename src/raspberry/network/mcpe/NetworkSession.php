@@ -47,6 +47,8 @@ use raspberry\network\mcpe\protocol\PlayerActionPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
+use raspberry\network\mcpe\protocol\UpdateSubChunkBlocksPacket;
+use raspberry\network\mcpe\protocol\types\block\BlockChangeEntry;
 use raspberry\network\mcpe\protocol\PlayStatusPacket;
 use raspberry\network\mcpe\protocol\ProtocolInfo;
 use raspberry\network\mcpe\protocol\ProtocolPacketIds;
@@ -800,10 +802,74 @@ class NetworkSession{
             }
         }
 
-        foreach(array_chunk($packets, PacketBatch::MAX_PACKETS) as $part){
+        foreach(array_chunk($this->batchBlockUpdates($packets), PacketBatch::MAX_PACKETS) as $part){
             $batch = $this->server->getPacketBatch()->encode($part);
             $this->server->getTransport()->sendReliable($this->id, $this->compression->encode($batch));
         }
+    }
+
+    /**
+     * @param list<Packet> $packets
+     * @return list<Packet>
+     */
+    private function batchBlockUpdates(array $packets) : array{
+        $result = [];
+        $run = [];
+        $section = null;
+        $layer = 0;
+
+        foreach($packets as $packet){
+            $key = null;
+
+            if($packet::class === UpdateBlockPacket::class && ($packet->layer === 0 || $packet->layer === 1)){
+                $key = ($packet->x >> 4) . ":" . ($packet->y >> 4) . ":" . ($packet->z >> 4);
+            }
+
+            // The wire format sends the primary layer before the extra layer.
+            if($run !== [] && ($key !== $section || $packet->layer < $layer || count($run) === UpdateSubChunkBlocksPacket::MAX_ENTRIES)){
+                $result[] = self::packBlockUpdates($run);
+                $run = [];
+            }
+
+            if($key === null){
+                $result[] = $packet;
+            }else{
+                $run[] = $packet;
+                $section = $key;
+                $layer = $packet->layer;
+            }
+        }
+
+        if($run !== []){
+            $result[] = self::packBlockUpdates($run);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param non-empty-list<UpdateBlockPacket> $updates
+     */
+    private static function packBlockUpdates(array $updates) : Packet{
+        $first = $updates[0];
+
+        if(count($updates) === 1){
+            return $first;
+        }
+
+        $packet = new UpdateSubChunkBlocksPacket($first->x & ~15, $first->y & ~15, $first->z & ~15);
+
+        foreach($updates as $update){
+            $entry = new BlockChangeEntry($update->x, $update->y, $update->z, $update->blockNetworkId, $update->flags);
+
+            if($update->layer === 0){
+                $packet->blocks[] = $entry;
+            }else{
+                $packet->extras[] = $entry;
+            }
+        }
+
+        return $packet;
     }
 
     /**

@@ -23,6 +23,7 @@ use raspberry\item\Item;
 use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\LevelEventPacket;
+use raspberry\network\mcpe\protocol\types\block\BlockActorTransition;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 
@@ -116,7 +117,11 @@ class FallingBlock extends Entity{
         $this->fall(self::GRAVITY, self::DRAG, 0.7);
 
         if($this->onGround){
-            $this->land($falling);
+            try{
+                $this->land($falling);
+            }finally{
+                $this->close();
+            }
             return;
         }
 
@@ -132,7 +137,6 @@ class FallingBlock extends Entity{
         $z = (int) floor($this->position->z);
         $block = $this->block;
         $name = $block->getName();
-        $this->close();
 
         if($name === BlockIds::POINTED_DRIPSTONE){
             $this->hurtBelow($x, $y, $z, $fallDistance, $this->hurtPerBlock, $this->hurtMax, DamageSource::CAUSE_STALACTITE);
@@ -172,7 +176,11 @@ class FallingBlock extends Entity{
             return;
         }
 
-        $this->world->setBlock($x, $y, $z, $event->getNewState());
+        if($this->isClosed()){
+            $this->world->setBlock($x, $y, $z, $event->getNewState());
+        }else{
+            $this->world->setBlockWithActorTransition($x, $y, $z, $event->getNewState(), $this, BlockActorTransition::ACTOR_TO_BLOCK);
+        }
     }
 
     /**
