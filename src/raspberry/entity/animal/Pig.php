@@ -19,7 +19,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 
 use raspberry\world\World;
@@ -218,7 +218,7 @@ class Pig extends Animal implements Rideable{
      */
     public function onEngineEvent(int $kind, float $value, int $x, int $y, int $z, int $other) : void{
         if(($kind === self::EVENT_FALL || $kind === self::EVENT_LAND) && $value > 5){
-            $this->getDriver()?->awardAchievement(LegacyAchievements::FLY_PIG);
+            $this->getDriver()?->awardAchievement(Achievements::FLY_PIG);
         }
 
         parent::onEngineEvent($kind, $value, $x, $y, $z, $other);

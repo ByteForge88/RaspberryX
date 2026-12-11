@@ -25,6 +25,7 @@ use raspberry\entity\projectile\ThrownTrident;
 use raspberry\event\player\PlayerBedEnterEvent;
 use raspberry\event\player\PlayerBedLeaveEvent;
 use raspberry\event\player\PlayerDeathEvent;
+use raspberry\event\player\PlayerEmoteEvent;
 use raspberry\event\player\PlayerExhaustEvent;
 use raspberry\event\player\PlayerExperienceChangeEvent;
 use raspberry\event\player\PlayerGameModeChangeEvent;
@@ -80,6 +81,9 @@ use raspberry\network\mcpe\NetworkSession;
 use raspberry\network\mcpe\protocol\Packet;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\AnimatePacket;
+use raspberry\network\mcpe\protocol\AwardAchievementPacket;
+use raspberry\network\mcpe\protocol\EmotePacket;
+use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
@@ -301,6 +305,9 @@ class Player extends Human implements CommandSender{
     /** @var array<string, true> */
     private array $achievements = [];
 
+    /** @var list<UUID> */
+    private array $equippedEmotes = [];
+
     private BlockBreaker $blockBreaker;
 
     private BlockPlacer $blockPlacer;
@@ -447,7 +454,7 @@ class Player extends Human implements CommandSender{
 
         if($achievements !== null && $achievements->getTagType() === Tag::TAG_STRING){
             foreach($achievements->getAllValues() as $id){
-                if(LegacyAchievements::get($id) !== null){
+                if(Achievements::get($id) !== null){
                     $this->achievements[$id] = true;
                 }
             }
@@ -635,10 +642,10 @@ class Player extends Human implements CommandSender{
     }
 
     /**
-     * Awards a legacy achievement once its prerequisite has been earned.
+     * Awards a RaspberryX achievement once its prerequisite has been earned.
      */
     public function awardAchievement(string $id) : bool{
-        $achievement = LegacyAchievements::get($id);
+        $achievement = Achievements::get($id);
 
         if($achievement === null || $this->hasAchievement($id)){
             return false;
@@ -651,11 +658,33 @@ class Player extends Human implements CommandSender{
         }
 
         $this->achievements[$id] = true;
+        $bedrockId = Achievements::getBedrockId($id);
+
+        if($bedrockId !== null){
+            $this->sendBedrockAchievement($bedrockId);
+        }
+
         $server = $this->session->getServer();
         $server->broadcastMessage($server->getLanguage()->translate("achievement.earned", [
             "player" => $this->getName(),
             "achievement" => TextFormat::GREEN . "[" . $name . "]" . TextFormat::RESET
         ]));
+        return true;
+    }
+
+    /**
+     * Requests a Bedrock achievement for this player's current session.
+     */
+    public function sendBedrockAchievement(int $id) : bool{
+        if($id < 0 || $id > 0x7fffffff){
+            throw new InvalidArgumentException("Invalid Bedrock achievement ID {$id}");
+        }
+
+        if(!$this->session->canSendBedrockAchievements()){
+            return false;
+        }
+
+        $this->session->sendDataPacket(AwardAchievementPacket::create($id));
         return true;
     }
 
@@ -699,7 +728,7 @@ class Player extends Human implements CommandSender{
      */
     public function setVehicle(?Rideable $vehicle) : void{
         $this->vehicle = $vehicle;
-        $this->minecartStart = $vehicle instanceof Minecart && !$this->hasAchievement(LegacyAchievements::ON_A_RAIL) ? $vehicle->getPosition() : null;
+        $this->minecartStart = $vehicle instanceof Minecart && !$this->hasAchievement(Achievements::ON_A_RAIL) ? $vehicle->getPosition() : null;
         $this->fallDistance = 0.0;
         $this->broadcastEffectVisuals();
     }
@@ -719,7 +748,7 @@ class Player extends Human implements CommandSender{
             $dx = $position->x - $this->minecartStart->x;
             $dz = $position->z - $this->minecartStart->z;
 
-            if($dx * $dx + $dz * $dz >= 1000 * 1000 && $this->awardAchievement(LegacyAchievements::ON_A_RAIL)){
+            if($dx * $dx + $dz * $dz >= 1000 * 1000 && $this->awardAchievement(Achievements::ON_A_RAIL)){
                 $this->minecartStart = null;
             }
         }
@@ -1673,7 +1702,7 @@ class Player extends Human implements CommandSender{
         }
 
         if($target instanceof Mob && $source->getAmount() >= 18.0){
-            $this->awardAchievement(LegacyAchievements::OVERKILL);
+            $this->awardAchievement(Achievements::OVERKILL);
         }
 
         if($maceSmashDamage !== null){
@@ -2354,6 +2383,65 @@ class Player extends Human implements CommandSender{
      */
     public function sendToast(string $title, string $body) : void{
         $this->session->sendDataPacket(ToastRequestPacket::create($title, $body));
+    }
+
+    /**
+     * Plays an emote for this player and nearby players who can see them.
+     */
+    public function playEmote(string $id, int $lengthTicks = 0, bool $muteChat = false, bool $includeSelf = true) : bool{
+        if(!$this->spawned || !$this->isOnline() || $this->dead || $this->gameMode === GameMode::SPECTATOR || $lengthTicks < 0 || $lengthTicks > 0xffffffff){
+            return false;
+        }
+
+        try{
+            $id = UUID::fromString($id)->toString();
+        }catch(InvalidArgumentException){
+            return false;
+        }
+
+        $event = new PlayerEmoteEvent($this, $id);
+        $event->call();
+
+        if($event->isCancelled()){
+            return false;
+        }
+
+        $flags = EmotePacket::SERVER_SIDE | ($muteChat ? EmotePacket::MUTE_CHAT : 0);
+        $packet = EmotePacket::create($this->id, $id, $lengthTicks, $this->getXuid(), $flags);
+
+        foreach($this->getViewers() as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+
+        if($includeSelf){
+            $this->session->sendDataPacket($packet);
+        }
+        return true;
+    }
+
+    /**
+     * @return list<UUID>
+     */
+    public function getEquippedEmotes() : array{
+        return $this->equippedEmotes;
+    }
+
+    /**
+     * @internal
+     *
+     * @param list<UUID> $emoteIds
+     */
+    public function updateEquippedEmotes(array $emoteIds) : void{
+        if($this->equippedEmotes == $emoteIds){
+            return;
+        }
+
+        $this->equippedEmotes = $emoteIds;
+        $packet = EmoteListPacket::create($this->id, $emoteIds);
+
+        foreach($this->getViewers() as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
     }
 
     public function getScoreboard() : Scoreboard{

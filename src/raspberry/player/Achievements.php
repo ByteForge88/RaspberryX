@@ -9,7 +9,7 @@ use raspberry\item\ItemIds;
 use function in_array;
 use function str_ends_with;
 
-class LegacyAchievements{
+class Achievements{
 
     public const string OPEN_INVENTORY = "openInventory";
     public const string MINE_WOOD = "mineWood";
@@ -84,12 +84,36 @@ class LegacyAchievements{
         self::OVERPOWERED => ["Overpowered", self::BUILD_BETTER_PICKAXE]
     ];
 
+    /** @var array<string, int> */
+    private const array BEDROCK_IDS = [
+        self::OPEN_INVENTORY => 40,
+        self::MINE_WOOD => 118,
+        self::BUILD_WORKBENCH => 119,
+        self::BUILD_PICKAXE => 120,
+        self::BUILD_FURNACE => 121,
+        self::ACQUIRE_IRON => 122,
+        self::BUILD_BETTER_PICKAXE => 123,
+        self::ON_A_RAIL => 29,
+        self::KILL_ENEMY => 124,
+        self::FLY_PIG => 56,
+        self::DIAMONDS => 125,
+        self::SNIPE_SKELETON => 38,
+        self::RETURN_TO_SENDER => 37,
+        self::OVERKILL => 30,
+        self::FULL_BEACON => 63,
+        self::DIAMONDS_TO_YOU => 10
+    ];
+
     private function __construct(){
     }
 
     /** @return array{string, ?string}|null */
     public static function get(string $id) : ?array{
         return self::ACHIEVEMENTS[$id] ?? null;
+    }
+
+    public static function getBedrockId(string $id) : ?int{
+        return self::BEDROCK_IDS[$id] ?? null;
     }
 
     /**

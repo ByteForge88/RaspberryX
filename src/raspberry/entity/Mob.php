@@ -36,7 +36,7 @@ use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
@@ -765,7 +765,7 @@ abstract class Mob extends Living{
         $killer = $this->getKiller();
 
         if($killer !== null && $this instanceof Monster){
-            $killer->awardAchievement(LegacyAchievements::KILL_ENEMY);
+            $killer->awardAchievement(Achievements::KILL_ENEMY);
         }
 
         $looting = $killer?->getInventory()->getItemInHand()->getEnchantmentLevel(Enchantment::LOOTING) ?? 0;

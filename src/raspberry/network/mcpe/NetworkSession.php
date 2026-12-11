@@ -31,6 +31,8 @@ use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\DisconnectPacket;
+use raspberry\network\mcpe\protocol\EmotePacket;
+use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\LoginPacket;
@@ -151,7 +153,7 @@ use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\player\GameMode;
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 use raspberry\player\MovementCheck;
 
@@ -300,6 +302,10 @@ class NetworkSession{
 
     private int $lastOffhandSwapTick = -1;
 
+    private ?int $lastEmoteTick = null;
+
+    private bool $bedrockAchievementsEnabled = false;
+
     /** the client says it glides with an elytra */
     private bool $gliding = false;
 
@@ -342,6 +348,14 @@ class NetworkSession{
 
     public function getIdentity() : ?AuthenticatedLogin{
         return $this->identity;
+    }
+
+    /**
+     * @internal
+     */
+    public function canSendBedrockAchievements() : bool{
+        return $this->state === self::STATE_IN_GAME && $this->bedrockAchievementsEnabled &&
+            !$this->server->isCheatsAllowed() && $this->player?->getGameMode() === GameMode::SURVIVAL;
     }
 
     public function getRemoteIp() : ?string{
@@ -566,6 +580,29 @@ class NetworkSession{
                 if($this->state === self::STATE_IN_GAME && $this->player !== null && !$this->player->isDead()){
                     $packet = $this->decode($buffer, BlockActorDataPacket::class);
                     $this->player->getBlockPlacer()->editSign($packet->x, $packet->y, $packet->z, $packet->nbt);
+                }
+                return;
+
+            case ProtocolPacketIds::EMOTE_LIST_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, EmoteListPacket::class);
+
+                    if($packet->actorRuntimeId === $this->player->getId()){
+                        $this->player->updateEquippedEmotes($packet->emoteIds);
+                    }
+                }
+                return;
+
+            case ProtocolPacketIds::EMOTE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, EmotePacket::class);
+                    $tick = $this->server->getCurrentTick();
+
+                    if($packet->actorRuntimeId === $this->player->getId() && ($packet->flags & EmotePacket::SERVER_SIDE) === 0 &&
+                        ($this->lastEmoteTick === null || $tick - $this->lastEmoteTick >= 5)){
+                        $this->lastEmoteTick = $tick;
+                        $this->player->playEmote($packet->emoteId, $packet->lengthTicks, ($packet->flags & EmotePacket::MUTE_CHAT) !== 0, false);
+                    }
                 }
                 return;
 
@@ -1090,6 +1127,12 @@ class NetworkSession{
         $this->sendDataPacket($packet);
 
         if($entity instanceof Player){
+            $emotes = $entity->getEquippedEmotes();
+
+            if($emotes !== []){
+                $this->sendDataPacket(EmoteListPacket::create($entity->getId(), $emotes));
+            }
+
             $this->sendArmor($entity);
 
             if(!$entity->getOffHandInventory()->isSlotEmpty(0)){
@@ -1663,7 +1706,7 @@ class NetworkSession{
         $this->sendDataPacket(ContainerOpenPacket::create(InventoryContentPacket::WINDOW_INVENTORY, ContainerOpenPacket::TYPE_INVENTORY, $position->getFloorX(), $position->getFloorY(), $position->getFloorZ(), -1));
 
         if($player->isAlive()){
-            $player->awardAchievement(LegacyAchievements::OPEN_INVENTORY);
+            $player->awardAchievement(Achievements::OPEN_INVENTORY);
         }
     }
 
@@ -2163,6 +2206,8 @@ class NetworkSession{
         $startGame->actorRuntimeId = $this->player->getId();
         $startGame->playerGameMode = $this->player->getGameMode()->value;
         $startGame->worldGameMode = $this->server->getDefaultGameMode()->value;
+        $this->bedrockAchievementsEnabled = !$this->server->isCheatsAllowed() && $this->player->getGameMode() === GameMode::SURVIVAL;
+        $startGame->achievementsDisabled = !$this->bedrockAchievementsEnabled;
         $startGame->x = $eyes->x;
         $startGame->y = $eyes->y;
         $startGame->z = $eyes->z;

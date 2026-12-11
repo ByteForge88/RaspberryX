@@ -570,7 +570,7 @@ class ItemUser{
             $this->playSound(LevelSoundEvent::BURP);
 
             if($id === ItemIds::ENCHANTED_GOLDEN_APPLE){
-                $player->awardAchievement(LegacyAchievements::OVERPOWERED);
+                $player->awardAchievement(Achievements::OVERPOWERED);
             }
         }
     }

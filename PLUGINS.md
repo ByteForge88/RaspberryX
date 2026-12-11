@@ -152,7 +152,7 @@ $this->getServer()->getPluginManager()->registerEvent(PlayerJoinEvent::class, fu
 - **block**: BlockBreakEvent, BlockBurnEvent, BlockChangeEvent, BlockDetachEvent, BlockFadeEvent, BlockFallEvent, BlockFormEvent, BlockGrowEvent, BlockIgniteEvent, BlockPlaceEvent, BlockSpreadEvent, LeavesDecayEvent, SignChangeEvent, StructureGrowEvent
 - **entity**: EntityBlockChangeEvent, EntityCombustEvent, EntityDamageEvent, EntityDeathEvent, EntityDespawnEvent, EntityEffectAddEvent, EntityEffectRemoveEvent, EntityRegainHealthEvent, EntityShootBowEvent, EntitySpawnEvent, EntityTeleportEvent, EntityTrampleFarmlandEvent, ExplosionPrimeEvent, ItemSpawnEvent, ProjectileLaunchEvent
 - **inventory**: CraftItemEvent, FurnaceBurnEvent, FurnaceSmeltEvent, InventoryCloseEvent, InventoryOpenEvent, InventoryTransactionEvent
-- **player**: PlayerBedEnterEvent, PlayerBedLeaveEvent, PlayerBucketEmptyEvent, PlayerBucketFillEvent, PlayerChatEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerExhaustEvent, PlayerExperienceChangeEvent, PlayerGameModeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerItemHeldEvent, PlayerItemUseEvent, PlayerJoinEvent, PlayerJumpEvent, PlayerKickEvent, PlayerLoginEvent, PlayerMoveEvent, PlayerPickupItemEvent, PlayerPreLoginEvent, PlayerQuitEvent, PlayerRespawnEvent, PlayerToggleFlightEvent, PlayerToggleGlideEvent, PlayerToggleSneakEvent, PlayerToggleSprintEvent, PlayerToggleSwimEvent
+- **player**: PlayerBedEnterEvent, PlayerBedLeaveEvent, PlayerBucketEmptyEvent, PlayerBucketFillEvent, PlayerChatEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerEmoteEvent, PlayerExhaustEvent, PlayerExperienceChangeEvent, PlayerGameModeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerItemHeldEvent, PlayerItemUseEvent, PlayerJoinEvent, PlayerJumpEvent, PlayerKickEvent, PlayerLoginEvent, PlayerMoveEvent, PlayerPickupItemEvent, PlayerPreLoginEvent, PlayerQuitEvent, PlayerRespawnEvent, PlayerToggleFlightEvent, PlayerToggleGlideEvent, PlayerToggleSneakEvent, PlayerToggleSprintEvent, PlayerToggleSwimEvent
 - **plugin**: PluginEnableEvent, PluginDisableEvent
 - **server**: DataPacketReceiveEvent, DataPacketSendEvent, ServerCommandEvent
 - **world**: ChunkLoadEvent, ChunkUnloadEvent, ExplosionEvent, LightningStrikeEvent, SpawnChangeEvent, WeatherChangeEvent, WorldLoadEvent, WorldSaveEvent, WorldUnloadEvent
@@ -400,6 +400,14 @@ Call `Player::setServerSettingsForm($customForm, $callback)` to supply a setting
 | Play or stop a named sound | `Player::playSound("random.orb")` or `Player::stopSound("random.orb")`. `World::playSound($position, "random.orb")` plays it to players viewing the chunk. |
 
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
+
+## Achievements and emotes
+
+Use `raspberry\player\Achievements` for RaspberryX achievement IDs. `Player::awardAchievement(Achievements::MINE_WOOD)` checks prerequisites and records the unlock. `Player::hasAchievement($id)` and `Player::getAchievements()` read saved progress.
+
+For a matching achievement, an eligible session receives a Bedrock award request. Use `Achievements::getBedrockId($id)` to look up its Bedrock ID, or `Player::sendBedrockAchievement($bedrockId)` to send a request directly. A successful send reports that the request was queued. The Bedrock client controls the unlock.
+
+Call `Player::playEmote($id, $lengthTicks, $muteChat)` to play an emote identified by its UUID. `Player::getEquippedEmotes()` returns the UUIDs the client reported. Cancel `PlayerEmoteEvent` to suppress the server's playback.
 
 ## Books and item picking
 

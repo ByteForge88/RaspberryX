@@ -14,7 +14,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 
 use function in_array;
@@ -182,7 +182,7 @@ abstract class Animal extends Mob{
             $type = $this->getNetworkTypeId();
 
             if($baby instanceof self && $type === $partner->getNetworkTypeId() && ($type === EntityIds::COW || $type === EntityIds::MOOSHROOM)){
-                $feeder->awardAchievement(LegacyAchievements::BREED_COW);
+                $feeder->awardAchievement(Achievements::BREED_COW);
             }
         }
     }

@@ -47,6 +47,7 @@ use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
+use raspberry\network\mcpe\protocol\AwardAchievementPacket;
 use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
@@ -105,6 +106,8 @@ use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\AnimatePacket;
+use raspberry\network\mcpe\protocol\EmotePacket;
+use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\PlayerActionPacket;
 use raspberry\network\mcpe\protocol\LevelEventGenericPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
@@ -1109,6 +1112,7 @@ class Server{
             PacketViolationWarningPacket::class,
             SetTitlePacket::class,
             ToastRequestPacket::class,
+            AwardAchievementPacket::class,
             ModalFormRequestPacket::class,
             ModalFormResponsePacket::class,
             ClientboundCloseFormPacket::class,
@@ -1162,6 +1166,8 @@ class Server{
             LevelEventPacket::class,
             LevelSoundEventPacket::class,
             AnimatePacket::class,
+            EmotePacket::class,
+            EmoteListPacket::class,
             PlayerActionPacket::class,
             LevelEventGenericPacket::class,
             BlockActorDataPacket::class,

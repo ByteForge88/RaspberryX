@@ -30,7 +30,7 @@ use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\GameMode;
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 
 use raspberry\world\GameRules;
@@ -278,7 +278,7 @@ class Arrow extends Projectile{
             $dz = $from->z - $to->z;
 
             if($dx * $dx + $dz * $dz >= 50 * 50){
-                $owner->awardAchievement(LegacyAchievements::SNIPE_SKELETON);
+                $owner->awardAchievement(Achievements::SNIPE_SKELETON);
             }
         }
 

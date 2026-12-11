@@ -40,7 +40,7 @@ use raspberry\network\mcpe\protocol\types\inventory\ItemStackResponse;
 use raspberry\network\mcpe\protocol\types\inventory\StackRequestAction;
 use raspberry\network\mcpe\protocol\types\inventory\StackRequestSlot;
 
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 use raspberry\player\GameMode;
 
@@ -764,7 +764,7 @@ class ItemStackRequestHandler{
         }
 
         if($collect && $this->createdFromRecipe){
-            foreach(LegacyAchievements::forCraftedItem($this->created->getId()) as $achievement){
+            foreach(Achievements::forCraftedItem($this->created->getId()) as $achievement){
                 $this->craftedAchievements[$achievement] = true;
             }
         }
@@ -812,7 +812,7 @@ class ItemStackRequestHandler{
 
         if($before !== null && $before->getCount() > $inventory->getItem(Furnace::SLOT_OUTPUT)->getCount()){
             ExperienceOrb::award($this->player->getWorld(), $this->player->getPosition(), $furnace->collectExperience());
-            LegacyAchievements::onSmeltedItem($this->player, $before->getId());
+            Achievements::onSmeltedItem($this->player, $before->getId());
         }
     }
 
@@ -829,7 +829,7 @@ class ItemStackRequestHandler{
             $before = $this->changes[self::key($inventory, $slot)][2] ?? null;
 
             if($before !== null && in_array($before->getId(), [ItemIds::POTION, ItemIds::SPLASH_POTION, ItemIds::LINGERING_POTION], true) && !$before->equals($inventory->getItem($slot))){
-                $this->player->awardAchievement(LegacyAchievements::BREW_POTION);
+                $this->player->awardAchievement(Achievements::BREW_POTION);
                 return;
             }
         }

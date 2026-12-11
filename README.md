@@ -207,7 +207,7 @@ python tools/generate-spawn-rules.py --version 1.26.60.5
 - [ ] Swimming and crawling
 - [ ] Hardcore mode
 - [ ] Scoreboards and sidebar
-- [x] Legacy achievements with prerequisites, player saves and green unlock announcements in chat
+- [x] Achievements with prerequisites, player saves, green unlock announcements and Bedrock awards
 - [ ] Respawn anchor
 
 ### Enchantments

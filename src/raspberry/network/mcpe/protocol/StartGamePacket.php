@@ -79,6 +79,7 @@ class StartGamePacket implements Packet{
     public int $playerPermissions = self::PERMISSION_MEMBER;
     public int $serverChunkTickRadius = 4;
 
+    public bool $achievementsDisabled = true;
     public bool $commandsEnabled = true;
 
     public string $baseGameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
@@ -122,7 +123,7 @@ class StartGamePacket implements Packet{
         $writer->writeVarInt($this->spawnX);
         $writer->writeVarInt($this->spawnY);
         $writer->writeVarInt($this->spawnZ);
-        $writer->writeBool(true); //achievements disabled
+        $writer->writeBool($this->achievementsDisabled);
         $writer->writeVarInt(0); //editor world type: not an editor world
         $writer->writeBool(false); //created in editor
         $writer->writeBool(false); //exported from editor

@@ -24,7 +24,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\network\mcpe\protocol\TakeItemActorPacket;
 
 use raspberry\player\GameMode;
-use raspberry\player\LegacyAchievements;
+use raspberry\player\Achievements;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
@@ -394,12 +394,12 @@ class ItemEntity extends Entity{
 
             $packet = TakeItemActorPacket::create($this->id, $player->getId());
             $player->getNetworkSession()->sendDataPacket($packet);
-            LegacyAchievements::onPickup($player, $this->item->getId());
+            Achievements::onPickup($player, $this->item->getId());
 
             if($this->throwerUuid !== null && $this->throwerUuid !== $player->getUuid()->toString()){
                 foreach($player->getNetworkSession()->getServer()->getInGamePlayers() as $thrower){
                     if($thrower->getUuid()->toString() === $this->throwerUuid){
-                        $thrower->awardAchievement(LegacyAchievements::DIAMONDS_TO_YOU);
+                        $thrower->awardAchievement(Achievements::DIAMONDS_TO_YOU);
                         break;
                     }
                 }
