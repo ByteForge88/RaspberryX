@@ -81,6 +81,8 @@ use raspberry\network\mcpe\protocol\MovePlayerPacket;
 use raspberry\network\mcpe\protocol\RespawnPacket;
 use raspberry\network\mcpe\protocol\SetSpawnPositionPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
+use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
+use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\InventorySlotPacket;
 use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
@@ -1148,6 +1150,8 @@ class Server{
             ActorEventPacket::class,
             DeathInfoPacket::class,
             InventoryContentPacket::class,
+            SetPlayerInventoryOptionsPacket::class,
+            SetPlayerFurnaceOptionsPacket::class,
             InventorySlotPacket::class,
             MobEquipmentPacket::class,
             MobArmorEquipmentPacket::class,

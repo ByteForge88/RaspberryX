@@ -42,7 +42,9 @@ use raspberry\form\Form;
 use raspberry\form\FormManager;
 
 use raspberry\inventory\ArmorInventory;
+use raspberry\inventory\FurnaceOptions;
 use raspberry\inventory\Inventory;
+use raspberry\inventory\InventoryOptions;
 use raspberry\inventory\PlayerInventory;
 
 use raspberry\item\Item;
@@ -97,6 +99,8 @@ use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
+use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
@@ -225,6 +229,11 @@ class Player extends Human implements CommandSender{
     private BossBar $bossBar;
 
     private FormManager $forms;
+
+    private ?InventoryOptions $inventoryOptions = null;
+
+    /** @var array<int, FurnaceOptions> */
+    private array $furnaceOptions = [];
 
     private ?int $inputLocks = null;
 
@@ -466,6 +475,20 @@ class Player extends Human implements CommandSender{
             }
         }
 
+        $inventoryOptions = $data->getCompoundTag("InventoryOptions");
+        $this->inventoryOptions = $inventoryOptions !== null ? InventoryOptions::fromNbt($inventoryOptions) : null;
+
+        $this->furnaceOptions = [];
+        $furnaces = $data->getCompoundTag("FurnaceOptions");
+
+        foreach([FurnaceOptions::FURNACE, FurnaceOptions::BLAST_FURNACE, FurnaceOptions::SMOKER] as $type){
+            $options = $furnaces?->getCompoundTag("Type" . $type);
+
+            if($options !== null && ($saved = FurnaceOptions::fromNbt($options)) !== null){
+                $this->furnaceOptions[$type] = $saved;
+            }
+        }
+
         $heldSlot = $data->getInt("SelectedInventorySlot", 0);
 
         if($heldSlot >= 0 && $heldSlot < PlayerInventory::HOTBAR_SIZE){
@@ -523,6 +546,20 @@ class Player extends Human implements CommandSender{
                 ->setInt("LastDeathX", $this->lastDeathPosition->getFloorX())
                 ->setInt("LastDeathY", $this->lastDeathPosition->getFloorY())
                 ->setInt("LastDeathZ", $this->lastDeathPosition->getFloorZ());
+        }
+
+        if($this->inventoryOptions !== null){
+            $data->setTag("InventoryOptions", $this->inventoryOptions->toNbt());
+        }
+
+        if($this->furnaceOptions !== []){
+            $furnaces = new CompoundTag();
+
+            foreach($this->furnaceOptions as $type => $options){
+                $furnaces->setTag("Type" . $type, $options->toNbt());
+            }
+
+            $data->setTag("FurnaceOptions", $furnaces);
         }
 
         return $data;
@@ -614,6 +651,40 @@ class Player extends Human implements CommandSender{
 
     public function getInventory() : PlayerInventory{
         return $this->inventory;
+    }
+
+    public function getInventoryOptions() : ?InventoryOptions{
+        return $this->inventoryOptions;
+    }
+
+    /**
+     * Stores the inventory preferences and syncs them to the active client.
+     */
+    public function setInventoryOptions(InventoryOptions $options, bool $send = true) : void{
+        $this->inventoryOptions = $options;
+
+        if($send && $this->spawned){
+            $this->session->sendDataPacket(SetPlayerInventoryOptionsPacket::create($options));
+        }
+    }
+
+    public function getFurnaceOptions(int $type) : ?FurnaceOptions{
+        return $this->furnaceOptions[$type] ?? null;
+    }
+
+    /**
+     * Stores the recipe book preferences for one furnace type.
+     */
+    public function setFurnaceOptions(int $type, FurnaceOptions $options, bool $send = true) : void{
+        if($type < FurnaceOptions::FURNACE || $type > FurnaceOptions::SMOKER){
+            throw new InvalidArgumentException("Invalid furnace type {$type}");
+        }
+
+        $this->furnaceOptions[$type] = $options;
+
+        if($send && $this->spawned){
+            $this->session->sendDataPacket(SetPlayerFurnaceOptionsPacket::create($type, $options));
+        }
     }
 
     public function getArmorInventory() : ArmorInventory{
@@ -2230,6 +2301,14 @@ class Player extends Human implements CommandSender{
     public function onSpawned() : void{
         $this->spawned = true;
         $this->resendClientControls();
+
+        if($this->inventoryOptions !== null){
+            $this->session->sendDataPacket(SetPlayerInventoryOptionsPacket::create($this->inventoryOptions));
+        }
+
+        foreach($this->furnaceOptions as $type => $options){
+            $this->session->sendDataPacket(SetPlayerFurnaceOptionsPacket::create($type, $options));
+        }
 
         foreach($this->effects->all() as $effect){
             $this->session->sendEffect(MobEffectPacket::EVENT_ADD, $effect);

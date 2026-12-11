@@ -20,6 +20,8 @@ use raspberry\network\mcpe\protocol\BlockPickRequestPacket;
 use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
+use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
+use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\ItemStackRequestPacket;
 use raspberry\network\mcpe\protocol\InventoryTransactionPacket;
 use raspberry\network\mcpe\protocol\PositionTrackingDBClientRequestPacket;
@@ -128,6 +130,7 @@ use raspberry\entity\object\Painting;
 use raspberry\entity\projectile\FireworkRocket;
 use raspberry\entity\projectile\Projectile;
 
+use raspberry\inventory\FurnaceOptions;
 use raspberry\inventory\PlayerInventory;
 
 use raspberry\item\Item;
@@ -520,6 +523,23 @@ class NetworkSession{
             case ProtocolPacketIds::ITEM_STACK_REQUEST_PACKET:
                 if($this->state === self::STATE_IN_GAME){
                     $this->itemStackRequestHandler?->handle($this->decode($buffer, ItemStackRequestPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::SET_PLAYER_INVENTORY_OPTIONS_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, SetPlayerInventoryOptionsPacket::class);
+                    $this->player->setInventoryOptions($packet->options, false);
+                }
+                return;
+
+            case ProtocolPacketIds::SET_PLAYER_FURNACE_OPTIONS_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, SetPlayerFurnaceOptionsPacket::class);
+
+                    if($packet->furnaceType !== FurnaceOptions::NONE){
+                        $this->player->setFurnaceOptions($packet->furnaceType, $packet->options, false);
+                    }
                 }
                 return;
 

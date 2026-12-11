@@ -415,6 +415,12 @@ For a matching achievement, an eligible session receives a Bedrock award request
 
 Call `Player::playEmote($id, $lengthTicks, $muteChat)` to play an emote identified by its UUID. `Player::getEquippedEmotes()` returns the UUIDs the client reported. Cancel `PlayerEmoteEvent` to suppress the server's playback.
 
+## Inventory preferences
+
+`Player::getInventoryOptions()` returns the saved inventory and crafting tabs, layouts and recipe filter. Pass a `raspberry\inventory\InventoryOptions` to `Player::setInventoryOptions()` to change those preferences and sync them to the client.
+
+Use `Player::getFurnaceOptions(FurnaceOptions::SMOKER)` and `Player::setFurnaceOptions($type, $options)` to read and change furnace recipe book preferences. The furnace, blast furnace and smoker each have their own settings. Both getters return `null` until that player has preferences for the selected UI. Preferences are stored with player data and sent when the player joins.
+
 ## Books and item picking
 
 ```php
