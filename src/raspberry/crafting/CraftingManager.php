@@ -125,6 +125,13 @@ class CraftingManager{
             $this->addCraftingRecipe($recipe);
             ++$this->nextNetworkId;
         }
+
+        if(isset($this->itemTags["minecraft:planks"])){
+            foreach(BedRecipes::generate($this->itemTags["minecraft:planks"], $this->nextNetworkId) as $recipe){
+                $this->addCraftingRecipe($recipe);
+                ++$this->nextNetworkId;
+            }
+        }
     }
 
     /**

@@ -62,6 +62,9 @@ class PlayerAuthInputPacket implements Packet{
     /** using the held item on a block, or breaking it */
     public ?UseItemData $itemInteraction = null;
 
+    /** @var array<int, list<int>> */
+    public array $legacySlots = [];
+
     /** an inventory request, sent when mining with a tool */
     public ?ItemStackRequest $itemStackRequest = null;
 
@@ -119,10 +122,11 @@ class PlayerAuthInputPacket implements Packet{
         $reader->readFloat();
 
         $this->itemInteraction = null;
+        $this->legacySlots = [];
 
         if($reader->readBool()){
             $reader->readVarInt(); //legacy request ID
-            InventoryTransactionPacket::readLegacySlots($reader);
+            $this->legacySlots = InventoryTransactionPacket::readLegacySlots($reader);
             InventoryTransactionPacket::readActions($reader);
             $this->itemInteraction = UseItemData::read($reader);
         }

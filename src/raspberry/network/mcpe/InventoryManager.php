@@ -26,8 +26,11 @@ use raspberry\player\Player;
 
 use Closure;
 
+use function array_any;
+use function array_fill;
 use function array_unique;
 use function array_values;
+use function count;
 use function ksort;
 use function spl_object_id;
 
@@ -257,6 +260,11 @@ class InventoryManager implements InventoryListener{
             return;
         }
 
+        // Bedrock can keep an old stack ID when an armor item looks the same.
+        if($windowId === InventoryContentPacket::WINDOW_ARMOR && $item->stackNetworkId !== 0){
+            $this->session->sendDataPacket(InventorySlotPacket::create($windowId, $slot, ItemInstance::empty()));
+        }
+
         $this->session->sendDataPacket(InventorySlotPacket::create($windowId, $slot, $item));
     }
 
@@ -277,6 +285,10 @@ class InventoryManager implements InventoryListener{
         }
 
         ksort($items);
+        if($windowId === InventoryContentPacket::WINDOW_ARMOR && array_any($items, static fn(ItemInstance $item) : bool => $item->stackNetworkId !== 0)){
+            $this->session->sendDataPacket(InventoryContentPacket::create($windowId, array_fill(0, count($items), ItemInstance::empty())));
+        }
+
         $this->session->sendDataPacket(InventoryContentPacket::create($windowId, array_values($items)));
     }
 

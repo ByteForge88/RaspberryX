@@ -54,6 +54,7 @@ use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
 
 use function array_key_first;
 use function array_map;
+use function array_values;
 use function count;
 use function in_array;
 use function min;
@@ -84,8 +85,11 @@ class ItemStackRequestHandler{
 
     private int $requestId = 0;
 
-    /** @var array<string, array{Inventory, int, Item, int, int, int}> */
+    /** @var array<string, array{Inventory, int, Item, int}> */
     private array $changes = [];
+
+    /** @var array<int, array<int, array{int, int, int, string, int}>> */
+    private array $responseSlots = [];
 
     /** @var array<int, array<string, int>> */
     private array $requestStacks = [];
@@ -149,19 +153,12 @@ class ItemStackRequestHandler{
      */
     public function handleRequests(array $requests) : void{
         $responses = [];
-        $rejected = false;
 
         foreach($requests as $request){
-            $response = $this->handleRequest($request);
-            $rejected = $rejected || $response->status !== ItemStackResponse::STATUS_OK;
-            $responses[] = $response;
+            $responses[] = $this->handleRequest($request);
         }
 
         $this->session->sendDataPacket(ItemStackResponsePacket::create($responses));
-
-        if($rejected){
-            $this->inventoryManager->sendAll();
-        }
 
         foreach($this->resync as [$inventory, $slot]){
             $this->inventoryManager->sendSlot($inventory, $slot);
@@ -197,6 +194,7 @@ class ItemStackRequestHandler{
     private function handleRequest(ItemStackRequest $request) : ItemStackResponse{
         $this->requestId = $request->requestId;
         $this->changes = [];
+        $this->responseSlots = [];
         $this->drops = [];
         $this->created = null;
         $this->createdCount = 0;
@@ -238,20 +236,22 @@ class ItemStackRequestHandler{
                 $this->cartographyUpdates[$map->id] = [$map, $locator];
             }
 
-            $response = new ItemStackResponse(ItemStackResponse::STATUS_OK, $request->requestId, $this->buildChanges());
+            $response = new ItemStackResponse(ItemStackResponse::STATUS_OK, $request->requestId, array_map(array_values(...), $this->responseSlots));
             $this->collectFurnaceExperience($request);
 
-            if($this->madeResult){
-                foreach($this->changes as $key => [$inventory, $index]){
-                    if($inventory !== $this->player->getUIInventory() || ($this->cartographyResult !== null && $index === Player::UI_CURSOR)){
-                        $this->resync[$key] = [$inventory, $index];
-                    }
+            foreach($this->changes as $key => [$inventory, $index]){
+                if($inventory instanceof ArmorInventory ||
+                    ($this->madeResult && ($inventory !== $this->player->getUIInventory() || ($this->cartographyResult !== null && $index === Player::UI_CURSOR)))){
+                    $this->resync[$key] = [$inventory, $index];
                 }
             }
 
             $this->workBlocks->onRequestDone(true);
         }catch(UnexpectedValueException $exception){
             $this->undo();
+            foreach($this->changes as $key => [$inventory, $index]){
+                $this->resync[$key] = [$inventory, $index];
+            }
             $this->workBlocks->onRequestDone(false);
             $this->drops = [];
             $this->session->getServer()->getLogger()->debug("Rejected inventory request {$request->requestId} of {$this->player->getName()}: " . $exception->getMessage());
@@ -312,6 +312,8 @@ class ItemStackRequestHandler{
         $fromCreated = $from->containerId === ContainerIds::CREATED_OUTPUT;
         if($fromCreated){
             $count = min($count, $this->createdCount);
+        }elseif($this->resolve($from) === $this->resolve($to)){
+            throw new UnexpectedValueException("Cannot move a stack into its own slot");
         }
 
         $source = $fromCreated ? $this->takeCreated($count) : $this->getItem($from);
@@ -332,11 +334,16 @@ class ItemStackRequestHandler{
             throw new UnexpectedValueException("The stack would hold more than " . $moved->getMaxStackSize());
         }
 
+        $stackId = null;
         if(!$fromCreated){
+            if($destination->isNull() && $source->getCount() === $count){
+                $stackId = $this->getStackId($from);
+            }
+
             $this->setItem($from, (clone $source)->setCount($source->getCount() - $count));
         }
 
-        $this->setItem($to, $moved);
+        $this->setItem($to, $moved, $stackId);
     }
 
     private function drop(StackRequestSlot $slot, int $count) : void{
@@ -377,8 +384,10 @@ class ItemStackRequestHandler{
         $this->checkFits($a, $second);
         $this->checkFits($b, $first);
 
-        $this->setItem($a, $second);
-        $this->setItem($b, $first);
+        $firstId = $this->getStackId($a);
+        $secondId = $this->getStackId($b);
+        $this->setItem($a, $second, $secondId);
+        $this->setItem($b, $first, $firstId);
     }
 
     private function destroy(StackRequestSlot $slot, int $count) : void{
@@ -907,15 +916,23 @@ class ItemStackRequestHandler{
         }
 
         [$inventory, $index] = $this->resolve($slot);
-        $expected = $this->inventoryManager->getStackId($inventory, $index);
+        $key = self::key($inventory, $index);
         $named = $slot->stackNetworkId;
 
+        // In one request a slot can be used again by its original ID or by the request ID.
+        if($named < 0 && $named === $this->requestId && isset($this->changes[$key])){
+            return $slot;
+        }
+
+        $expected = $this->changes[$key][3] ?? $this->inventoryManager->getStackId($inventory, $index);
+
         if($named < 0){
-            $named = $this->requestStacks[$named][self::key($inventory, $index)] ?? throw new UnexpectedValueException("Slot was not changed by request {$named}");
+            $named = $this->requestStacks[$named][$key] ?? null;
         }
 
         if($named !== $expected){
-            throw new UnexpectedValueException("Stack ID mismatch in container {$slot->containerId} slot {$slot->slot}: client {$named}, server {$expected}");
+            $this->resync[$key] = [$inventory, $index];
+            throw new UnexpectedValueException("Stack ID mismatch in container {$slot->containerId} slot {$slot->slot}: client {$slot->stackNetworkId}, server {$expected}");
         }
 
         return $slot;
@@ -927,16 +944,31 @@ class ItemStackRequestHandler{
         return $inventory->getItem($index);
     }
 
-    private function setItem(StackRequestSlot $slot, Item $item) : void{
+    private function getStackId(StackRequestSlot $slot) : int{
+        [$inventory, $index] = $this->resolve($slot);
+
+        return $this->inventoryManager->getStackId($inventory, $index);
+    }
+
+    private function setItem(StackRequestSlot $slot, Item $item, ?int $stackId = null) : void{
         [$inventory, $index] = $this->resolve($slot);
         $key = self::key($inventory, $index);
 
         if(!isset($this->changes[$key])){
-            $this->changes[$key] = [$inventory, $index, $inventory->getItem($index), $this->inventoryManager->getStackId($inventory, $index), $slot->containerId, $slot->slot];
+            $this->changes[$key] = [$inventory, $index, $inventory->getItem($index), $this->inventoryManager->getStackId($inventory, $index)];
         }
 
         $inventory->setItem($index, $item);
-        $this->requestStacks[$this->requestId][$key] = $this->inventoryManager->getStackId($inventory, $index);
+
+        if($stackId !== null){
+            $this->inventoryManager->setStackId($inventory, $index, $stackId);
+        }
+
+        $item = $inventory->getItem($index);
+        $stackId = $this->inventoryManager->getStackId($inventory, $index);
+        $this->requestStacks[$this->requestId][$key] = $stackId;
+        // The same inventory slot can be addressed through different client containers.
+        $this->responseSlots[$slot->containerId][$slot->slot] = [$slot->slot, $item->getCount(), $stackId, $item->getCustomName() ?? "", $item->getDamage()];
     }
 
     private function undo() : void{
@@ -946,27 +978,6 @@ class ItemStackRequestHandler{
         }
 
         unset($this->requestStacks[$this->requestId]);
-    }
-
-    /**
-     * @return array<int, list<array{int, int, int, string, int}>>
-     */
-    private function buildChanges() : array{
-        $containers = [];
-
-        foreach($this->changes as [$inventory, $index, , , $containerId, $clientSlot]){
-            $item = $inventory->getItem($index);
-
-            $containers[$containerId][] = [
-                $clientSlot,
-                $item->getCount(),
-                $this->inventoryManager->getStackId($inventory, $index),
-                $item->getCustomName() ?? "",
-                $item->getDamage()
-            ];
-        }
-
-        return $containers;
     }
 
     private static function key(Inventory $inventory, int $index) : string{

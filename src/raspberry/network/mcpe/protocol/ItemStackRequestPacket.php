@@ -106,7 +106,11 @@ class ItemStackRequestPacket implements Packet{
             case StackRequestAction::MINE_BLOCK:
                 $hotbarSlot = $reader->readVarInt();
                 $reader->readVarInt(); //durability the client predicts
-                $action->source = new StackRequestSlot(ContainerIds::INVENTORY, null, $hotbarSlot & 0xff, $reader->readInt());
+                if($hotbarSlot < 0){
+                    throw new UnexpectedValueException("Invalid mining hotbar slot {$hotbarSlot}");
+                }
+
+                $action->source = new StackRequestSlot(ContainerIds::HOTBAR, null, $hotbarSlot, $reader->readInt());
                 break;
 
             case StackRequestAction::CRAFT_RECIPE:

@@ -46,6 +46,8 @@ class InventoryTransactionPacket implements Packet{
     /** set for TYPE_RELEASE_ITEM: 0 let go (a bow), 1 finished eating or drinking */
     public ?int $releaseAction = null;
 
+    public ?int $releaseSlot = null;
+
     public static function getPacketId() : int{
         return ProtocolPacketIds::INVENTORY_TRANSACTION_PACKET;
     }
@@ -62,12 +64,13 @@ class InventoryTransactionPacket implements Packet{
         $this->useItem = null;
         $this->useItemOnEntity = null;
         $this->releaseAction = null;
+        $this->releaseSlot = null;
 
         match($this->type){
             self::TYPE_NORMAL, self::TYPE_MISMATCH => null,
             self::TYPE_USE_ITEM => $this->useItem = UseItemData::read($reader),
             self::TYPE_USE_ITEM_ON_ENTITY => $this->useItemOnEntity = UseItemOnEntityData::read($reader),
-            self::TYPE_RELEASE_ITEM => $this->releaseAction = self::readReleaseItem($reader),
+            self::TYPE_RELEASE_ITEM => $this->readReleaseItem($reader),
             default => throw new UnexpectedValueException("Unknown inventory transaction type {$this->type}")
         };
     }
@@ -112,13 +115,12 @@ class InventoryTransactionPacket implements Packet{
         return $actions;
     }
 
-    private static function readReleaseItem(BinaryReader $reader) : int{
-        $action = $reader->readVarInt();
-        $reader->readVarInt(); //hotbar slot
+    private function readReleaseItem(BinaryReader $reader) : void{
+        $this->releaseAction = $reader->readVarInt();
+        $this->releaseSlot = $reader->readVarInt();
         ItemStackSerializer::readInstance($reader);
         self::skipVector($reader); //head position
         $reader->readByte(); //hand
-        return $action;
     }
 
     private static function skipVector(BinaryReader $reader) : void{

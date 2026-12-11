@@ -26,6 +26,7 @@ use raspberry\event\entity\ProjectileLaunchEvent;
 use raspberry\event\player\PlayerItemUseEvent;
 use raspberry\event\player\PlayerItemConsumeEvent;
 
+use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\Inventory;
 
 use raspberry\item\Food;
@@ -122,6 +123,8 @@ class ItemUser{
     /** @var array{int, string, int, int}|null */
     private ?array $using = null;
 
+    private ?Item $consuming = null;
+
     private ?Item $chargedTrident = null;
 
     private ?Item $chargingCrossbow = null;
@@ -182,6 +185,7 @@ class ItemUser{
      * Stops the active item use without firing or consuming the held item.
      */
     public function cancelUse() : void{
+        $this->consuming = null;
         $this->chargedTrident = null;
         $this->chargingCrossbow = null;
 
@@ -255,12 +259,27 @@ class ItemUser{
     /**
      * @throws JsonException
      */
-    public function useInAir() : void{
+    public function useInAir(bool $simulationTick = false) : void{
         $player = $this->player;
-        $held = $player->getInventory()->getItemInHand();
+        $inventory = $player->getInventory();
+        $held = $inventory->getItemInHand();
         $id = $held->getId();
 
         if($player->isDead() || $held->isNull() || $player->getGameMode() === GameMode::SPECTATOR){
+            return;
+        }
+
+        $ticks = $this->getUseTicks($held);
+
+        // The next use-in-air packet confirms the active food or drink use.
+        if($this->consuming?->equals($held, false) && $this->using[0] === $inventory->getHeldSlot()){
+            $this->release(self::CONSUME);
+            return;
+        }
+
+        $armorSlot = ArmorInventory::getSlotFor($id);
+
+        if($simulationTick && ($armorSlot !== null || $ticks !== null || $id === ItemIds::CROSSBOW || $id === ItemIds::CARROT_ON_A_STICK || $id === ItemIds::EMPTY_MAP)){
             return;
         }
 
@@ -269,6 +288,11 @@ class ItemUser{
 
         if($event->isCancelled()){
             $player->getNetworkSession()->resendHeldItem();
+            return;
+        }
+
+        if($armorSlot !== null){
+            $this->equipArmor($held, $armorSlot);
             return;
         }
 
@@ -344,11 +368,13 @@ class ItemUser{
             return;
         }
 
-        $ticks = $this->getUseTicks($held);
-
         if($ticks !== null){
-            $this->using = [$player->getInventory()->getHeldSlot(), $id, $this->getTick(), $ticks];
+            $this->using = [$inventory->getHeldSlot(), $id, $this->getTick(), $ticks];
+            $this->consuming = clone $held;
             $player->onUsingItemChanged();
+        }elseif(!$simulationTick && Food::get($id) !== null){
+            $player->getNetworkSession()->resendHeldItem();
+            $player->getNetworkSession()->sendAttributes();
         }
     }
 
@@ -358,6 +384,7 @@ class ItemUser{
      */
     public function release(int $action) : void{
         $using = $this->using;
+        $consuming = $this->consuming;
         $chargedTrident = $this->chargedTrident;
         $chargingCrossbow = $this->chargingCrossbow;
         $this->cancelUse();
@@ -397,27 +424,53 @@ class ItemUser{
             return;
         }
 
-        if($action !== self::CONSUME || $using === null || $using[1] === ItemIds::GOAT_HORN || $using[1] === ItemIds::SPYGLASS){
+        if($action !== self::CONSUME || $using === null || $consuming === null){
             return;
         }
 
-        $held = $this->player->getInventory()->getItemInHand();
-        [$slot, $id, $start, $ticks] = $using;
+        $inventory = $player->getInventory();
+        $held = $inventory->getItemInHand();
+        $slot = $using[0];
 
-        if($this->player->isDead() || $this->player->getInventory()->getHeldSlot() !== $slot || $held->getId() !== $id || $this->getTick() - $start < $ticks - self::TICK_TOLERANCE){
-            $this->player->getNetworkSession()->getInventoryManager()?->sendSlot($this->player->getInventory(), $this->player->getInventory()->getHeldSlot());
+        if(!$player->isDead() && $player->getGameMode()->allowsInteraction() && $inventory->getHeldSlot() === $slot &&
+            $consuming->equals($held, false) && $this->getUseTicks($held) !== null){
+            $event = new PlayerItemConsumeEvent($player, $held);
+            $event->call();
+
+            if(!$event->isCancelled() && $inventory->getHeldSlot() === $slot && $held->equals($inventory->getItem($slot))){
+                $this->consume($held);
+                return;
+            }
+        }
+
+        $player->getNetworkSession()->resendHeldItem();
+        $player->getNetworkSession()->sendAttributes();
+    }
+
+    private function equipArmor(Item $held, int $slot) : void{
+        $player = $this->player;
+        $inventory = $player->getInventory();
+        $armor = $player->getArmorInventory();
+        $worn = $armor->getItem($slot);
+
+        if(!$inventory->getItemInHand()->equals($held) || (!$player->getGameMode()->hasInstantBuild() && $worn->getEnchantmentLevel(Enchantment::BINDING) > 0)){
+            $player->getNetworkSession()->resendHeldItem();
+            $player->getNetworkSession()->getInventoryManager()?->sendSlot($armor, $slot);
             return;
         }
 
-        $event = new PlayerItemConsumeEvent($this->player, $held);
-        $event->call();
+        $this->cancelUse();
+        $remainder = clone $held;
+        $armor->setItem($slot, $remainder->pop());
+        $inventory->setItemInHand($worn->isNull() ? $remainder : $worn);
 
-        if($event->isCancelled()){
-            $this->player->getNetworkSession()->resendHeldItem();
-            return;
+        if(!$worn->isNull() && !$remainder->isNull()){
+            foreach($inventory->addItem($remainder) as $left){
+                $player->dropItem($left);
+            }
         }
 
-        $this->consume($held);
+        $this->playSound($held->getId() === ItemIds::ELYTRA ? LevelSoundEvent::ARMOR_EQUIP_ELYTRA : LevelSoundEvent::ARMOR_EQUIP_GENERIC);
     }
 
     /**
@@ -448,27 +501,39 @@ class ItemUser{
         $player = $this->player;
         $effects = $player->getEffects();
         $id = $held->getId();
-        $leftover = null;
+        $food = Food::get($id);
+        $leftover = match($id){
+            ItemIds::POTION => ItemIds::GLASS_BOTTLE,
+            ItemIds::MILK_BUCKET => ItemIds::BUCKET,
+            default => $food?->getConvertsTo()
+        };
+
+        if(!$player->getGameMode()->hasInstantBuild()){
+            $inventory = $player->getInventory();
+
+            if($held->getCount() > 1){
+                $inventory->setItemInHand((clone $held)->setCount($held->getCount() - 1));
+
+                if($leftover !== null){
+                    foreach($inventory->addItem(new Item($leftover)) as $left){
+                        $player->dropItem($left);
+                    }
+                }
+            }else{
+                $inventory->setItemInHand($leftover === null ? Item::air() : new Item($leftover));
+            }
+        }
 
         if($id === ItemIds::POTION){
             foreach(Potion::getEffects($held->getMeta()) as $effect){
                 $effects->add($effect);
             }
-
-            $leftover = ItemIds::GLASS_BOTTLE;
         }elseif($id === ItemIds::MILK_BUCKET){
             $effects->clear();
-            $leftover = ItemIds::BUCKET;
         }elseif($id === ItemIds::OMINOUS_BOTTLE){
             $effects->add(new EffectInstance(Effect::BAD_OMEN, self::BAD_OMEN_TICKS, min($held->getMeta(), 4)));
             $this->playSound(LevelSoundEvent::APPLY_EFFECT_BAD_OMEN);
-        }else{
-            $food = Food::get($id);
-
-            if($food === null){
-                return;
-            }
-
+        }elseif($food !== null){
             $player->setFood(min($player->getFood() + $food->getNutrition(), Player::MAX_FOOD));
             $player->setSaturation(min($player->getSaturation() + $food->getSaturation(), (float) $player->getFood()));
 
@@ -489,24 +554,7 @@ class ItemUser{
                 $this->chorusTeleport();
             }
 
-            $leftover = $food->getConvertsTo();
             $this->playSound(LevelSoundEvent::BURP);
-        }
-
-        if($player->getGameMode()->hasInstantBuild()){
-            return;
-        }
-
-        if($held->getCount() > 1){
-            $player->getInventory()->setItemInHand((clone $held)->setCount($held->getCount() - 1));
-
-            if($leftover !== null){
-                foreach($player->getInventory()->addItem(new Item($leftover)) as $left){
-                    $player->dropItem($left);
-                }
-            }
-        }else{
-            $player->getInventory()->setItemInHand($leftover === null ? Item::air() : new Item($leftover));
         }
     }
 

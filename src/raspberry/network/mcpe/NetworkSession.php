@@ -295,6 +295,8 @@ class NetworkSession{
 
     private int $lastInputTick = 0;
 
+    private ?float $lastMovementSpeed = null;
+
     private int $lastOffhandSwapTick = -1;
 
     /** the client says it glides with an elytra */
@@ -915,16 +917,24 @@ class NetworkSession{
             return;
         }
 
-        $this->sendDataPacket(UpdateAttributesPacket::create($player->getId(), [
+        $attributes = [
             new Attribute(Attribute::HEALTH, 0.0, $player->getMaxHealth(), (float) ceil($player->getHealth()), 20.0),
             new Attribute(Attribute::ABSORPTION, 0.0, PHP_FLOAT_MAX, (float) ceil($player->getAbsorption()), 0.0),
-            new Attribute(Attribute::MOVEMENT_SPEED, 0.0, PHP_FLOAT_MAX, $player->getMovementSpeed(), Player::DEFAULT_MOVEMENT_SPEED),
             new Attribute(Attribute::HUNGER, 0.0, Player::MAX_FOOD, $player->getFood(), Player::MAX_FOOD),
             new Attribute(Attribute::SATURATION, 0.0, Player::MAX_FOOD, $player->getSaturation(), Player::DEFAULT_SATURATION),
             new Attribute(Attribute::EXHAUSTION, 0.0, 5.0, $player->getExhaustion(), 0.0),
             new Attribute(Attribute::EXPERIENCE, 0.0, 1.0, $player->getXpProgress(), 0.0),
             new Attribute(Attribute::EXPERIENCE_LEVEL, 0.0, Player::MAX_XP_LEVEL, $player->getXpLevel(), 0.0)
-        ], $this->server->getCurrentTick()));
+        ];
+        $speed = $player->getMovementSpeed();
+
+        // The client applies its sprint modifier to this attribute.
+        if($speed !== $this->lastMovementSpeed){
+            $attributes[] = new Attribute(Attribute::MOVEMENT_SPEED, 0.0, PHP_FLOAT_MAX, $speed, Player::DEFAULT_MOVEMENT_SPEED);
+            $this->lastMovementSpeed = $speed;
+        }
+
+        $this->sendDataPacket(UpdateAttributesPacket::create($player->getId(), $attributes, $this->server->getCurrentTick()));
     }
 
     public function sendAvailableCommands() : void{
@@ -1458,6 +1468,7 @@ class NetworkSession{
         $eyes = $player->getEyePosition();
 
         $this->sendDataPacket(RespawnPacket::create($eyes->x, $eyes->y, $eyes->z, RespawnPacket::STATE_READY_TO_SPAWN, $player->getId()));
+        $this->lastMovementSpeed = null;
         $this->sendAttributes();
         $this->sendAbilities();
         $this->sendOwnMetadata();
@@ -1516,6 +1527,9 @@ class NetworkSession{
         $metadata->setByte(EntityMetadata::KEY_COLOR_INDEX, 0);
 
         if($human instanceof Player){
+            $metadata->setFlag(EntityMetadata::FLAG_SNEAKING, $human->isSneaking());
+            $metadata->setFlag(EntityMetadata::FLAG_SPRINTING, $human->isSprinting());
+            $metadata->setFlag(EntityMetadata::FLAG_SWIMMING, $human->isSwimming());
             $metadata->setString(EntityMetadata::KEY_INTERACT_TEXT, $human->getInteractText());
         }
 
@@ -1530,23 +1544,32 @@ class NetworkSession{
             return;
         }
 
-        if($packet->windowId !== InventoryContentPacket::WINDOW_INVENTORY || $packet->hotbarSlot >= PlayerInventory::HOTBAR_SIZE){
-            return;
+        if($packet->windowId === InventoryContentPacket::WINDOW_INVENTORY){
+            $this->selectHotbarSlot($player, $packet->hotbarSlot);
+        }
+    }
+
+    private function selectHotbarSlot(Player $player, int $slot) : bool{
+        $inventory = $player->getInventory();
+        if($slot < 0 || $slot >= PlayerInventory::HOTBAR_SIZE){
+            return false;
         }
 
-        if($packet->hotbarSlot === $player->getInventory()->getHeldSlot()){
-            return;
+        if($slot === $inventory->getHeldSlot()){
+            return true;
         }
 
-        $event = new PlayerItemHeldEvent($player, $packet->hotbarSlot, $player->getInventory()->getItem($packet->hotbarSlot));
+        $event = new PlayerItemHeldEvent($player, $slot, $inventory->getItem($slot));
         $event->call();
 
         if($event->isCancelled()){
-            $this->sendDataPacket(PlayerHotbarPacket::create($player->getInventory()->getHeldSlot()));
-            return;
+            $this->sendDataPacket(PlayerHotbarPacket::create($inventory->getHeldSlot()));
+            return false;
         }
 
-        $player->getInventory()->setHeldSlot($packet->hotbarSlot);
+        $player->getItemUser()->cancelUse();
+        $inventory->setHeldSlot($slot);
+        return true;
     }
 
     private function handlePlayerAction(PlayerActionPacket $packet) : void{
@@ -1671,32 +1694,48 @@ class NetworkSession{
         }
 
         if($packet->type === InventoryTransactionPacket::TYPE_NORMAL){
-            try{
-                $this->handleHotbarDrop($player, $packet->actions);
-            }catch(UnexpectedValueException $exception){
-                $this->server->getLogger()->debug("Rejected item drop of {$player->getName()}: " . $exception->getMessage());
-                $manager->sendAll();
+            if($packet->actions !== []){
+                try{
+                    $this->handleHotbarDrop($player, $packet->actions);
+                }catch(UnexpectedValueException $exception){
+                    $this->server->getLogger()->debug("Rejected item drop of {$player->getName()}: " . $exception->getMessage());
+
+                    foreach($packet->actions as $action){
+                        if($action->sourceType === TransactionAction::SOURCE_CONTAINER && $action->windowId === InventoryContentPacket::WINDOW_INVENTORY && $action->slot < PlayerInventory::SIZE){
+                            $manager->sendSlot($player->getInventory(), $action->slot);
+                        }
+                    }
+                }
             }
         }elseif($packet->type === InventoryTransactionPacket::TYPE_MISMATCH){
             $manager->sendAll();
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_BLOCK){
             $player->getBlockPlacer()->useItemOn($packet->useItem);
         }elseif($packet->useItem !== null && $packet->useItem->action === UseItemData::ACTION_CLICK_AIR){
-            $held = $player->getInventory()->getItemInHand()->getId();
-
-            if($packet->useItem->triggerType !== UseItemData::TRIGGER_SIMULATION_TICK || ($held !== ItemIds::CROSSBOW && $held !== ItemIds::CARROT_ON_A_STICK && $held !== ItemIds::EMPTY_MAP)){
-                $player->getItemUser()->useInAir();
+            if($this->selectHotbarSlot($player, $packet->useItem->hotbarSlot)){
+                $player->getItemUser()->useInAir($packet->useItem->triggerType === UseItemData::TRIGGER_SIMULATION_TICK);
             }
         }elseif($packet->releaseAction !== null){
-            $player->getItemUser()->release($packet->releaseAction);
+            if($packet->releaseSlot === $player->getInventory()->getHeldSlot()){
+                $player->getItemUser()->release($packet->releaseAction);
+            }
         }elseif($packet->useItemOnEntity !== null){
             $this->handleUseItemOnEntity($player, $packet->useItemOnEntity);
         }
 
-        foreach($packet->legacySlots as $containerId => $slots){
+        $this->syncLegacySlots($player, $manager, $packet->legacySlots);
+    }
+
+    /**
+     * @param array<int, list<int>> $legacySlots
+     */
+    private function syncLegacySlots(Player $player, InventoryManager $manager, array $legacySlots) : void{
+        foreach($legacySlots as $containerId => $slots){
             foreach($slots as $slot){
                 if($containerId === ContainerIds::OFFHAND){
                     $manager->sendSlot($player->getOffHandInventory(), 0);
+                }elseif($containerId === ContainerIds::ARMOR && $slot < $player->getArmorInventory()->getSize()){
+                    $manager->sendSlot($player->getArmorInventory(), $slot);
                 }elseif($slot < PlayerInventory::SIZE && ($containerId === ContainerIds::INVENTORY || $containerId === ContainerIds::HOTBAR || $containerId === ContainerIds::COMBINED_HOTBAR_AND_INVENTORY)){
                     $manager->sendSlot($player->getInventory(), $slot);
                 }
@@ -2156,6 +2195,7 @@ class NetworkSession{
             $status->status = PlayStatusPacket::PLAYER_SPAWN;
 
             $this->sendAbilities();
+            $this->lastMovementSpeed = null;
             $this->sendAttributes();
             $this->sendOwnMetadata();
             $this->sendSpawnPositions();
@@ -2345,6 +2385,14 @@ class NetworkSession{
                 $breaker->finish($interaction->x, $interaction->y, $interaction->z);
             }elseif($interaction->action === UseItemData::ACTION_CLICK_BLOCK){
                 $player->getBlockPlacer()->useItemOn($interaction);
+            }elseif($interaction->action === UseItemData::ACTION_CLICK_AIR){
+                if($this->selectHotbarSlot($player, $interaction->hotbarSlot)){
+                    $player->getItemUser()->useInAir($interaction->triggerType === UseItemData::TRIGGER_SIMULATION_TICK);
+                }
+            }
+
+            if($this->inventoryManager !== null){
+                $this->syncLegacySlots($player, $this->inventoryManager, $packet->legacySlots);
             }
         }
 
