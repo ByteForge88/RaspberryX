@@ -67,7 +67,9 @@ use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
 use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
-use raspberry\network\mcpe\protocol\SetPlayerGameTypePacket;
+use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
+use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
+use raspberry\network\mcpe\protocol\UpdateClientOptionsPacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\AnvilDamagePacket;
@@ -157,6 +159,7 @@ use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\player\GameMode;
+use raspberry\player\GraphicsMode;
 use raspberry\player\Achievements;
 use raspberry\player\Player;
 use raspberry\player\MovementCheck;
@@ -527,6 +530,15 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::UPDATE_CLIENT_OPTIONS_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME &&
+                    $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, UpdateClientOptionsPacket::class);
+                    $mode = $packet->graphicsMode === null ? null : GraphicsMode::tryFrom($packet->graphicsMode);
+                    $this->player->updateClientOptions($mode, $packet->filterProfanity);
+                }
+                return;
+
             case ProtocolPacketIds::SET_PLAYER_INVENTORY_OPTIONS_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
                     $packet = $this->decode($buffer, SetPlayerInventoryOptionsPacket::class);
@@ -887,7 +899,8 @@ class NetworkSession{
 
     public function sendGameMode() : void{
         if($this->player !== null){
-            $this->sendDataPacket(SetPlayerGameTypePacket::create($this->player->getGameMode()->value));
+            $this->sendDataPacket(new UpdatePlayerGameTypePacket($this->player->getGameMode()->value,
+                $this->player->getId(), $this->lastInputTick));
             $this->sendAbilities();
         }
     }
@@ -997,12 +1010,13 @@ class NetworkSession{
     }
 
     public function sendAvailableCommands() : void{
-        if($this->player === null){
+        $this->commandSoftEnums = [];
+
+        if($this->player === null || !$this->player->areCommandsEnabled()){
             return;
         }
 
         $packet = CommandDataAdapter::createAvailableCommands($this->server->getCommandMap(), $this->player);
-        $this->commandSoftEnums = [];
 
         foreach($packet->softEnums as $enum){
             $this->commandSoftEnums[$enum->name] = true;
@@ -1972,7 +1986,7 @@ class NetworkSession{
     private function handleCommandRequest(CommandRequestPacket $packet) : void{
         $player = $this->player;
 
-        if($player === null || $this->state !== self::STATE_IN_GAME){
+        if($player === null || $this->state !== self::STATE_IN_GAME || !$player->areCommandsEnabled()){
             return;
         }
 
@@ -2230,6 +2244,7 @@ class NetworkSession{
         $startGame->actorRuntimeId = $this->player->getId();
         $startGame->playerGameMode = $this->player->getGameMode()->value;
         $startGame->worldGameMode = $this->server->getDefaultGameMode()->value;
+        $startGame->commandsEnabled = $this->player->areCommandsEnabled();
         $this->bedrockAchievementsEnabled = !$this->server->isCheatsAllowed() && $this->player->getGameMode() === GameMode::SURVIVAL;
         $startGame->achievementsDisabled = !$this->bedrockAchievementsEnabled;
         $startGame->x = $eyes->x;
@@ -2278,6 +2293,7 @@ class NetworkSession{
             $status = new PlayStatusPacket();
             $status->status = PlayStatusPacket::PLAYER_SPAWN;
 
+            $this->sendDataPacket(new SetCommandsEnabledPacket($this->player?->areCommandsEnabled() ?? true));
             $this->sendAbilities();
             $this->player?->sendCameraPresets();
             $this->lastMovementSpeed = null;

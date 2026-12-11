@@ -74,6 +74,9 @@ use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
 use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
 use raspberry\network\mcpe\protocol\SetPlayerGameTypePacket;
+use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
+use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
+use raspberry\network\mcpe\protocol\UpdateClientOptionsPacket;
 use raspberry\network\mcpe\protocol\UpdateAbilitiesPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
@@ -1148,6 +1151,9 @@ class Server{
             CommandOutputPacket::class,
             UpdateSoftEnumPacket::class,
             SetPlayerGameTypePacket::class,
+            UpdatePlayerGameTypePacket::class,
+            SetCommandsEnabledPacket::class,
+            UpdateClientOptionsPacket::class,
             UpdateAbilitiesPacket::class,
             UpdateAttributesPacket::class,
             SetActorDataPacket::class,

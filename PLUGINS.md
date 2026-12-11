@@ -152,7 +152,7 @@ $this->getServer()->getPluginManager()->registerEvent(PlayerJoinEvent::class, fu
 - **block**: BlockBreakEvent, BlockBurnEvent, BlockChangeEvent, BlockDetachEvent, BlockFadeEvent, BlockFallEvent, BlockFormEvent, BlockGrowEvent, BlockIgniteEvent, BlockPlaceEvent, BlockSpreadEvent, LeavesDecayEvent, SignChangeEvent, StructureGrowEvent
 - **entity**: EntityBlockChangeEvent, EntityCombustEvent, EntityDamageEvent, EntityDeathEvent, EntityDespawnEvent, EntityEffectAddEvent, EntityEffectRemoveEvent, EntityRegainHealthEvent, EntityShootBowEvent, EntitySpawnEvent, EntityTeleportEvent, EntityTrampleFarmlandEvent, ExplosionPrimeEvent, ItemSpawnEvent, ProjectileLaunchEvent
 - **inventory**: CraftItemEvent, FurnaceBurnEvent, FurnaceSmeltEvent, InventoryCloseEvent, InventoryOpenEvent, InventoryTransactionEvent
-- **player**: PlayerBedEnterEvent, PlayerBedLeaveEvent, PlayerBucketEmptyEvent, PlayerBucketFillEvent, PlayerChatEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerEmoteEvent, PlayerExhaustEvent, PlayerExperienceChangeEvent, PlayerGameModeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerItemHeldEvent, PlayerItemUseEvent, PlayerJoinEvent, PlayerJumpEvent, PlayerKickEvent, PlayerLoginEvent, PlayerMoveEvent, PlayerPickupItemEvent, PlayerPreLoginEvent, PlayerQuitEvent, PlayerRespawnEvent, PlayerToggleFlightEvent, PlayerToggleGlideEvent, PlayerToggleSneakEvent, PlayerToggleSprintEvent, PlayerToggleSwimEvent
+- **player**: PlayerBedEnterEvent, PlayerBedLeaveEvent, PlayerBucketEmptyEvent, PlayerBucketFillEvent, PlayerChatEvent, PlayerClientOptionsChangeEvent, PlayerCommandEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerEmoteEvent, PlayerExhaustEvent, PlayerExperienceChangeEvent, PlayerGameModeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerItemHeldEvent, PlayerItemUseEvent, PlayerJoinEvent, PlayerJumpEvent, PlayerKickEvent, PlayerLoginEvent, PlayerMoveEvent, PlayerPickupItemEvent, PlayerPreLoginEvent, PlayerQuitEvent, PlayerRespawnEvent, PlayerToggleFlightEvent, PlayerToggleGlideEvent, PlayerToggleSneakEvent, PlayerToggleSprintEvent, PlayerToggleSwimEvent
 - **plugin**: PluginEnableEvent, PluginDisableEvent
 - **server**: DataPacketReceiveEvent, DataPacketSendEvent, ServerCommandEvent
 - **world**: ChunkLoadEvent, ChunkUnloadEvent, ExplosionEvent, LightningStrikeEvent, SpawnChangeEvent, WeatherChangeEvent, WorldLoadEvent, WorldSaveEvent, WorldUnloadEvent
@@ -424,6 +424,12 @@ Call `Player::setInputLocks(UpdateClientInputLocksPacket::CAMERA | UpdateClientI
 Use `Player::setControlScheme(ClientboundControlSchemeSetPacket::CAMERA_RELATIVE_STRAFE)` for camera-relative movement. `getControlScheme()` returns the session's selected scheme. Pass `ClientboundControlSchemeSetPacket::LOCKED_PLAYER_RELATIVE_STRAFE` to restore Bedrock's default.
 
 Use `Entity::playAnimation("animation.creeper.swelling")` to start an animation available on the Bedrock client. Viewers of the entity receive the animation, and a player entity also receives its own animation. Optional arguments set the next state, blend-out time, stop expression, controller and MoLang version.
+
+## Player session settings
+
+Call `Player::setCommandsEnabled(false)` to disable slash commands for that client's session. Call it with `true` to restore the player's permission-filtered suggestions. `areCommandsEnabled()` reads the session flag. A plugin can set it in `PlayerLoginEvent` for the initial join.
+
+Use `Player::getGraphicsMode()` and `getFilterProfanity()` to read client preferences. The graphics modes are in `raspberry\player\GraphicsMode`. A missing preference is `null`. `PlayerClientOptionsChangeEvent` exposes the previous and current values when the client reports a change. The profanity preference describes the client's settings.
 
 ## Achievements and emotes
 

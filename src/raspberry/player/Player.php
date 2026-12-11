@@ -24,6 +24,7 @@ use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\player\PlayerBedEnterEvent;
 use raspberry\event\player\PlayerBedLeaveEvent;
+use raspberry\event\player\PlayerClientOptionsChangeEvent;
 use raspberry\event\player\PlayerDeathEvent;
 use raspberry\event\player\PlayerEmoteEvent;
 use raspberry\event\player\PlayerExhaustEvent;
@@ -102,6 +103,7 @@ use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
+use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
@@ -140,6 +142,7 @@ use function ceil;
 use function cos;
 use function deg2rad;
 use function floor;
+use function is_bool;
 use function is_finite;
 use function is_int;
 use function is_string;
@@ -245,6 +248,12 @@ class Player extends Human implements CommandSender{
     private ?int $inputLocks = null;
 
     private ?int $controlScheme = null;
+
+    private bool $commandsEnabled = true;
+
+    private ?GraphicsMode $graphicsMode = null;
+
+    private ?bool $filterProfanity = null;
 
     /**
      * @var array<string, CameraPreset>
@@ -372,6 +381,10 @@ class Player extends Human implements CommandSender{
         $this->forms = new FormManager($this);
         $this->cameraPresets = CameraPreset::defaults();
         $this->identity = $identity;
+        $graphicsMode = $identity->clientData->GraphicsMode ?? null;
+        $filterProfanity = $identity->clientData->FilterProfanity ?? null;
+        $this->graphicsMode = is_int($graphicsMode) ? GraphicsMode::tryFrom($graphicsMode) : null;
+        $this->filterProfanity = is_bool($filterProfanity) ? $filterProfanity : null;
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying();
         $this->firstPlayed = (int) (microtime(true) * 1000);
@@ -1010,6 +1023,61 @@ class Player extends Human implements CommandSender{
 
     public function getNetworkSession() : NetworkSession{
         return $this->session;
+    }
+
+    public function areCommandsEnabled() : bool{
+        return $this->commandsEnabled;
+    }
+
+    /**
+     * Enables or disables slash command requests from this player's client for this session.
+     */
+    public function setCommandsEnabled(bool $enabled) : void{
+        if($enabled === $this->commandsEnabled){
+            return;
+        }
+
+        $this->commandsEnabled = $enabled;
+
+        if($this->session->getState() >= NetworkSession::STATE_LOADING){
+            $this->session->sendDataPacket(new SetCommandsEnabledPacket($enabled));
+
+            if($this->session->getState() === NetworkSession::STATE_IN_GAME){
+                $this->session->sendAvailableCommands();
+            }
+        }
+    }
+
+    /**
+     * Returns the client's reported graphics mode, or null until known.
+     */
+    public function getGraphicsMode() : ?GraphicsMode{
+        return $this->graphicsMode;
+    }
+
+    /**
+     * Returns the client's reported profanity filter preference, or null until known.
+     */
+    public function getFilterProfanity() : ?bool{
+        return $this->filterProfanity;
+    }
+
+    /**
+     * @internal
+     */
+    public function updateClientOptions(?GraphicsMode $mode, ?bool $filterProfanity) : void{
+        $mode ??= $this->graphicsMode;
+        $filterProfanity ??= $this->filterProfanity;
+
+        if($mode === $this->graphicsMode && $filterProfanity === $this->filterProfanity){
+            return;
+        }
+
+        $oldMode = $this->graphicsMode;
+        $oldFilterProfanity = $this->filterProfanity;
+        $this->graphicsMode = $mode;
+        $this->filterProfanity = $filterProfanity;
+        (new PlayerClientOptionsChangeEvent($this, $oldMode, $oldFilterProfanity, $mode, $filterProfanity))->call();
     }
 
     public function getGameMode() : GameMode{
