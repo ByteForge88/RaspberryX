@@ -99,6 +99,8 @@ use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPacket;
+use raspberry\network\mcpe\protocol\CameraAimAssistPresetsPacket;
+use raspberry\network\mcpe\protocol\CameraSplinePacket;
 use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
@@ -118,6 +120,9 @@ use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\types\CameraPreset;
 use raspberry\network\mcpe\protocol\types\CameraAimAssist;
+use raspberry\network\mcpe\protocol\types\CameraAimAssistCategory;
+use raspberry\network\mcpe\protocol\types\CameraAimAssistPreset;
+use raspberry\network\mcpe\protocol\types\CameraSpline;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
@@ -277,6 +282,21 @@ class Player extends Human implements CommandSender{
      * @var array<string, CameraPreset>
      */
     private array $cameraPresets;
+
+    /**
+     * @var array<string, CameraAimAssistCategory>
+     */
+    private array $cameraAimAssistCategories = [];
+
+    /**
+     * @var array<string, CameraAimAssistPreset>
+     */
+    private array $cameraAimAssistPresets = [];
+
+    /**
+     * @var array<string, CameraSpline>
+     */
+    private array $cameraSplines = [];
 
     private string $activeCameraPreset = CameraPreset::FIRST_PERSON;
 
@@ -2795,6 +2815,80 @@ class Player extends Human implements CommandSender{
         if($this->controlScheme !== null){
             $this->session->sendDataPacket(ClientboundControlSchemeSetPacket::create($this->controlScheme));
         }
+    }
+
+    public function registerCameraAimAssistPreset(CameraAimAssistPreset $preset, CameraAimAssistCategory ...$categories) : void{
+        if(isset($this->cameraAimAssistPresets[$preset->name])){
+            throw new InvalidArgumentException("Duplicate camera aim-assist preset {$preset->name}");
+        }
+
+        $added = [];
+        foreach($categories as $category){
+            if(isset($this->cameraAimAssistCategories[$category->name]) || isset($added[$category->name])){
+                throw new InvalidArgumentException("Duplicate camera aim-assist category {$category->name}");
+            }
+            $added[$category->name] = $category;
+        }
+
+        foreach([$preset->defaultCategory, $preset->handCategory, ...array_values($preset->itemSettings)] as $name){
+            if($name !== null && !isset($this->cameraAimAssistCategories[$name]) && !isset($added[$name])){
+                throw new InvalidArgumentException("Unknown camera aim-assist category {$name}");
+            }
+        }
+
+        $this->cameraAimAssistCategories += $added;
+        $this->cameraAimAssistPresets[$preset->name] = $preset;
+
+        if($this->session->getState() >= NetworkSession::STATE_LOADING){
+            $this->session->sendDataPacket(new CameraAimAssistPresetsPacket(array_values($added), [$preset], CameraAimAssistPresetsPacket::ADD));
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function sendCameraAimAssistPresets() : void{
+        if($this->cameraAimAssistPresets !== []){
+            $this->session->sendDataPacket(new CameraAimAssistPresetsPacket(array_values($this->cameraAimAssistCategories), array_values($this->cameraAimAssistPresets), CameraAimAssistPresetsPacket::ADD));
+        }
+    }
+
+    public function registerCameraSpline(CameraSpline $spline) : void{
+        if(isset($this->cameraSplines[$spline->name])){
+            throw new InvalidArgumentException("Duplicate camera spline {$spline->name}");
+        }
+
+        $this->cameraSplines[$spline->name] = $spline;
+
+        if($this->session->getState() >= NetworkSession::STATE_LOADING){
+            $this->sendCameraSplines();
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function sendCameraSplines() : void{
+        if($this->cameraSplines !== []){
+            $this->session->sendDataPacket(new CameraSplinePacket(array_values($this->cameraSplines)));
+        }
+    }
+
+    public function playCameraSpline(string $name) : bool{
+        if(!isset($this->cameraSplines[$name]) || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->clearCameraAimAssist();
+
+        if($this->activeCameraPreset !== CameraPreset::FREE){
+            $this->setCamera(CameraPreset::FREE);
+        }
+
+        $packet = new CameraInstructionPacket;
+        $packet->splineName = $name;
+        $this->session->sendDataPacket($packet);
+        return true;
     }
 
     /**

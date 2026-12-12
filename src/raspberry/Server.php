@@ -68,6 +68,8 @@ use raspberry\network\mcpe\protocol\ShowProfilePacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPacket;
+use raspberry\network\mcpe\protocol\CameraAimAssistPresetsPacket;
+use raspberry\network\mcpe\protocol\CameraSplinePacket;
 use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
@@ -1169,6 +1171,8 @@ class Server{
             CameraInstructionPacket::class,
             CameraPresetsPacket::class,
             CameraAimAssistPacket::class,
+            CameraAimAssistPresetsPacket::class,
+            CameraSplinePacket::class,
             ClientCameraAimAssistPacket::class,
             CameraShakePacket::class,
             ClientboundDebugRendererPacket::class,

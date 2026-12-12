@@ -18,6 +18,7 @@ class CameraInstructionPacket implements Packet{
 
     public ?int $preset = null;
     public ?bool $clear = null;
+    public ?string $splineName = null;
     public ?Vector3 $position = null;
     public ?Vector3 $facing = null;
     public ?float $easeSeconds = null;
@@ -88,8 +89,17 @@ class CameraInstructionPacket implements Packet{
             self::writeFloats($writer, $this->fadeColor);
         }
 
-        // Target, remove target, FOV, spline, attach, detach.
-        $writer->writeBytes("\x00\x00\x00\x00\x00\x00");
+        $writer->writeBytes("\x00\x00\x00"); // Target, remove target, FOV.
+        $writer->writeBool($this->splineName !== null);
+
+        if($this->splineName !== null){
+            $writer->writeFloat(0.0);
+            $writer->writeBytes("\x00\x00\x00\x00"); // Type and empty curve, progress and rotation vectors.
+            $writer->writeString($this->splineName, 256);
+            $writer->writeBool(true); // Load a registered spline by name.
+        }
+
+        $writer->writeBytes("\x00\x00"); // Attach, detach.
     }
 
     public function decodePayload(BinaryReader $reader) : void{
@@ -121,8 +131,24 @@ class CameraInstructionPacket implements Packet{
         $this->fadeTimes = $this->fade ? self::readFloats($reader, 3) : null;
         $this->fadeColor = $this->fade ? self::readFloats($reader, 3) : null;
 
-        if($reader->readBytes(6) !== "\x00\x00\x00\x00\x00\x00"){
+        if($reader->readBytes(3) !== "\x00\x00\x00"){
             throw new UnexpectedValueException("Unsupported camera instruction");
+        }
+
+        $this->splineName = null;
+        if($reader->readBool()){
+            if($reader->readFloat() !== 0.0 || $reader->readBytes(4) !== "\x00\x00\x00\x00"){
+                throw new UnexpectedValueException("Expected a named camera spline");
+            }
+
+            $this->splineName = $reader->readString(256);
+            if(!$reader->readBool()){
+                throw new UnexpectedValueException("Expected a registered camera spline");
+            }
+        }
+
+        if($reader->readBytes(2) !== "\x00\x00"){
+            throw new UnexpectedValueException("Unsupported camera attachment instruction");
         }
     }
 

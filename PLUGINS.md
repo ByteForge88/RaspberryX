@@ -466,6 +466,10 @@ Use `Player::setCameraAimAssist(new CameraAimAssist(xAngle: 25.0, yAngle: 35.0, 
 
 To let the client opt into aim assist for a custom camera preset, pass `aimAssist: new CameraAimAssist(...)` to `CameraPreset`. The server uses the registered settings for the active camera preset or its parent. A plugin's explicit setting takes precedence. `CameraAimAssist` and `CameraAimAssistTargetMode` are in `raspberry\network\mcpe\protocol\types`. Leave `presetId` unset to use Bedrock's default targeting.
 
+To define custom targeting, pass a `CameraAimAssistPreset` and its `CameraAimAssistCategory` objects to `Player::registerCameraAimAssistPreset()`. Both types are in `raspberry\network\mcpe\protocol\types`. Use the registered preset's name as `CameraAimAssist::presetId`. Categories define targeting priorities from 0 to 100, and the preset chooses categories for held items and the empty hand. The server adds plugin presets to the client's existing registry. Once registered, a category can be referenced by another preset without passing it again.
+
+Register a reusable camera path with `Player::registerCameraSpline(new CameraSpline("myplugin:flyover", 4.0, [$start, $end]))`. Control points are `Vector3` values in world coordinates. Pass `CameraSplineType::LINEAR` for linear interpolation or use the default Catmull-Rom interpolation. Optional keyframes are lists of `[progress, seconds, easing]` or `[rotationVector, seconds, easing]`. Progress ranges from 0 to 1, and `null` uses the default easing. Call `Player::playCameraSpline("myplugin:flyover")` to switch to the free camera and start playback. Call `clearCamera()` to restore the normal view.
+
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
 
 Use `Player::playTrackedSound("random.orb")` to get a handle for a single sound on that player. Pass the handle and a `ClientboundUpdateSoundDataPacket` constant to `Player::updateTrackedSound()`. `SET_VOLUME`, `SET_PITCH` and `SEEK` take one value, with seek in seconds. `FADE` takes a duration in seconds followed by the target volume. `PAUSE`, `RESUME` and `STOP` just take the handle and update type.

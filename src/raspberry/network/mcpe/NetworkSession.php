@@ -794,7 +794,9 @@ class NetworkSession{
                 return;
 
             case ProtocolPacketIds::CAMERA_AIM_ASSIST_PACKET:
-                throw new UnexpectedValueException("Client sent a server-only camera aim-assist packet");
+            case ProtocolPacketIds::CAMERA_AIM_ASSIST_PRESETS_PACKET:
+            case ProtocolPacketIds::CAMERA_SPLINE_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only camera packet");
 
             case ProtocolPacketIds::SET_HEALTH_PACKET:
                 throw new UnexpectedValueException("Client sent SetHealthPacket");
@@ -2493,6 +2495,8 @@ class NetworkSession{
 
             $this->sendDataPacket(new SetCommandsEnabledPacket($this->player?->areCommandsEnabled() ?? true));
             $this->sendAbilities();
+            $this->player?->sendCameraAimAssistPresets();
+            $this->player?->sendCameraSplines();
             $this->player?->sendCameraPresets();
             $this->lastMovementSpeed = null;
             $this->sendAttributes();
