@@ -181,6 +181,7 @@ use raspberry\command\CommandMap;
 use raspberry\command\SimpleCommandMap;
 use raspberry\command\CommandFeedback;
 use raspberry\command\CommandSender;
+use raspberry\command\CommandWords;
 use raspberry\command\ConsoleCommandSender;
 
 use raspberry\command\defaults\DeopCommand;
@@ -282,12 +283,15 @@ use RuntimeException;
 use UnexpectedValueException;
 use InvalidArgumentException;
 
+use function array_sum;
 use function count;
 use function filter_var;
 use function function_exists;
 use function hrtime;
 use function is_dir;
+use function max;
 use function mb_strtolower;
+use function min;
 use function pcntl_async_signals;
 use function pcntl_signal;
 use function sprintf;
@@ -299,6 +303,7 @@ use function preg_split;
 use function random_int;
 use function strcmp;
 use function trim;
+use function ltrim;
 use function unpack;
 use function implode;
 use function sapi_windows_set_ctrl_handler;
@@ -331,6 +336,7 @@ class Server{
     ];
 
     private const int TICKS_PER_SECOND = 20;
+    private const int TICK_SAMPLES = 100;
 
     private string $dataPath;
 
@@ -349,6 +355,19 @@ class Server{
 
     private bool $running = false;
     private int $currentTick = 0;
+    private ?int $lastTickStartedAt = null;
+    private float $ticksPerSecond = self::TICKS_PER_SECOND;
+    private float $tickTime = 0.0;
+
+    /**
+     * @var array<int, int> Tick intervals in nanoseconds.
+     */
+    private array $tickIntervals = [];
+
+    /**
+     * @var array<int, float> Tick durations in milliseconds.
+     */
+    private array $tickTimes = [];
 
     private string $serverName = ServerInfo::NAME;
 
@@ -519,6 +538,7 @@ class Server{
         }
 
         if($this->accessControl->isEnabled() && !$this->operatorList->isOperator($identity->xuid) &&
+            !($identity->xuid !== "" && $this->operatorList->isPending($identity->username)) &&
             !$this->accessControl->isAllowed($identity->username, $identity->xuid)){
             return $this->language->translate("disconnect.allowlist");
         }
@@ -606,6 +626,8 @@ class Server{
      * @param bool $sendFeedback
      */
     public function dispatchCommand(CommandSender $sender, string $commandLine, bool $sendFeedback = true) : CommandFeedback{
+        $fromOperator = $sender === $this->consoleSender || ($sender instanceof Player && $sender->isOp());
+
         try{
             $feedback = $this->commandMap->dispatch($sender, $commandLine);
         }catch(Throwable $exception){
@@ -618,6 +640,23 @@ class Server{
 
         if($sendFeedback){
             $sender->sendCommandFeedback($feedback);
+        }
+
+        if($sender instanceof Player || $sender === $this->consoleSender){
+            $label = CommandWords::split(ltrim(trim($commandLine), "/"))[0] ?? "";
+
+            if($this->commandMap->getCommand($label) !== null){
+                $message = TextFormat::DARK_GRAY . "[{$sender->getName()}]" . TextFormat::RESET . " /" . TextFormat::clean($label);
+                $this->logger->info($message);
+
+                if($fromOperator && $feedback->getSuccessCount() > 0){
+                    foreach($this->getInGamePlayers() as $player){
+                        if($player->isOp()){
+                            $player->sendMessage($message);
+                        }
+                    }
+                }
+            }
         }
 
         return $feedback;
@@ -1126,6 +1165,37 @@ class Server{
 
     public function getCurrentTick() : int{
         return $this->currentTick;
+    }
+
+    public function getTicksPerSecond() : float{
+        return $this->ticksPerSecond;
+    }
+
+    public function getTicksPerSecondAverage() : float{
+        return $this->tickIntervals === [] ? $this->ticksPerSecond :
+            min(self::TICKS_PER_SECOND, 1e9 * count($this->tickIntervals) / array_sum($this->tickIntervals));
+    }
+
+    /**
+     * The latest completed tick's processing time in milliseconds.
+     */
+    public function getTickTime() : float{
+        return $this->tickTime;
+    }
+
+    public function getTickTimeAverage() : float{
+        return $this->tickTimes === [] ? 0.0 : array_sum($this->tickTimes) / count($this->tickTimes);
+    }
+
+    /**
+     * The percentage of the tick budget used. Values can exceed 100 under load.
+     */
+    public function getTickUsage() : float{
+        return $this->getTickTime() * self::TICKS_PER_SECOND / 10;
+    }
+
+    public function getTickUsageAverage() : float{
+        return $this->getTickTimeAverage() * self::TICKS_PER_SECOND / 10;
     }
 
     public function isRunning() : bool{
@@ -1756,6 +1826,7 @@ class Server{
     }
 
     private function tick() : void{
+        $startedAt = hrtime(true);
         ++$this->currentTick;
         Native::poll();
 
@@ -1784,6 +1855,20 @@ class Server{
         }
 
         $this->flushSessions();
+        $this->recordTick($startedAt, hrtime(true));
+    }
+
+    private function recordTick(int $startedAt, int $finishedAt) : void{
+        $duration = $finishedAt - $startedAt;
+        $interval = $this->lastTickStartedAt === null ?
+            max((int) (1e9 / self::TICKS_PER_SECOND), $duration) : max(1, $startedAt - $this->lastTickStartedAt);
+        $this->lastTickStartedAt = $startedAt;
+        $this->ticksPerSecond = min(self::TICKS_PER_SECOND, 1e9 / $interval);
+        $this->tickTime = $duration / 1e6;
+
+        $sample = $this->currentTick % self::TICK_SAMPLES;
+        $this->tickIntervals[$sample] = $interval;
+        $this->tickTimes[$sample] = $this->tickTime;
     }
 
     private function flushSessions() : void{

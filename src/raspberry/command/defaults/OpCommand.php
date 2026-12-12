@@ -9,9 +9,9 @@ use raspberry\command\CommandException;
 use raspberry\command\CommandSender;
 use raspberry\command\ParameterBuilder;
 
-use raspberry\command\argument\TargetArgument;
+use raspberry\command\argument\StringArgument;
 
-use raspberry\lang\Translation;
+use raspberry\player\AccessControl;
 
 use raspberry\Server;
 
@@ -23,26 +23,36 @@ class OpCommand extends CommandBuilder{
         $this->setPermission("raspberry.command.op");
 
         $builder = new ParameterBuilder(0);
-        $builder->addArgument(0, new TargetArgument("player", false, false));
+        $builder->addArgument(0, new StringArgument("name"));
         $this->addParameterBuilder($builder);
     }
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
-        $players = Server::getInstance()->getCommandMap()->selectPlayers($sender, $args["player"]);
+        $server = Server::getInstance();
+        $operators = $server->getOperatorList();
+        $name = AccessControl::normalizeName($args["name"]) ?? throw CommandException::text($this->text("command.access.invalidName"));
+        $player = $server->getSessionByExactName($name)?->getPlayer();
+        $xuid = $server->getKnownPlayerXuid($name) ?? $operators->getXuidByName($name);
 
-        if($players === []){
-            throw new CommandException("commands.generic.noTargetMatch");
+        if($operators->isPending($name) || ($xuid !== null && $operators->isOperator($xuid))){
+            $this->failure($this->text("commands.op.failed", [$name]));
+            return;
         }
 
-        foreach($players as $player){
-            if($player->isOp()){
-                $this->failure(new Translation("commands.op.failed", [$player->getName()]));
-                continue;
-            }
+        if($xuid === null || $xuid === ""){
+            $operators->addPending($name);
+            $this->success($this->text("command.op.pending", ["target" => $name]));
+            return;
+        }
 
+        if($player !== null){
             $player->setOp(true);
             $player->sendTranslation("%commands.op.message");
-            $this->success(new Translation("commands.op.success", [$player->getName()]));
+            $name = $player->getName();
+        }else{
+            $operators->add($xuid, $name);
         }
+
+        $this->success($this->text("command.op.granted", ["target" => $name]));
     }
 }

@@ -59,6 +59,13 @@ class BlockCollision{
         return str_ends_with($name, "_double_slab") || str_ends_with($name, "double_cut_copper_slab");
     }
 
+    public static function isPane(BlockState $block) : bool{
+        $name = $block->getName();
+
+        return $block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH) &&
+            (str_ends_with($name, "_bars") || str_ends_with($name, "glass_pane"));
+    }
+
     /**
      * Whether the block is a full cube you cannot see through: a player whose head is in one
      * suffocates, and one above a chest keeps its lid shut.
@@ -89,6 +96,9 @@ class BlockCollision{
             return Facing::axis($facing) === "z" ? [[0, 0, 12, 32, 48, 20]] : [[12, 0, 0, 20, 48, 32]];
         }
 
+        $height = 48;
+        $pane = self::isPane($block);
+
         if($block->hasProperty(BlockProperties::WALL_POST_BIT)){
             $boxes = $block->getProperty(BlockProperties::WALL_POST_BIT) ? [[8, 0, 8, 24, 48, 24]] : [];
             $min = 10;
@@ -97,10 +107,11 @@ class BlockCollision{
             $south = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_SOUTH) !== "none";
             $west = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_WEST) !== "none";
             $east = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_EAST) !== "none";
-        }elseif(str_ends_with($name, "_fence") && $block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH)){
-            $boxes = [[12, 0, 12, 20, 48, 20]];
-            $min = 12;
-            $max = 20;
+        }elseif($pane || (str_ends_with($name, "_fence") && $block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH))){
+            $height = $pane ? 32 : 48;
+            $min = $pane ? 14 : 12;
+            $max = 32 - $min;
+            $boxes = [[$min, 0, $min, $max, $height, $max]];
             $north = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH);
             $south = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_SOUTH);
             $west = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_WEST);
@@ -109,12 +120,20 @@ class BlockCollision{
             return null;
         }
 
+        $start = $min;
+        $end = $max;
+
+        if($pane && ($north || $south || $west || $east)){
+            $boxes = [];
+            $start = $end = 16;
+        }
+
         if($north || $south){
-            $boxes[] = [$min, 0, $north ? 0 : $min, $max, 48, $south ? 32 : $max];
+            $boxes[] = [$min, 0, $north ? 0 : $start, $max, $height, $south ? 32 : $end];
         }
 
         if($west || $east){
-            $boxes[] = [$west ? 0 : $min, 0, $min, $east ? 32 : $max, 48, $max];
+            $boxes[] = [$west ? 0 : $start, 0, $min, $east ? 32 : $end, $height, $max];
         }
 
         return $boxes !== [] ? $boxes : [[8, 0, 8, 24, 48, 24]];

@@ -223,7 +223,7 @@ abstract class Command{
         $message = $this->getPermissionMessage();
 
         if($message !== ""){
-            $feedback->add($message === null ? new Translation("commands.generic.error.permissions", [$this->getLabel()]) :
+            $feedback->add($message === null ? $this->text("command.permission.denied") :
                 str_replace("<permission>", $permission ?? $this->getPermission() ?? "", $message), false);
         }
     }
@@ -384,10 +384,12 @@ abstract class Command{
         $permission = "raspberry.command." . $this->getName();
 
         foreach($targets as $target){
-            if($sender->hasPermission($permission . ($sender === $target ? ".self" : ".other"))){
+            $targetPermission = $permission . ($sender === $target ? ".self" : ".other");
+
+            if($sender->hasPermission($targetPermission)){
                 $allowed[] = $target;
             }else{
-                $this->failure(new Translation("commands.generic.error.permissions", [$this->getLabel()]));
+                $this->addPermissionDeniedFeedback($this->getFeedback(), $targetPermission);
             }
         }
 

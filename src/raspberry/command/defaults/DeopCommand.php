@@ -9,13 +9,11 @@ use raspberry\command\CommandException;
 use raspberry\command\CommandSender;
 use raspberry\command\ParameterBuilder;
 
-use raspberry\command\argument\TargetArgument;
+use raspberry\command\argument\StringArgument;
 
-use raspberry\lang\Translation;
+use raspberry\player\AccessControl;
 
 use raspberry\Server;
-
-use function str_starts_with;
 
 class DeopCommand extends CommandBuilder{
 
@@ -25,38 +23,29 @@ class DeopCommand extends CommandBuilder{
         $this->setPermission("raspberry.command.deop");
 
         $builder = new ParameterBuilder(0);
-        $builder->addArgument(0, new TargetArgument("player", false, false));
+        $builder->addArgument(0, new StringArgument("name"));
         $this->addParameterBuilder($builder);
     }
 
     public function onSent(CommandSender $sender, string $label, array $args) : void{
         $server = Server::getInstance();
-        $target = $args["player"];
-        $players = $server->getCommandMap()->selectPlayers($sender, $target);
+        $operators = $server->getOperatorList();
+        $name = AccessControl::normalizeName($args["name"]) ?? throw CommandException::text($this->text("command.access.invalidName"));
+        $player = $server->getSessionByExactName($name)?->getPlayer();
+        $xuid = $player?->getXuid() ?? $operators->getXuidByName($name) ?? $server->getKnownPlayerXuid($name);
+        $pending = $operators->removePending($name);
 
-        if($players === [] && !str_starts_with($target, "@")){
-            $operators = $server->getOperatorList();
-            $xuid = $operators->getXuidByName($target) ?? throw new CommandException("commands.deop.failed", [$target]);
-            $name = $operators->getAll()[$xuid];
-
+        if($player !== null && $player->isOp()){
+            $player->setOp(false);
+            $player->sendTranslation("%commands.deop.message");
+            $name = $player->getName();
+        }elseif($xuid !== null && $operators->isOperator($xuid)){
             $operators->remove($xuid);
-            $this->success(new Translation("commands.deop.success", [$name]));
+        }elseif(!$pending){
+            $this->failure($this->text("commands.deop.failed", [$name]));
             return;
         }
 
-        if($players === []){
-            throw new CommandException("commands.generic.noTargetMatch");
-        }
-
-        foreach($players as $player){
-            if(!$player->isOp()){
-                $this->failure(new Translation("commands.deop.failed", [$player->getName()]));
-                continue;
-            }
-
-            $player->setOp(false);
-            $player->sendTranslation("%commands.deop.message");
-            $this->success(new Translation("commands.deop.success", [$player->getName()]));
-        }
+        $this->success($this->text("command.op.revoked", ["target" => $name]));
     }
 }

@@ -1317,7 +1317,7 @@ class Player extends Human implements CommandSender{
             }
         }
 
-        $this->wake();
+        $this->leaveBed(false);
 
         parent::doTeleport($position, $yaw, $pitch, $world);
         $this->fallDistance = 0.0;
@@ -1420,7 +1420,7 @@ class Player extends Human implements CommandSender{
     }
 
     public function sleep(Vector3 $bed) : bool{
-        $this->wake();
+        $this->leaveBed(false);
 
         $bed = new Vector3($bed->getFloorX(), $bed->getFloorY(), $bed->getFloorZ());
         $event = new PlayerBedEnterEvent($this, $bed);
@@ -1446,6 +1446,10 @@ class Player extends Human implements CommandSender{
     }
 
     public function wake() : void{
+        $this->leaveBed(true);
+    }
+
+    private function leaveBed(bool $standUp) : void{
         $bed = $this->sleepingAt;
 
         if($bed === null){
@@ -1465,6 +1469,19 @@ class Player extends Human implements CommandSender{
         }
 
         $this->broadcastEffectVisuals();
+
+        if($standUp){
+            $position = Beds::findStandUpSpot($this->world, $bed->getFloorX(), $bed->getFloorY(), $bed->getFloorZ());
+
+            if($position !== null){
+                $this->move($position, $this->yaw, $this->pitch);
+
+                if($this->spawned){
+                    $this->session->onTeleport(false);
+                }
+            }
+        }
+
         $this->movementCheck?->reset();
 
         new PlayerBedLeaveEvent($this, $bed)->call();
@@ -1629,7 +1646,7 @@ class Player extends Human implements CommandSender{
         $this->lastDeathWorldName = $this->world->getOverworld()->getName();
         $this->lastDeathDimension = $this->world->getDimension();
 
-        $this->wake();
+        $this->leaveBed(false);
         $this->dismountVehicle();
         $this->deathCause = null;
         $this->dead = true;
@@ -1730,7 +1747,7 @@ class Player extends Human implements CommandSender{
      * Whether the player's eyes are inside a full block (spectators fly through blocks).
      */
     public function isHeadInBlock() : bool{
-        if(!$this->gameMode->hasCollision()){
+        if($this->sleepingAt !== null || !$this->gameMode->hasCollision()){
             return false;
         }
 
@@ -3451,7 +3468,7 @@ class Player extends Human implements CommandSender{
         $this->registeredAudioContent = [];
         $this->updateCursorItemDrag(false);
         $this->clearPermissionAttachments();
-        $this->wake();
+        $this->leaveBed(false);
         $this->vehicle?->removePassenger($this, null, true);
 
         foreach($this->world->getEntities() as $entity){

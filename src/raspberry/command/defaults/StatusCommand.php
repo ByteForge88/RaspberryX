@@ -29,6 +29,8 @@ class StatusCommand extends CommandBuilder{
             "max" => $server->getMaxPlayers(),
             "worlds" => count($server->getWorldManager()->getWorlds()),
             "uptime" => $server->getUptime(),
+            "tps" => sprintf("%.2f", $server->getTicksPerSecondAverage()),
+            "mspt" => sprintf("%.2f", $server->getTickTimeAverage()),
             "memory" => sprintf("%.1f", memory_get_usage(true) / 1048576)
         ]));
     }

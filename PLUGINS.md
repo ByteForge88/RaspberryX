@@ -319,6 +319,7 @@ Use `new ClosureTask(fn() => ...)` for small stuff, or extend `Task` and put you
 | Task | API |
 | --- | --- |
 | Find players or run commands | `Server::getOnlinePlayers()`, `getPlayerByPrefix()`, `dispatchCommand()` |
+| Read tick performance | `Server::getTicksPerSecond()`, `getTickTime()` in milliseconds, and `getTickUsage()` as a percentage of the 50 ms tick budget. Each has an `Average` variant over the last 100 completed ticks. |
 | Change the advertised message | `Server::setMotd()` updates the running server. `server-name` sets the startup default. |
 | Change difficulty or default game mode | `Server::setDifficulty()` and `setDefaultGameMode()` save the setting and synchronize it to clients. |
 | Find worlds and dimensions | `Server::getWorldManager()`, then `getDefaultWorld()`, `getWorld()`, or `getDimensionWorld()` |
@@ -561,7 +562,7 @@ For an open stonecutter, `Player::getStonecutterRecipeIndex()` reads the selecte
 
 # Building and installing
 
-Download `build.php` from PharBuilder and move it into your plugin's source folder beside `plugin.yml`. [Download build.php](https://raw.githubusercontent.com/ByteForge88/PharBuilder/stable/build.php)
+Download `build.php` from [PharBuilder](https://github.com/ByteForge88/PharBuilder) and move it into your plugin's source folder beside `plugin.yml`.
 
 Drop the built `.phar` into the server's `plugins/` folder and restart.
 

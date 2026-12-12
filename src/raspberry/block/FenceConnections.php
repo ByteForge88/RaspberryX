@@ -19,6 +19,8 @@ use function str_ends_with;
 class FenceConnections{
 
     private const array SIDES = [
+        Facing::DOWN => BlockProperties::MINECRAFT_CONNECTION_DOWN,
+        Facing::UP => BlockProperties::MINECRAFT_CONNECTION_UP,
         Facing::NORTH => BlockProperties::MINECRAFT_CONNECTION_NORTH,
         Facing::SOUTH => BlockProperties::MINECRAFT_CONNECTION_SOUTH,
         Facing::WEST => BlockProperties::MINECRAFT_CONNECTION_WEST,
@@ -38,28 +40,32 @@ class FenceConnections{
         return str_ends_with($block->getName(), "_fence") && $block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH);
     }
 
-    public static function onBlockChanged(World $world, int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
-        if(self::isFence($new)){
-            if($old->getName() === $new->getName()){
-                return;
-            }
+    private static function hasConnections(BlockState $block) : bool{
+        return self::isFence($block) || BlockCollision::isPane($block) || $block->getName() === BlockIds::CHORUS_PLANT;
+    }
 
-            self::update($world, $x, $y, $z, $new);
-        }elseif(!self::isFence($old) && !self::isGate($old) && !self::isGate($new) && self::isAnchor($old) === self::isAnchor($new)){
+    public static function onBlockChanged(World $world, int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
+        if($old->getName() === $new->getName() && (!self::isGate($new) ||
+            $old->getProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION) === $new->getProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION))){
             return;
         }
 
-        foreach(Nearby::HORIZONTAL as [$dx, , $dz]){
-            $fence = Nearby::block($world, $x + $dx, $y, $z + $dz);
+        if(self::hasConnections($new)){
+            self::update($world, $x, $y, $z, $new);
+        }
 
-            if($fence !== null && self::isFence($fence)){
-                self::update($world, $x + $dx, $y, $z + $dz, $fence);
+        foreach(Facing::ALL as $face){
+            [$dx, $dy, $dz] = Facing::offset($face);
+            $neighbor = Nearby::block($world, $x + $dx, $y + $dy, $z + $dz);
+
+            if($neighbor !== null && $neighbor->hasProperty(self::SIDES[$face]) && self::hasConnections($neighbor)){
+                self::update($world, $x + $dx, $y + $dy, $z + $dz, $neighbor);
             }
         }
     }
 
     /**
-     * Repairs fences, walls and gates against neighbors in loaded chunks.
+     * Repairs connections against neighbors in loaded chunks.
      */
     public static function onChunkLoaded(World $world, Chunk $chunk) : void{
         self::repair($world, $chunk);
@@ -82,7 +88,7 @@ class FenceConnections{
             foreach($registry->getBlockNames() as $name){
                 $block = $registry->getDefaultState($name);
 
-                if(self::isFence($block) || WallConnections::isWall($block) || WallConnections::isGate($block)){
+                if(self::hasConnections($block) || WallConnections::isWall($block) || WallConnections::isGate($block)){
                     foreach($registry->getAllStates($name) as $state){
                         self::$states[] = BlockStateIds::get($state);
                     }
@@ -104,7 +110,7 @@ class FenceConnections{
                 $worldX = ($chunk->getX() << 4) + $x;
                 $worldZ = ($chunk->getZ() << 4) + $z;
 
-                if(self::isFence($block)){
+                if(self::hasConnections($block)){
                     self::update($world, $worldX, $y, $worldZ, $block);
                 }else{
                     WallConnections::updateAt($world, $worldX, $y, $worldZ);
@@ -113,19 +119,23 @@ class FenceConnections{
         }
     }
 
-    private static function update(World $world, int $x, int $y, int $z, BlockState $fence) : void{
-        $state = $fence;
+    private static function update(World $world, int $x, int $y, int $z, BlockState $block) : void{
+        $state = $block;
 
         foreach(self::SIDES as $face => $property){
+            if(!$block->hasProperty($property)){
+                continue;
+            }
+
             [$dx, , $dz] = Facing::offset($face);
             $neighbor = Nearby::block($world, $x + $dx, $y, $z + $dz);
 
             if($neighbor !== null){
-                $state = $state->withProperty($property, self::connectsTo($fence, $neighbor, $face));
+                $state = $state->withProperty($property, self::connectsTo($block, $neighbor, $face));
             }
         }
 
-        if(!$state->equals($fence)){
+        if(!$state->equals($block)){
             $world->setBlock($x, $y, $z, $state);
         }
     }
@@ -134,11 +144,19 @@ class FenceConnections{
         return str_ends_with($block->getName(), "fence_gate") && $block->hasProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION);
     }
 
-    private static function connectsTo(BlockState $fence, BlockState $neighbor, int $face) : bool{
+    private static function connectsTo(BlockState $block, BlockState $neighbor, int $face) : bool{
         $name = $neighbor->getName();
 
+        if($block->getName() === BlockIds::CHORUS_PLANT){
+            return $name === BlockIds::CHORUS_PLANT || $name === BlockIds::CHORUS_FLOWER || ($face === Facing::DOWN && $name === BlockIds::END_STONE);
+        }
+
+        if(BlockCollision::isPane($block)){
+            return BlockCollision::isPane($neighbor) || WallConnections::isWall($neighbor) || self::isAnchor($neighbor);
+        }
+
         if(self::isFence($neighbor)){
-            return ($name === BlockIds::NETHER_BRICK_FENCE) === ($fence->getName() === BlockIds::NETHER_BRICK_FENCE);
+            return ($name === BlockIds::NETHER_BRICK_FENCE) === ($block->getName() === BlockIds::NETHER_BRICK_FENCE);
         }
 
         if(self::isGate($neighbor)){

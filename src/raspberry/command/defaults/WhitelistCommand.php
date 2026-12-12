@@ -40,7 +40,7 @@ class WhitelistCommand extends CommandBuilder{
 
         $change = new ParameterBuilder(1);
         $change->addArgument(0, new EnumArgument("action", new CommandEnum("AllowlistChange", ["add", "remove"])));
-        $change->addArgument(1, new StringArgument("name", suggestions: Server::getInstance()->getPlayerNameSuggestions()));
+        $change->addArgument(1, new StringArgument("name"));
         $this->addParameterBuilder($change);
     }
 
@@ -55,7 +55,7 @@ class WhitelistCommand extends CommandBuilder{
         };
 
         if(!$sender->hasPermission("raspberry.command.whitelist." . $permission)){
-            throw new CommandException("commands.generic.error.permissions", [$label]);
+            throw CommandException::text($this->text("command.permission.denied"));
         }
 
         switch($action){

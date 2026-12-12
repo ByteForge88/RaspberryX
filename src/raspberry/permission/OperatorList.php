@@ -8,9 +8,12 @@ use raspberry\utils\Config;
 
 use function array_search;
 use function is_string;
-use function strtolower;
+use function mb_strtolower;
+use function str_starts_with;
 
 class OperatorList{
+
+    private const string PENDING = "name:";
 
     private Config $config;
 
@@ -19,17 +22,41 @@ class OperatorList{
     }
 
     public function isOperator(string $xuid) : bool{
-        return $xuid !== "" && $this->config->has($xuid);
+        return $xuid !== "" && !str_starts_with($xuid, self::PENDING) && $this->config->has($xuid);
     }
 
     public function add(string $xuid, string $name) : void{
         $this->config->set($xuid, $name);
+        $this->config->remove(self::pendingKey($name));
         $this->config->save();
     }
 
     public function remove(string $xuid) : void{
         $this->config->remove($xuid);
         $this->config->save();
+    }
+
+    public function isPending(string $name) : bool{
+        return $this->config->has(self::pendingKey($name));
+    }
+
+    public function addPending(string $name) : void{
+        $this->config->set(self::pendingKey($name), $name);
+        $this->config->save();
+    }
+
+    public function removePending(string $name) : bool{
+        if(!$this->isPending($name)){
+            return false;
+        }
+
+        $this->config->remove(self::pendingKey($name));
+        $this->config->save();
+        return true;
+    }
+
+    private static function pendingKey(string $name) : string{
+        return self::PENDING . mb_strtolower($name, "UTF-8");
     }
 
     /**
@@ -39,10 +66,10 @@ class OperatorList{
         $names = [];
 
         foreach($this->getAll() as $xuid => $operatorName){
-            $names[$xuid] = strtolower($operatorName);
+            $names[$xuid] = mb_strtolower($operatorName, "UTF-8");
         }
 
-        $xuid = array_search(strtolower($name), $names, true);
+        $xuid = array_search(mb_strtolower($name, "UTF-8"), $names, true);
 
         return $xuid === false ? null : (string) $xuid;
     }
@@ -54,7 +81,9 @@ class OperatorList{
         $operators = [];
 
         foreach($this->config->getAll() as $xuid => $name){
-            $operators[(string) $xuid] = is_string($name) ? $name : "";
+            if(!str_starts_with((string) $xuid, self::PENDING)){
+                $operators[(string) $xuid] = is_string($name) ? $name : "";
+            }
         }
 
         return $operators;

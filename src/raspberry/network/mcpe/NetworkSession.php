@@ -2267,11 +2267,6 @@ class NetworkSession{
             return;
         }
 
-        $this->server->getLogger()->info($this->server->getLanguage()->translate("player.command", [
-            "player" => $player->getName(),
-            "command" => $packet->command
-        ]));
-
         $event = new PlayerCommandEvent($player, ltrim($packet->command, "/"));
         $event->call();
 
@@ -2506,6 +2501,12 @@ class NetworkSession{
         if($event->isCancelled()){
             $this->disconnect($event->getKickMessage(), "Kept out by a plugin");
             return;
+        }
+
+        $operators = $this->server->getOperatorList();
+
+        if($identity->xuid !== "" && $operators->isPending($identity->username)){
+            $operators->add($identity->xuid, $identity->username);
         }
 
         $world = $this->player->getWorld();
