@@ -15,6 +15,7 @@ use function base64_decode;
 use function base64_encode;
 use function chmod;
 use function chunk_split;
+use function copy;
 use function count;
 use function dirname;
 use function explode;
@@ -50,7 +51,9 @@ use function strlen;
 use function strtr;
 use function substr;
 use function stream_context_create;
+use function tempnam;
 use function time;
+use function unlink;
 
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -105,26 +108,43 @@ class NetherNetIdentity{
                 "curve_name" => "secp384r1"
             ];
 
-            $key = openssl_pkey_new($options);
+            $configPath = tempnam($directory, "openssl-");
 
-            if($key === false){
-                $errors = [];
-
-                while(($error = openssl_error_string()) !== false){
-                    $errors[] = $error;
-                }
-
-                throw new RuntimeException("Key generation failed: " . implode(" | ", $errors));
+            if($configPath === false){
+                throw new RuntimeException("Cannot create temporary OpenSSL configuration");
             }
 
-            if(!openssl_pkey_export($key, $pem, null, $options)){
-                $errors = [];
-
-                while(($error = openssl_error_string()) !== false){
-                    $errors[] = $error;
+            try{
+                if(!copy(dirname(__DIR__, 4) . "/resources/openssl.cnf", $configPath)){
+                    throw new RuntimeException("Cannot write temporary OpenSSL configuration");
                 }
 
-                throw new RuntimeException("Key export failed: " . implode(" | ", $errors));
+                $options["config"] = $configPath;
+                $options["config_section_name"] = "req";
+
+                $key = openssl_pkey_new($options);
+
+                if($key === false){
+                    $errors = [];
+
+                    while(($error = openssl_error_string()) !== false){
+                        $errors[] = $error;
+                    }
+
+                    throw new RuntimeException("Key generation failed: " . implode(" | ", $errors));
+                }
+
+                if(!openssl_pkey_export($key, $pem, null, $options)){
+                    $errors = [];
+
+                    while(($error = openssl_error_string()) !== false){
+                        $errors[] = $error;
+                    }
+
+                    throw new RuntimeException("Key export failed: " . implode(" | ", $errors));
+                }
+            }finally{
+                @unlink($configPath);
             }
 
             $file = @fopen($keyPath, "x");

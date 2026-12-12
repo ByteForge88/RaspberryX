@@ -14,7 +14,7 @@ class ServerInfo{
 
     public const string LICENSE = "GNU Lesser General Public License v3.0";
 
-    public const bool IS_DEVELOPMENT = true;
+    public const bool IS_DEVELOPMENT = false;
 
     private function __construct(){
     }
