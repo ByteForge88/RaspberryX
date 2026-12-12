@@ -41,6 +41,7 @@ use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\LoginPacket;
 use raspberry\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
 use raspberry\network\mcpe\protocol\NetworkSettingsPacket;
+use raspberry\network\mcpe\protocol\NetworkStackLatencyPacket;
 use raspberry\network\mcpe\protocol\Packet;
 use raspberry\network\mcpe\protocol\PlayerAuthInputPacket;
 use raspberry\network\mcpe\protocol\PlayerActionPacket;
@@ -56,6 +57,8 @@ use raspberry\network\mcpe\protocol\RequestChunkRadiusPacket;
 use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
 use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
+use raspberry\network\mcpe\protocol\ResourcePacksReadyForValidationPacket;
+use raspberry\network\mcpe\protocol\SetHealthPacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 use raspberry\network\mcpe\protocol\StartGamePacket;
 use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
@@ -187,6 +190,8 @@ use function array_chunk;
 use function array_shift;
 use function ceil;
 use function count;
+use function hrtime;
+use function intdiv;
 use function json_encode;
 use function ltrim;
 use function is_string;
@@ -199,6 +204,7 @@ use function substr;
 use function usort;
 use function preg_match_all;
 use function preg_replace;
+use function random_int;
 use function round;
 use function trim;
 
@@ -241,6 +247,10 @@ class NetworkSession{
     /** ticks to wait after a DisconnectPacket before closing, so the message reaches the client */
     private const int DISCONNECT_DELAY_TICKS = 10;
 
+    private const int LATENCY_PROBE_TICKS = 100;
+
+    private const int LATENCY_TIMEOUT_NS = 5_000_000_000;
+
     private Server $server;
 
     private int $id;
@@ -259,6 +269,12 @@ class NetworkSession{
     private ?ResourcePackNegotiation $resourcePacks = null;
 
     private bool $resourcePacksRequired = false;
+
+    private bool $resourcePacksReadyReported = false;
+
+    private ?int $latencyTimestamp = null;
+    private int $latencySentAt = 0;
+    private ?int $latencyMs = null;
 
     private ?Player $player = null;
 
@@ -358,6 +374,14 @@ class NetworkSession{
 
     public function getPlayer() : ?Player{
         return $this->player;
+    }
+
+    public function getNetworkLatency() : ?int{
+        return $this->state === self::STATE_IN_GAME ? $this->latencyMs : null;
+    }
+
+    public function hasReportedResourcePacksReady() : bool{
+        return $this->resourcePacksReadyReported;
     }
 
     public function getIdentity() : ?AuthenticatedLogin{
@@ -481,6 +505,19 @@ class NetworkSession{
         }
 
         switch($packetId){
+            case ProtocolPacketIds::NETWORK_STACK_LATENCY_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
+                    $this->handleLatencyResponse($this->decode($buffer, NetworkStackLatencyPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::RESOURCE_PACKS_READY_FOR_VALIDATION_PACKET:
+                if($reliable && $fromPrimaryClient){
+                    $this->decode($buffer, ResourcePacksReadyForValidationPacket::class);
+                    $this->resourcePacksReadyReported = true;
+                }
+                return;
+
             case ProtocolPacketIds::RESOURCE_PACK_CHUNK_REQUEST_PACKET:
                 if($this->state !== self::STATE_RESOURCE_PACKS || !$reliable || !$fromPrimaryClient || $this->resourcePacks === null){
                     throw new UnexpectedValueException("Unexpected resource-pack chunk request");
@@ -584,14 +621,14 @@ class NetworkSession{
 
             case ProtocolPacketIds::MODAL_FORM_RESPONSE_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
-                    $this->player->getFormManager()->handleResponse($this->decode($buffer, ModalFormResponsePacket::class));
+                    $this->player->getForms()->handleResponse($this->decode($buffer, ModalFormResponsePacket::class));
                 }
                 return;
 
             case ProtocolPacketIds::SERVER_SETTINGS_REQUEST_PACKET:
                 if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
                     $this->decode($buffer, ServerSettingsRequestPacket::class);
-                    $this->player->getFormManager()->sendServerSettings();
+                    $this->player->getForms()->sendServerSettings();
                 }
                 return;
 
@@ -730,6 +767,9 @@ class NetworkSession{
             case ProtocolPacketIds::TEXT_PACKET:
                 $this->handleText($this->decode($buffer, TextPacket::class));
                 return;
+
+            case ProtocolPacketIds::SET_HEALTH_PACKET:
+                throw new UnexpectedValueException("Client sent SetHealthPacket");
 
             case ProtocolPacketIds::RESOURCE_PACKS_INFO_PACKET:
             case ProtocolPacketIds::RESOURCE_PACK_STACK_PACKET:
@@ -939,6 +979,16 @@ class NetworkSession{
             $this->sendTeleport();
         }
 
+        if($this->state === self::STATE_IN_GAME && $currentTick % self::LATENCY_PROBE_TICKS === $this->id % self::LATENCY_PROBE_TICKS){
+            if($this->latencyTimestamp !== null){
+                $this->latencyMs = null;
+            }
+
+            $this->latencyTimestamp = random_int(1, 0x7fffffff);
+            $this->latencySentAt = $now;
+            $this->sendDataPacket(new NetworkStackLatencyPacket($this->latencyTimestamp, true));
+        }
+
         if($this->joined && $this->player !== null){
             $this->player->tick($currentTick);
 
@@ -1076,6 +1126,26 @@ class NetworkSession{
         if($this->player !== null){
             $this->sendDataPacket(MobEffectPacket::create($this->player->getId(), $event, $effect->getEffect()->value, $effect->getAmplifier(), $effect->isVisible(), $effect->getDuration(), $effect->isAmbient(), $this->server->getCurrentTick()));
         }
+    }
+
+    public function sendHealth() : void{
+        if($this->player !== null && $this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME){
+            $this->sendDataPacket(new SetHealthPacket((int) ceil($this->player->getHealth())));
+        }
+    }
+
+    private function handleLatencyResponse(NetworkStackLatencyPacket $packet) : void{
+        $timestamp = $this->latencyTimestamp;
+
+        // Some Bedrock clients echo the timestamp in nanoseconds.
+        if($timestamp === null || $packet->needsResponse ||
+            ($packet->timestamp !== $timestamp && $packet->timestamp !== $timestamp * 1_000_000)){
+            return;
+        }
+
+        $elapsed = hrtime(true) - $this->latencySentAt;
+        $this->latencyTimestamp = null;
+        $this->latencyMs = $elapsed <= self::LATENCY_TIMEOUT_NS ? intdiv($elapsed, 1_000_000) : null;
     }
 
     public function sendAttributes() : void{
@@ -1648,6 +1718,7 @@ class NetworkSession{
         $this->lastMovementSpeed = null;
         $this->sendAttributes();
         $this->sendAbilities();
+        $this->sendHealth();
         $this->sendOwnMetadata();
         $player->resendClientControls();
     }
@@ -2250,7 +2321,7 @@ class NetworkSession{
         $logger->info($language->translate("player.authenticated", ["player" => $identity->username]));
 
         $this->state = self::STATE_RESOURCE_PACKS;
-        $packs = $this->server->getResourcePackManager();
+        $packs = $this->server->getResourcePacks();
         $this->resourcePacksRequired = $packs->arePacksRequired();
         $this->resourcePacks = new ResourcePackNegotiation($packs->getPacks(), $this->resourcePacksRequired);
 
@@ -2397,6 +2468,7 @@ class NetworkSession{
             $this->player?->sendCameraPresets();
             $this->lastMovementSpeed = null;
             $this->sendAttributes();
+            $this->sendHealth();
             $this->sendOwnMetadata();
             $this->sendSpawnPositions();
             $this->inventoryManager?->sendAll();

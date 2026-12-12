@@ -363,11 +363,17 @@ Register a local `.mcpack` or `.zip` with a root `manifest.json` and resource mo
 
 ```php
 $this->saveResource("example.mcpack");
-$packs = $this->getServer()->getResourcePackManager();
+$packs = $this->getServer()->getResourcePacks();
 $pack = $packs->addPack($this->getDataFolder() . "example.mcpack");
 ```
 
 Call `setRequired(true)` to require acceptance of the registered packs. Call `removePack($pack->id)` to remove one from future connections. Increment the manifest version when publishing updated pack contents so the client can download the update.
+
+`Player::hasReportedResourcePacksReady()` reports whether the client sent the optional ready-for-validation notification during this connection. It reports client status only. Packs are still negotiated through the normal download and stack responses.
+
+## Player connection status
+
+`Player::getNetworkLatency()` gives the latest measured Bedrock packet round-trip time in milliseconds. It returns `null` until a client replies or when a probe goes unanswered. The server sends the current health snapshot on spawn and respawn. Plugins can resend it with `$player->getNetworkSession()->sendHealth()`.
 
 ## Block updates
 

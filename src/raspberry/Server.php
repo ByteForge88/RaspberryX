@@ -25,6 +25,7 @@ use raspberry\network\mcpe\protocol\LevelChunkPacket;
 use raspberry\network\mcpe\protocol\LoginPacket;
 use raspberry\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
 use raspberry\network\mcpe\protocol\NetworkSettingsPacket;
+use raspberry\network\mcpe\protocol\NetworkStackLatencyPacket;
 use raspberry\network\mcpe\protocol\PacketBatch;
 use raspberry\network\mcpe\protocol\PacketRegistry;
 use raspberry\network\mcpe\protocol\PacketTranslator;
@@ -36,10 +37,12 @@ use raspberry\network\mcpe\protocol\ResourcePackChunkDataPacket;
 use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
 use raspberry\network\mcpe\protocol\ResourcePackDataInfoPacket;
-use raspberry\network\mcpe\resourcepack\ResourcePackManager;
+use raspberry\network\mcpe\resourcepack\ResourcePackRegistry;
 use raspberry\network\mcpe\protocol\ResourcePacksInfoPacket;
+use raspberry\network\mcpe\protocol\ResourcePacksReadyForValidationPacket;
 use raspberry\network\mcpe\protocol\ResourcePackStackPacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
+use raspberry\network\mcpe\protocol\SetHealthPacket;
 use raspberry\network\mcpe\protocol\SpawnParticleEffectPacket;
 use raspberry\network\mcpe\protocol\StartGamePacket;
 use raspberry\network\mcpe\protocol\VoxelShapesPacket;
@@ -353,7 +356,7 @@ class Server{
 
     private WorldManager $worldManager;
 
-    private ResourcePackManager $resourcePackManager;
+    private ResourcePackRegistry $resourcePacks;
 
     private ?Lodestones $lodestones = null;
 
@@ -476,7 +479,7 @@ class Server{
         $this->consoleSender = new ConsoleCommandSender($this->logger, $this->permissionManager, $this->language);
         $this->registerCommands();
 
-        $this->resourcePackManager = new ResourcePackManager;
+        $this->resourcePacks = new ResourcePackRegistry;
         $this->pluginManager = new PluginManager($this, Path::join($this->dataPath, "plugin_data"));
         $this->pluginManager->loadPlugins(Path::join($this->dataPath, "plugins"));
         $this->pluginManager->enablePlugins(PluginLoadOrder::STARTUP);
@@ -569,8 +572,12 @@ class Server{
         return $command instanceof PluginCommand ? $command : null;
     }
 
-    public function getResourcePackManager() : ResourcePackManager{
-        return $this->resourcePackManager;
+    public function getResourcePacks() : ResourcePackRegistry{
+        return $this->resourcePacks;
+    }
+
+    public function getResourcePackManager() : ResourcePackRegistry{
+        return $this->getResourcePacks();
     }
 
     public function getPluginManager() : PluginManager{
@@ -1114,6 +1121,7 @@ class Server{
     private function registerPackets() : void{
         foreach([RequestNetworkSettingsPacket::class,
             NetworkSettingsPacket::class,
+            NetworkStackLatencyPacket::class,
             LoginPacket::class,
             PlayStatusPacket::class,
             DisconnectPacket::class,
@@ -1123,6 +1131,7 @@ class Server{
             ResourcePackDataInfoPacket::class,
             ResourcePackChunkDataPacket::class,
             ResourcePackChunkRequestPacket::class,
+            ResourcePacksReadyForValidationPacket::class,
             JigsawStructureDataPacket::class,
             VoxelShapesPacket::class,
             StartGamePacket::class,
@@ -1184,6 +1193,7 @@ class Server{
             SetActorLinkPacket::class,
             MovePlayerPacket::class,
             RespawnPacket::class,
+            SetHealthPacket::class,
             SetSpawnPositionPacket::class,
             ActorEventPacket::class,
             DeathInfoPacket::class,

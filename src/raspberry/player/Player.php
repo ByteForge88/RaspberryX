@@ -41,7 +41,7 @@ use raspberry\event\player\PlayerToggleSprintEvent;
 use raspberry\event\player\PlayerToggleSwimEvent;
 
 use raspberry\form\Form;
-use raspberry\form\FormManager;
+use raspberry\form\FormSession;
 
 use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\FurnaceOptions;
@@ -247,7 +247,7 @@ class Player extends Human implements CommandSender{
 
     private LocatorBar $locatorBar;
 
-    private FormManager $forms;
+    private FormSession $forms;
 
     private ?InventoryOptions $inventoryOptions = null;
 
@@ -390,7 +390,7 @@ class Player extends Human implements CommandSender{
         $this->scoreboard = new Scoreboard($session);
         $this->bossBar = new BossBar($this);
         $this->locatorBar = new LocatorBar($this);
-        $this->forms = new FormManager($this);
+        $this->forms = new FormSession($this);
         $this->cameraPresets = CameraPreset::defaults();
         $this->identity = $identity;
         $graphicsMode = $identity->clientData->GraphicsMode ?? null;
@@ -1037,6 +1037,14 @@ class Player extends Human implements CommandSender{
 
     public function getNetworkSession() : NetworkSession{
         return $this->session;
+    }
+
+    public function getNetworkLatency() : ?int{
+        return $this->session->getNetworkLatency();
+    }
+
+    public function hasReportedResourcePacksReady() : bool{
+        return $this->session->hasReportedResourcePacksReady();
     }
 
     public function areCommandsEnabled() : bool{
@@ -2687,8 +2695,15 @@ class Player extends Human implements CommandSender{
     /**
      * @internal
      */
-    public function getFormManager() : FormManager{
+    public function getForms() : FormSession{
         return $this->forms;
+    }
+
+    /**
+     * @internal
+     */
+    public function getFormManager() : FormSession{
+        return $this->getForms();
     }
 
     /**

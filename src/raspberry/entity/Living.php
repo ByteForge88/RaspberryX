@@ -6,7 +6,7 @@ namespace raspberry\entity;
 
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
-use raspberry\entity\effect\EffectManager;
+use raspberry\entity\effect\EffectCollection;
 use raspberry\entity\damage\DamageSource;
 use raspberry\entity\monster\Silverfish;
 
@@ -63,7 +63,7 @@ abstract class Living extends Entity{
 
     protected float $movementSpeed = self::DEFAULT_MOVEMENT_SPEED;
 
-    protected EffectManager $effects;
+    protected EffectCollection $effects;
 
     protected int $invulnerableTicks = 0;
 
@@ -83,7 +83,7 @@ abstract class Living extends Entity{
 
     public function __construct(World $world, Vector3 $position){
         parent::__construct($world, $position);
-        $this->effects = new EffectManager($this);
+        $this->effects = new EffectCollection($this);
         $this->motion = new Vector3(0, 0, 0);
     }
 
@@ -293,7 +293,7 @@ abstract class Living extends Entity{
         $this->setMotion(new Vector3($motionX, $vertical, $motionZ));
     }
 
-    public function getEffects() : EffectManager{
+    public function getEffects() : EffectCollection{
         return $this->effects;
     }
 
