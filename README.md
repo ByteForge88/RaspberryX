@@ -12,13 +12,55 @@ RaspberryX is a vanilla-first server for Minecraft Bedrock Edition with its own 
 
 RaspberryX requires 64-bit PHP 8.5.12 or later in the 8.5 series, with `webrtc`, `ffi`, `openssl`, `json`, `zlib`, and `phar`. Use PHP 8.5.13 or later in that series for the security fixes, and use the WebRTC extension built for that PHP binary.
 
-The published Linux PHP bundle requires **glibc 2.43**. On a host with an older glibc, use a compatible 64-bit PHP 8.5 build with its matching WebRTC extension and build the native library for that host.
+### Install on Linux (x86-64)
 
-1. Download `RaspberryX.phar` from the Alpha 1 release and put it in a fresh server folder. [RaspberryX releases](https://github.com/ByteForge88/RaspberryX/releases)
-2. Download and extract the matching Windows or Linux bin archive. Place its `php/` and `native/` folders inside `bin/` in your server folder. If the archive has an outer `bin_linux/` folder, rename it to `bin/`. [PHP and native library downloads](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases)
-3. Copy the launcher for your OS from the same release's **Source code (zip)** into the server folder, beside `RaspberryX.phar`. On Windows, run `start.cmd`. On Linux, run `chmod +x start.sh bin/php/php` once, then run `./start.sh`.
-4. Choose a language, review the license, and complete the setup wizard. Enter `2` or `skip` to use the defaults. The wizard writes `server.properties`.
-5. Once the console says `Done`, use **Add Server** in Bedrock 1.26.70 with your Xbox account signed in. Enter the server's address and port. Use `127.0.0.1` when the game and server are on the same machine.
+The Linux bundle requires **glibc 2.43 or newer**. The install commands use `curl` and `unzip`. On a host with an older glibc, use a compatible 64-bit PHP 8.5 build with its matching WebRTC extension and build the native library for that host.
+
+```bash
+(
+    set -e
+    version=1.0.0-alpha1
+    mkdir "RaspberryX-$version"
+    cd "RaspberryX-$version"
+    curl -fL -o RaspberryX.phar "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar"
+    curl -fL -o start.sh "https://raw.githubusercontent.com/ByteForge88/RaspberryX/$version/start.sh"
+    curl -fL -o bin_linux.zip "https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/download/$version/bin_linux.zip"
+    unzip -q bin_linux.zip
+    chmod +x start.sh bin/php/php
+    rm bin_linux.zip
+)
+```
+
+Start the server with `./RaspberryX-1.0.0-alpha1/start.sh`.
+
+### Install on Windows (x64)
+
+The Windows PHP bundle requires the Microsoft Visual C++ Redistributable (x64). [Microsoft download](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
+Run this in PowerShell from the folder where you want to install RaspberryX.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $version = '1.0.0-alpha1'
+    $folder = "RaspberryX-$version"
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    Invoke-WebRequest -UseBasicParsing "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar" -OutFile "$folder\RaspberryX.phar"
+    Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/ByteForge88/RaspberryX/$version/start.cmd" -OutFile "$folder\start.cmd"
+    Invoke-WebRequest -UseBasicParsing "https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/download/$version/bin_windows.zip" -OutFile "$folder\bin_windows.zip"
+    Expand-Archive -LiteralPath "$folder\bin_windows.zip" -DestinationPath $folder
+    Remove-Item -LiteralPath "$folder\bin_windows.zip"
+}
+```
+
+Start the server with `.\RaspberryX-1.0.0-alpha1\start.cmd`.
+
+### First start
+
+Both install commands create a fresh `RaspberryX-1.0.0-alpha1` folder. To install manually, put `RaspberryX.phar` and your platform's launcher from the source archive in the same folder, then extract the matching ZIP there. On Linux, make both the launcher and PHP executable with `chmod +x start.sh bin/php/php`. [RaspberryX Alpha 1](https://github.com/ByteForge88/RaspberryX/releases/tag/1.0.0-alpha1) · [Alpha 1 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.0.0-alpha1)
+
+1. Choose a language, review the license, and complete the setup wizard. Enter `2` or `skip` to use the defaults. The wizard writes `server.properties`.
+2. Once the console says `Done`, use **Add Server** in Bedrock 1.26.70 with your Xbox account signed in. Enter the server's address and port. Use `127.0.0.1` when the game and server are on the same machine.
 
 By default, the server is named `RaspberryX` and listens on port `19132` with 20 player slots, Survival mode, Normal difficulty, and the `pre-normal` generator. The server needs outbound HTTPS to `authorization.franchise.minecraft-services.net` at startup. NetherNet signaling uses TCP on the configured port, and the client also needs to reach the server's WebRTC connection. [NetherNet connection guide](https://mojang.github.io/bedrock-protocol-docs/guides/nether-net-onboarding-guide/)
 
@@ -83,7 +125,7 @@ composer make-server
 
 ### Publishing Alpha 1
 
-Attach `RaspberryX.phar` to the `1.0.0-alpha1` GitHub prerelease for the commit you built. Update the Windows and Linux bin archives with the PHP runtime, its matching WebRTC extension, and the native library built from that same revision. Publish those archives separately. [PHP and native library releases](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases)
+Create the `1.0.0-alpha1` tag on `stable` at the commit you built and attach `RaspberryX.phar` to the GitHub prerelease. Publish `bin_windows.zip` and `bin_linux.zip` separately with the PHP runtime, its matching WebRTC extension, and the native library built from that same revision. [Alpha 1 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.0.0-alpha1)
 
 ### Regenerating Bedrock data
 
@@ -98,6 +140,8 @@ python tools/generate-spawn-rules.py --version 1.26.70.3
 ## Reporting issues
 
 Include your OS, PHP version, Bedrock client version, and the steps to reproduce the issue. Attach the relevant console output, and note the generator and any active plugins if they matter to the issue. [RaspberryX issue tracker](https://github.com/ByteForge88/RaspberryX/issues)
+
+Ask for help and follow development in the community server. [Join the RaspberryX Discord](https://discord.gg/JgKRvXKUFb)
 
 ## License
 
