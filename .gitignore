@@ -4,4 +4,5 @@ native/target/*
 bin/*
 RaspberryX.phar
 release/*
+crashdumps/
 .RaspberryX-build-*.phar

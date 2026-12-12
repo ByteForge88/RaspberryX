@@ -1638,6 +1638,7 @@ class Server{
         );
 
         $this->running = true;
+        $failure = null;
 
         try{
             $this->logger->info($this->language->translate("server.opening", ["address" => $listenAddress]));
@@ -1661,14 +1662,25 @@ class Server{
             $this->consoleReader->start();
 
             $this->runLoop();
+        }catch(Throwable $exception){
+            $failure = $exception;
+            throw $exception;
         }finally{
             $this->running = false;
 
-            $this->consoleReader?->close();
-            $this->pluginManager->disablePlugins();
-            $this->disconnectAll();
-            $this->transport->shutdown();
-            $this->shutdown();
+            try{
+                $this->consoleReader?->close();
+                $this->pluginManager->disablePlugins();
+                $this->disconnectAll();
+                $this->transport->shutdown();
+                $this->shutdown();
+            }catch(Throwable $exception){
+                if($failure === null){
+                    throw $exception;
+                }
+
+                $this->logger->error("Server shutdown failed: " . $exception->getMessage());
+            }
         }
     }
 

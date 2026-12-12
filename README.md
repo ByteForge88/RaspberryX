@@ -141,6 +141,8 @@ python tools/generate-spawn-rules.py --version 1.26.70.3
 
 Include your OS, PHP version, Bedrock client version, and the steps to reproduce the issue. Attach the relevant console output, and note the generator and any active plugins if they matter to the issue. [RaspberryX issue tracker](https://github.com/ByteForge88/RaspberryX/issues)
 
+If RaspberryX crashes, look for the `Crash dump saved to` line in the console. Dumps are text files in `crashdumps/` beside `RaspberryX.phar` or in the source checkout. They include the exception or PHP fatal error, its location, available stack frames, and the runtime version. Review the error message before sharing the dump.
+
 Ask for help and follow development in the community server. [Join the RaspberryX Discord](https://discord.gg/JgKRvXKUFb)
 
 ## License
