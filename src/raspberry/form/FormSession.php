@@ -17,8 +17,6 @@ use JsonException;
 use LogicException;
 use Throwable;
 
-use function class_alias;
-use function class_exists;
 use function json_decode;
 
 class FormSession{
@@ -179,8 +177,4 @@ class FormSession{
 
         return $this->nextFormId;
     }
-}
-
-if(!class_exists(FormManager::class, false)){
-    class_alias(FormSession::class, FormManager::class);
 }

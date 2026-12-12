@@ -10,8 +10,6 @@ use raspberry\utils\UUID;
 
 use InvalidArgumentException;
 
-use function class_alias;
-use function class_exists;
 use function count;
 
 class ResourcePackRegistry{
@@ -57,8 +55,4 @@ class ResourcePackRegistry{
     public function arePacksRequired() : bool{
         return $this->required && $this->packs !== [];
     }
-}
-
-if(!class_exists(ResourcePackManager::class, false)){
-    class_alias(ResourcePackRegistry::class, ResourcePackManager::class);
 }

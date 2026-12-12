@@ -32,6 +32,11 @@ class CraftingManager{
     /** @var array<int, CraftingRecipe> network ID => recipe */
     private array $craftingRecipes = [];
 
+    /**
+     * @var array<string, list<RecipeIngredient>>
+     */
+    private array $stonecutterIngredients = [];
+
     /** @var array<string, CraftingRecipe> recipe ID => recipe */
     private array $recipesById = [];
 
@@ -166,6 +171,18 @@ class CraftingManager{
         return $this->craftingRecipes;
     }
 
+    public function countStonecutterRecipes(Item $input) : int{
+        $count = 0;
+
+        foreach($this->stonecutterIngredients[$input->getId()] ?? [] as $ingredient){
+            if($ingredient->matches($input) && $input->getCount() >= $ingredient->getCount()){
+                ++$count;
+            }
+        }
+
+        return $count;
+    }
+
     public function getCraftingRecipe(int $networkId) : ?CraftingRecipe{
         return $this->craftingRecipes[$networkId] ?? null;
     }
@@ -286,6 +303,12 @@ class CraftingManager{
     private function addCraftingRecipe(CraftingRecipe $recipe) : void{
         $this->craftingRecipes[$recipe->getNetworkId()] = $recipe;
         $this->recipesById[$recipe->getId()] = $recipe;
+
+        if($recipe->getBlock() === "stonecutter" && ($input = $recipe->getIngredients()[0] ?? null) !== null){
+            foreach($input->getItemIds() as $id){
+                $this->stonecutterIngredients[$id][] = $input;
+            }
+        }
 
         $unlock = $recipe->getUnlock();
 

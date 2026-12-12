@@ -832,6 +832,14 @@ class Player extends Human implements CommandSender{
         return $this->containerOpener;
     }
 
+    public function getStonecutterRecipeIndex() : ?int{
+        return $this->session->getInventoryManager()?->getStonecutterRecipeIndex();
+    }
+
+    public function setStonecutterRecipeIndex(int $index) : bool{
+        return $this->session->getInventoryManager()?->setStonecutterRecipeIndex($index) ?? false;
+    }
+
     public function getItemUser() : ItemUser{
         return $this->itemUser;
     }
@@ -2697,13 +2705,6 @@ class Player extends Human implements CommandSender{
      */
     public function getForms() : FormSession{
         return $this->forms;
-    }
-
-    /**
-     * @internal
-     */
-    public function getFormManager() : FormSession{
-        return $this->getForms();
     }
 
     /**

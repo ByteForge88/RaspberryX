@@ -106,6 +106,8 @@ use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
+use raspberry\network\mcpe\protocol\ClientboundStonecutterSetRecipePacket;
+use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ContainerSetDataPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
 use raspberry\network\mcpe\protocol\PlayerEnchantOptionsPacket;
@@ -574,10 +576,6 @@ class Server{
 
     public function getResourcePacks() : ResourcePackRegistry{
         return $this->resourcePacks;
-    }
-
-    public function getResourcePackManager() : ResourcePackRegistry{
-        return $this->getResourcePacks();
     }
 
     public function getPluginManager() : PluginManager{
@@ -1206,6 +1204,8 @@ class Server{
             PlayerHotbarPacket::class,
             ContainerOpenPacket::class,
             ContainerClosePacket::class,
+            ClientboundStonecutterSetRecipePacket::class,
+            ServerboundStonecutterSetRecipePacket::class,
             ContainerSetDataPacket::class,
             InteractPacket::class,
             ItemStackRequestPacket::class,

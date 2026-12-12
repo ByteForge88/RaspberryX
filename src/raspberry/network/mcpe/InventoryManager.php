@@ -15,6 +15,7 @@ use raspberry\event\inventory\InventoryCloseEvent;
 
 use raspberry\item\Item;
 
+use raspberry\network\mcpe\protocol\ClientboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
@@ -52,6 +53,10 @@ class InventoryManager implements InventoryListener{
     private array $offsets = [];
 
     private ?ContainerWindow $window = null;
+
+    private int $stonecutterRecipeIndex = -1;
+
+    private ?Item $stonecutterSelectionInput = null;
 
     private int $lastWindowId = 0;
 
@@ -101,6 +106,32 @@ class InventoryManager implements InventoryListener{
 
     public function getWindow() : ?ContainerWindow{
         return $this->window;
+    }
+
+    public function getStonecutterRecipeIndex() : ?int{
+        return $this->window?->getType() === ContainerWindow::TYPE_STONECUTTER ? $this->stonecutterRecipeIndex : null;
+    }
+
+    public function setStonecutterRecipeIndex(int $index) : bool{
+        $window = $this->window;
+
+        if($window?->getType() !== ContainerWindow::TYPE_STONECUTTER || $index < -1){
+            return false;
+        }
+
+        $input = $this->player->getUIInventory()->getItem(Player::UI_STONECUTTER_INPUT);
+
+        if($index >= 0 && $index >= $this->session->getServer()->getCraftingManager()->countStonecutterRecipes($input)){
+            return false;
+        }
+
+        if($this->stonecutterRecipeIndex !== $index){
+            $this->stonecutterRecipeIndex = $index;
+            $this->stonecutterSelectionInput = $index === -1 ? null : $input;
+            $this->session->sendDataPacket(new ClientboundStonecutterSetRecipePacket($this->player->getId(), $window->getWindowId(), $index));
+        }
+
+        return true;
     }
 
     /**
@@ -156,6 +187,8 @@ class InventoryManager implements InventoryListener{
         }
 
         $this->window = null;
+        $this->stonecutterRecipeIndex = -1;
+        $this->stonecutterSelectionInput = null;
 
         foreach($window->getParts() as [$inventory]){
             $key = spl_object_id($inventory);
@@ -300,6 +333,12 @@ class InventoryManager implements InventoryListener{
             $this->player->broadcastArmor();
         }elseif($inventory === $this->player->getOffHandInventory()){
             $this->player->broadcastOffHandItem();
+        }elseif($inventory === $this->player->getUIInventory() && ($slot === null || $slot === Player::UI_STONECUTTER_INPUT)){
+            $input = $inventory->getItem(Player::UI_STONECUTTER_INPUT);
+
+            if($this->stonecutterSelectionInput !== null && !$this->stonecutterSelectionInput->equals($input, false)){
+                $this->setStonecutterRecipeIndex(-1);
+            }
         }elseif($inventory === $this->player->getInventory() && ($slot === null || $slot === $this->player->getInventory()->getHeldSlot())){
             $this->player->broadcastHeldItem();
         }

@@ -505,6 +505,8 @@ Use `Book::createWritable()` for a book and quill and `Book::getPages()` to read
 
 In the crafting grid, signed books can be copied with blank books and quills. A patterned banner and a blank banner of the same base color yield two matching banners. For these recipes, `CraftItemEvent::getOutputs()` includes the copied data.
 
+For an open stonecutter, `Player::getStonecutterRecipeIndex()` reads the selected recipe's zero-based UI index. It returns `-1` when there is no selection and `null` when the stonecutter is closed. `Player::setStonecutterRecipeIndex($index)` updates the selection for that player and accepts `-1` to clear it. It returns `false` if the screen is closed or that index is unavailable for the input.
+
 # Building and installing:
 Build your plugin into a .phar:
 ```

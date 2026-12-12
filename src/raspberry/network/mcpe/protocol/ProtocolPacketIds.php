@@ -237,6 +237,8 @@ final class ProtocolPacketIds{
     public const int PARTY_DESTINATION_COOKIE_RESPONSE_PACKET = 0x15e;
     public const int SET_PLAYER_FURNACE_OPTIONS_PACKET = 0x15f;
     public const int RECORD_STARTED_PACKET = 0x160;
+    public const int SERVERBOUND_STONECUTTER_SET_RECIPE_PACKET = 0x162;
+    public const int CLIENTBOUND_STONECUTTER_SET_RECIPE_PACKET = 0x163;
     public const int CHAT_PACKET = 0x169;
     public const int SERVERBOUND_REQUEST_ONLINE_MUSIC_PLAYBACK_PACKET = 0x16a;
     public const int CLIENTBOUND_ONLINE_MUSIC_PLAYBACK_RESPONSE_PACKET = 0x16b;

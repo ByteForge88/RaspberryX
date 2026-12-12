@@ -15,8 +15,6 @@ use raspberry\item\Potion;
 
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
-use function class_alias;
-use function class_exists;
 use function max;
 use function min;
 
@@ -196,8 +194,4 @@ class EffectCollection{
         $human->setFood(min($human->getFood() + $level, Human::MAX_FOOD));
         $human->setSaturation(min($human->getSaturation() + 2.0 * $level, (float) $human->getFood()));
     }
-}
-
-if(!class_exists(EffectManager::class, false)){
-    class_alias(EffectCollection::class, EffectManager::class);
 }

@@ -63,6 +63,7 @@ use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 use raspberry\network\mcpe\protocol\StartGamePacket;
 use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
 use raspberry\network\mcpe\protocol\ServerboundLoadingScreenPacket;
+use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\VoxelShapesPacket;
@@ -705,6 +706,19 @@ class NetworkSession{
             case ProtocolPacketIds::ACTOR_EVENT_PACKET:
                 $this->handleActorEvent($this->decode($buffer, ActorEventPacket::class));
                 return;
+
+            case ProtocolPacketIds::SERVERBOUND_STONECUTTER_SET_RECIPE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null && !$this->player->isDead()){
+                    $request = $this->decode($buffer, ServerboundStonecutterSetRecipePacket::class);
+
+                    if($this->inventoryManager?->getWindow()?->getWindowId() === $request->containerId){
+                        $this->inventoryManager->setStonecutterRecipeIndex($request->recipeIndex);
+                    }
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENTBOUND_STONECUTTER_SET_RECIPE_PACKET:
+                throw new UnexpectedValueException("Client sent ClientboundStonecutterSetRecipePacket");
 
             case ProtocolPacketIds::CONTAINER_CLOSE_PACKET:
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));

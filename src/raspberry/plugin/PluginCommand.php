@@ -8,8 +8,6 @@ use raspberry\command\Command;
 use raspberry\command\CommandExecutor as LabeledCommandExecutor;
 use raspberry\command\CommandSender;
 
-use function class_alias;
-
 class PluginCommand extends Command implements PluginOwned{
 
     private CommandExecutor|LabeledCommandExecutor $executor;
@@ -45,5 +43,3 @@ class PluginCommand extends Command implements PluginOwned{
         return $this->executor->onCommand($sender, $this, $args);
     }
 }
-
-class_alias(PluginCommand::class, "raspberry\\command\\PluginCommand");
