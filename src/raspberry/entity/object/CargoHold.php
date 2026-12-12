@@ -26,7 +26,7 @@ trait CargoHold{
     public function rummage(Player $player) : bool{
         $manager = $player->getNetworkSession()->getInventoryManager();
 
-        if($this->closed || $manager === null || $player->getWorld() !== $this->world){
+        if($this->closed || $manager === null || $manager->hasVirtualContainerScreen() || $player->getWorld() !== $this->world){
             return false;
         }
 

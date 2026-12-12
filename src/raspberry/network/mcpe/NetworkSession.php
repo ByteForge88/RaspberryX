@@ -11,6 +11,7 @@ use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
+use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InteractPacket;
 use raspberry\network\mcpe\protocol\PacketBatch;
@@ -721,6 +722,15 @@ class NetworkSession{
             case ProtocolPacketIds::CLIENTBOUND_STONECUTTER_SET_RECIPE_PACKET:
                 throw new UnexpectedValueException("Client sent ClientboundStonecutterSetRecipePacket");
 
+            case ProtocolPacketIds::VIRTUAL_CONTAINER_OPEN_PACKET:
+                throw new UnexpectedValueException("Client sent VirtualContainerOpenPacket");
+
+            case ProtocolPacketIds::VIRTUAL_CONTAINER_CLOSE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
+                    $this->inventoryManager?->handleVirtualContainerClose($this->decode($buffer, VirtualContainerClosePacket::class));
+                }
+                return;
+
             case ProtocolPacketIds::CONTAINER_CLOSE_PACKET:
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));
                 return;
@@ -1019,6 +1029,8 @@ class NetworkSession{
             $this->sendDataPacket(new NetworkStackLatencyPacket($this->latencyTimestamp, true));
         }
 
+        $this->inventoryManager?->tick($currentTick);
+
         if($this->joined && $this->player !== null){
             $this->player->tick($currentTick);
 
@@ -1075,6 +1087,10 @@ class NetworkSession{
 
     public function sendGameMode() : void{
         if($this->player !== null){
+            if($this->player->getGameMode() === GameMode::SPECTATOR){
+                $this->inventoryManager?->closeVirtualContainer();
+            }
+
             $this->sendDataPacket(new UpdatePlayerGameTypePacket($this->player->getGameMode()->value,
                 $this->player->getId(), $this->lastInputTick));
             $this->sendAbilities();
@@ -1585,6 +1601,7 @@ class NetworkSession{
 
     public function onTeleport(bool $worldChanged) : void{
         if($worldChanged){
+            $this->inventoryManager?->closeVirtualContainer();
             $this->forgetChunks();
 
             if($this->player !== null && $this->player->getWorld()->getDimension() !== $this->dimension){
@@ -1726,6 +1743,7 @@ class NetworkSession{
             return;
         }
 
+        $this->inventoryManager?->closeVirtualContainer();
         [, $spawn] = $player->getSpawnLocation();
 
         $this->sendOwnMetadata();
@@ -1931,7 +1949,7 @@ class NetworkSession{
             return;
         }
 
-        if($this->inventoryOpen){
+        if($this->inventoryOpen || $this->inventoryManager?->hasVirtualContainerScreen()){
             return;
         }
 
@@ -1950,9 +1968,16 @@ class NetworkSession{
             return;
         }
 
+        $window = $this->inventoryManager?->getWindow();
+
+        if($this->inventoryManager?->hasVirtualContainerScreen() &&
+            ($window instanceof VirtualContainerWindow || $window?->getWindowId() !== $packet->windowId)){
+            return;
+        }
+
         if($packet->windowId === InventoryContentPacket::WINDOW_INVENTORY){
             $this->inventoryOpen = false;
-        }elseif($this->inventoryManager?->getWindow()?->getWindowId() === $packet->windowId){
+        }elseif($window?->getWindowId() === $packet->windowId){
             $this->inventoryManager->closeWindow(false);
         }
 
@@ -2714,6 +2739,17 @@ class NetworkSession{
         if(!$player->isDead() && $this->selectHotbarSlot($player, $data->hotbarSlot)){
             $player->getBlockBreaker()->finish($data->x, $data->y, $data->z, $data->face);
         }
+    }
+
+    /**
+     * @internal
+     */
+    public function canOpenVirtualContainer() : bool{
+        $player = $this->player;
+
+        return $this->state === self::STATE_IN_GAME && !$this->inventoryOpen && $player !== null &&
+            $player->isSpawned() && $player->isAlive() && !$player->isSleeping() && !$player->isShowingCredits() &&
+            $player->getGameMode() !== GameMode::SPECTATOR && !$this->isChangingDimension();
     }
 
     public function getInventoryManager() : ?InventoryManager{

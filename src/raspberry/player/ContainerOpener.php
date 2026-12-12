@@ -30,6 +30,7 @@ use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\ContainerWindow;
+use raspberry\network\mcpe\VirtualContainerWindow;
 use raspberry\network\mcpe\protocol\BlockEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
@@ -58,13 +59,17 @@ class ContainerOpener{
      * Opens the block's screen. False when the block has none.
      */
     public function open(int $x, int $y, int $z, BlockState $block) : bool{
+        if($this->player->getNetworkSession()->getInventoryManager()?->hasVirtualContainerScreen()){
+            return true;
+        }
+
         $name = $block->getName();
 
         if(InventoryOpenEvent::hasHandlers()){
             $event = new InventoryOpenEvent($this->player, $block, new Vector3($x, $y, $z));
             $event->call();
 
-            if($event->isCancelled()){
+            if($event->isCancelled() || $this->player->getVirtualContainer() !== null){
                 return true;
             }
         }
@@ -101,7 +106,7 @@ class ContainerOpener{
     public function tick() : void{
         $window = $this->player->getNetworkSession()->getInventoryManager()?->getWindow();
 
-        if($window === null){
+        if($window === null || $window instanceof VirtualContainerWindow){
             return;
         }
 
@@ -333,6 +338,10 @@ class ContainerOpener{
         }
 
         $manager->closeWindow(true);
+
+        if($manager->hasVirtualContainerScreen()){
+            return;
+        }
 
         $wasOpen = $entities[0]->getViewers() !== [];
 

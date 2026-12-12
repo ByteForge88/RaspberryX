@@ -38,6 +38,7 @@ class ContainerWindow{
     public const int TYPE_SMITHING_TABLE = 33;
     public const int TYPE_CHEST_BOAT = 34;
     public const int TYPE_CRAFTER = 36;
+    public const int TYPE_VIRTUAL_CONTAINER = 39;
 
     private int $windowId;
 

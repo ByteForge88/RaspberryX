@@ -71,6 +71,10 @@ class PortalTravel{
         $this->player = $player;
     }
 
+    public function isInPortal() : bool{
+        return $this->inEndPortal || $this->travelling || $this->ticksInPortal > 0;
+    }
+
     public function hasSeenEndCredits() : bool{
         return $this->seenEndCredits;
     }

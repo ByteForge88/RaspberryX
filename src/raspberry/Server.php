@@ -112,6 +112,8 @@ use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
+use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
+use raspberry\network\mcpe\protocol\VirtualContainerOpenPacket;
 use raspberry\network\mcpe\protocol\ClientboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ContainerSetDataPacket;
@@ -1216,6 +1218,8 @@ class Server{
             PlayerHotbarPacket::class,
             ContainerOpenPacket::class,
             ContainerClosePacket::class,
+            VirtualContainerClosePacket::class,
+            VirtualContainerOpenPacket::class,
             ClientboundStonecutterSetRecipePacket::class,
             ServerboundStonecutterSetRecipePacket::class,
             ContainerSetDataPacket::class,

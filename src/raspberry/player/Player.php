@@ -865,6 +865,26 @@ class Player extends Human implements CommandSender{
         return $this->containerOpener;
     }
 
+    /**
+     * Shows an inventory in a chest screen. The caller keeps ownership of the inventory.
+     * Returns whether the screen request was sent.
+     */
+    public function openVirtualContainer(Inventory $inventory, string $title = "") : bool{
+        return !$this->portalTravel->isInPortal() &&
+            ($this->session->getInventoryManager()?->openVirtualContainer($inventory, $title) ?? false);
+    }
+
+    public function getVirtualContainer() : ?Inventory{
+        return $this->session->getInventoryManager()?->getVirtualContainer();
+    }
+
+    /**
+     * Requests closure of the screen. InventoryCloseEvent fires when closure finishes.
+     */
+    public function closeVirtualContainer() : bool{
+        return $this->session->getInventoryManager()?->closeVirtualContainer() ?? false;
+    }
+
     public function getStonecutterRecipeIndex() : ?int{
         return $this->session->getInventoryManager()?->getStonecutterRecipeIndex();
     }

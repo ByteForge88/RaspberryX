@@ -21,7 +21,11 @@ use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
 use raspberry\network\mcpe\protocol\InventorySlotPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
+use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
+use raspberry\network\mcpe\protocol\VirtualContainerOpenPacket;
 use raspberry\network\mcpe\protocol\types\ItemInstance;
+use raspberry\network\mcpe\protocol\types\inventory\VirtualContainerCloseCause;
+use raspberry\network\mcpe\protocol\types\inventory\VirtualContainerCloseKind;
 
 use raspberry\player\Player;
 
@@ -34,10 +38,12 @@ use function array_values;
 use function count;
 use function ksort;
 use function spl_object_id;
+use function strlen;
 
 class InventoryManager implements InventoryListener{
 
     private const int MAX_WINDOW_ID = 99;
+    private const int VIRTUAL_CLOSE_TIMEOUT_TICKS = 100;
 
     private NetworkSession $session;
 
@@ -53,6 +59,14 @@ class InventoryManager implements InventoryListener{
     private array $offsets = [];
 
     private ?ContainerWindow $window = null;
+
+    private bool $replacingWindow = false;
+
+    private ?VirtualContainerWindow $closingVirtualWindow = null;
+
+    private int $virtualCloseDeadline = 0;
+
+    private int $lastVirtualSessionId = 0;
 
     private int $stonecutterRecipeIndex = -1;
 
@@ -108,6 +122,63 @@ class InventoryManager implements InventoryListener{
         return $this->window;
     }
 
+    public function getVirtualContainer() : ?Inventory{
+        return $this->window instanceof VirtualContainerWindow ? $this->window->inventory : null;
+    }
+
+    public function hasVirtualContainerScreen() : bool{
+        return $this->window instanceof VirtualContainerWindow || $this->closingVirtualWindow !== null;
+    }
+
+    public function openVirtualContainer(Inventory $inventory, string $title) : bool{
+        if($inventory->getSize() > VirtualContainerOpenPacket::MAX_SLOTS || strlen($title) > VirtualContainerOpenPacket::MAX_TITLE_BYTES ||
+            $this->window !== null || $this->closingVirtualWindow !== null || $this->replacingWindow ||
+            isset($this->windows[spl_object_id($inventory)]) || !$this->session->canOpenVirtualContainer()){
+            return false;
+        }
+
+        $this->lastWindowId = $this->lastWindowId % self::MAX_WINDOW_ID + 1;
+        $window = new VirtualContainerWindow($this->lastWindowId, ++$this->lastVirtualSessionId, $inventory);
+        $this->window = $window;
+        $this->addWindow($inventory, $window->getWindowId(), 0, false);
+
+        $slots = [];
+
+        foreach($inventory->getContents(true) as $slot => $item){
+            $slots[] = $this->toInstance($inventory, $slot, $item);
+        }
+
+        $this->session->sendDataPacket(new VirtualContainerOpenPacket($window->getWindowId(), $window->sessionId, $title, $slots));
+        return true;
+    }
+
+    public function closeVirtualContainer() : bool{
+        if(!$this->window instanceof VirtualContainerWindow){
+            return false;
+        }
+
+        $this->closeWindow(true);
+        return true;
+    }
+
+    public function handleVirtualContainerClose(VirtualContainerClosePacket $packet) : void{
+        $window = $this->closingVirtualWindow ?? $this->window;
+
+        if(!$window instanceof VirtualContainerWindow || $packet->kind !== VirtualContainerCloseKind::CLOSED ||
+            $packet->sessionId !== $window->sessionId){
+            return;
+        }
+
+        $cause = $this->closingVirtualWindow !== null ? VirtualContainerCloseCause::SERVER_REQUESTED : $packet->cause;
+        $this->finishVirtualClose($window, $cause, true);
+    }
+
+    public function tick(int $currentTick) : void{
+        if($this->closingVirtualWindow !== null && $currentTick >= $this->virtualCloseDeadline){
+            $this->finishVirtualClose($this->closingVirtualWindow, VirtualContainerCloseCause::SERVER_REQUESTED, false);
+        }
+    }
+
     public function getStonecutterRecipeIndex() : ?int{
         return $this->window?->getType() === ContainerWindow::TYPE_STONECUTTER ? $this->stonecutterRecipeIndex : null;
     }
@@ -148,7 +219,7 @@ class InventoryManager implements InventoryListener{
      * @return ContainerWindow
      */
     public function openWindow(int $type, array $positions, array $slotContainerIds, array $inventories, ?Closure $onClose = null, ?BlockEntity $entity = null, ?Entity $actor = null) : ContainerWindow{
-        $this->closeWindow(true);
+        $this->closeWindowForReplacement();
 
         $this->lastWindowId = $this->lastWindowId % self::MAX_WINDOW_ID + 1;
         $window = new ContainerWindow($this->lastWindowId, $type, $positions, $slotContainerIds, $inventories, $onClose, $entity, $actor);
@@ -173,19 +244,80 @@ class InventoryManager implements InventoryListener{
      * say when it closes.
      */
     public function openScreen(int $type, int $x, int $y, int $z) : void{
-        $this->closeWindow(true);
+        if($this->hasVirtualContainerScreen()){
+            return;
+        }
+
+        $this->closeWindowForReplacement();
 
         $this->lastWindowId = $this->lastWindowId % self::MAX_WINDOW_ID + 1;
         $this->session->sendDataPacket(ContainerOpenPacket::create($this->lastWindowId, $type, $x, $y, $z, -1));
     }
 
+    private function closeWindowForReplacement() : void{
+        $this->replacingWindow = true;
+
+        try{
+            $this->closeWindow(true);
+        }finally{
+            $this->replacingWindow = false;
+        }
+    }
+
     public function closeWindow(bool $tellClient) : void{
         $window = $this->window;
+
+        if($window instanceof VirtualContainerWindow){
+            if($tellClient){
+                $this->detachWindow($window);
+                $this->closingVirtualWindow = $window;
+                $this->virtualCloseDeadline = $this->session->getServer()->getCurrentTick() + self::VIRTUAL_CLOSE_TIMEOUT_TICKS;
+                $this->session->sendDataPacket(new VirtualContainerClosePacket($window->sessionId, VirtualContainerCloseKind::REQUEST, VirtualContainerCloseCause::SERVER_REQUESTED));
+            }else{
+                $this->finishVirtualClose($window, VirtualContainerCloseCause::UNKNOWN, false);
+            }
+
+            return;
+        }
+
+        if(!$tellClient && $this->closingVirtualWindow !== null){
+            $this->finishVirtualClose($this->closingVirtualWindow, VirtualContainerCloseCause::SERVER_REQUESTED, false);
+        }
 
         if($window === null){
             return;
         }
 
+        $this->detachWindow($window);
+
+        if($tellClient){
+            $this->session->sendDataPacket(ContainerClosePacket::create($window->getWindowId(), $window->getType(), true));
+        }
+
+        $window->onClose();
+        (new InventoryCloseEvent($this->player, $window))->call();
+    }
+
+    private function finishVirtualClose(VirtualContainerWindow $window, VirtualContainerCloseCause $cause, bool $confirm) : void{
+        if($this->window === $window){
+            $this->detachWindow($window);
+        }
+
+        $this->closingVirtualWindow = $window;
+
+        if($this->window === null && $this->player->isConnected()){
+            $this->player->moveUIItemsToInventory();
+        }
+
+        if($confirm){
+            $this->session->sendDataPacket(new VirtualContainerClosePacket($window->sessionId, VirtualContainerCloseKind::CONFIRMED));
+        }
+
+        $this->closingVirtualWindow = null;
+        (new InventoryCloseEvent($this->player, $window, $cause))->call();
+    }
+
+    private function detachWindow(ContainerWindow $window) : void{
         $this->window = null;
         $this->stonecutterRecipeIndex = -1;
         $this->stonecutterSelectionInput = null;
@@ -196,13 +328,6 @@ class InventoryManager implements InventoryListener{
             unset($this->windows[$key], $this->offsets[$key], $this->inventories[$key], $this->stackIds[$key]);
             $inventory->removeListener($this);
         }
-
-        if($tellClient){
-            $this->session->sendDataPacket(ContainerClosePacket::create($window->getWindowId(), $window->getType(), true));
-        }
-
-        $window->onClose();
-        (new InventoryCloseEvent($this->player, $window))->call();
     }
 
     public function setStackId(Inventory $inventory, int $slot, int $stackId) : void{

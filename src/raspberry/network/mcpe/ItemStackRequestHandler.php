@@ -911,6 +911,8 @@ class ItemStackRequestHandler{
             ContainerIds::OFFHAND => $slot->slot <= 1 ? [$player->getOffHandInventory(), 0] : null,
             ContainerIds::CURSOR => $slot->slot === Player::UI_CURSOR ? [$player->getUIInventory(), Player::UI_CURSOR] : null,
             ContainerIds::CRAFTING_INPUT => $this->isCraftingSlot($slot->slot) ? [$player->getUIInventory(), $slot->slot] : null,
+            ContainerIds::VIRTUAL_CONTAINER => $slot->dynamicContainerId === null ?
+                $this->inventoryManager->getWindow()?->resolve($slot->containerId, $slot->slot) : null,
             ContainerIds::LEVEL_ENTITY,
             ContainerIds::CRAFTER,
             ContainerIds::SHULKER_BOX,

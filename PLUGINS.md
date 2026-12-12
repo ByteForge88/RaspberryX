@@ -498,6 +498,19 @@ For a matching achievement, an eligible session receives a Bedrock award request
 
 Call `Player::playEmote($id, $lengthTicks, $muteChat)` to play an emote identified by its UUID. `Player::getEquippedEmotes()` returns the UUIDs the client reported. Cancel `PlayerEmoteEvent` to suppress the server's playback.
 
+## Virtual containers
+
+```php
+use raspberry\inventory\Inventory;
+
+$inventory = new Inventory(27);
+$player->openVirtualContainer($inventory, "Shared supplies");
+```
+
+Give the inventory 1 to 54 slots and a title of up to 256 bytes. Keep the `Inventory` object in your plugin to use it again, or open the same object for multiple players to share its contents. Set slots with `Inventory::setItem()`. Player item moves raise `InventoryTransactionEvent` and roll back when cancelled.
+
+`openVirtualContainer()` returns whether the screen request was sent. A busy client can decline the request. `getVirtualContainer()` returns the player's active inventory or `null`. `closeVirtualContainer()` requests closure and returns whether it started. Listen for `InventoryCloseEvent` before opening a replacement screen. `getVirtualCause()` gives the virtual close cause, or `null` for a regular container. The inventory is available as `$event->getWindow()->inventory` when the window is a `VirtualContainerWindow`.
+
 ## Inventory preferences
 
 `Player::getInventoryOptions()` returns the saved inventory and crafting tabs, layouts and recipe filter. Pass a `raspberry\inventory\InventoryOptions` to `Player::setInventoryOptions()` to change those preferences and sync them to the client.
