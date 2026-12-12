@@ -14,7 +14,6 @@ use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\types\block\BlockActorTransition;
 
-use raspberry\world\Chunk;
 use raspberry\world\World;
 
 use function preg_match;
@@ -45,14 +44,14 @@ class FallingBlocks{
     }
 
     public static function tick(World $world, int $x, int $y, int $z, BlockState $block) : void{
-        if($y <= Chunk::MIN_Y || !$world->isChunkLoaded($x >> 4, $z >> 4) || !self::canFallThrough($world->getBlock($x, $y - 1, $z))){
+        if($y <= $world->getMinY() || !$world->isChunkLoaded($x >> 4, $z >> 4) || !self::canFallThrough($world->getBlock($x, $y - 1, $z))){
             return;
         }
 
         $event = new BlockFallEvent($world, new Vector3($x, $y, $z), $block);
         $event->call();
 
-        if($event->isCancelled()){
+        if($event->isCancelled() || !$world->getBlock($x, $y, $z)->equals($block) || !self::canFallThrough($world->getBlock($x, $y - 1, $z))){
             return;
         }
 

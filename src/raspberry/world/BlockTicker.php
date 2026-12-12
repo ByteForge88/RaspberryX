@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\world;
 
 use raspberry\block\Fire;
+use raspberry\block\BlockIds;
 use raspberry\block\BlockState;
 use raspberry\block\BigDripleaf;
 use raspberry\block\Coral;
@@ -12,6 +13,8 @@ use raspberry\block\Scaffolding;
 use raspberry\block\FallingBlocks;
 use raspberry\block\BlockCollision;
 use raspberry\block\PointedDripstone;
+
+use raspberry\math\Facing;
 
 use JsonException;
 
@@ -103,20 +106,30 @@ class BlockTicker{
             PointedDripstone::onBlockChanged($this->world, $x, $y, $z);
         }
 
-        if(!FallingBlocks::canFallThrough($new) || FallingBlocks::canFallThrough($old)){
+        $supportRemoved = FallingBlocks::canFallThrough($new) && !FallingBlocks::canFallThrough($old);
+        $airChanged = ($old->getName() === BlockIds::AIR) !== ($new->getName() === BlockIds::AIR);
+
+        if(!$supportRemoved && !$airChanged){
             return;
         }
 
         $world = $this->world;
+        $minY = $world->getMinY();
+        $maxY = $world->getMaxY();
 
-        if($y < Chunk::MAX_Y && FallingBlocks::falls($world->getBlock($x, $y + 1, $z))){
-            $this->schedule($x, $y + 1, $z, FallingBlocks::DELAY);
-        }
-
-        foreach([[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] as [$dx, $dy, $dz]){
+        foreach(Facing::ALL as $face){
+            [$dx, $dy, $dz] = Facing::offset($face);
             [$nx, $ny, $nz] = [$x + $dx, $y + $dy, $z + $dz];
 
-            if($ny >= Chunk::MIN_Y && $ny <= Chunk::MAX_Y && $world->isChunkLoaded($nx >> 4, $nz >> 4) && Fire::isFire($world->getBlock($nx, $ny, $nz))){
+            if($ny < $minY || $ny > $maxY || !$world->isChunkLoaded($nx >> 4, $nz >> 4)){
+                continue;
+            }
+
+            $neighbor = $world->getBlock($nx, $ny, $nz);
+
+            if($ny > $minY && FallingBlocks::falls($neighbor) && FallingBlocks::canFallThrough($world->getBlock($nx, $ny - 1, $nz))){
+                $this->schedule($nx, $ny, $nz, FallingBlocks::DELAY);
+            }elseif($supportRemoved && Fire::isFire($neighbor)){
                 $this->schedule($nx, $ny, $nz, 1);
             }
         }

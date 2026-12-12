@@ -59,7 +59,7 @@ class FenceConnections{
     }
 
     /**
-     * Repairs older fences and checks the seams against already loaded chunks.
+     * Repairs fences, walls and gates against neighbors in loaded chunks.
      */
     public static function onChunkLoaded(World $world, Chunk $chunk) : void{
         self::repair($world, $chunk);
@@ -80,7 +80,9 @@ class FenceConnections{
             $registry = Server::getInstance()->getBlockStateRegistry();
 
             foreach($registry->getBlockNames() as $name){
-                if(str_ends_with($name, "_fence") && self::isFence($registry->getDefaultState($name))){
+                $block = $registry->getDefaultState($name);
+
+                if(self::isFence($block) || WallConnections::isWall($block) || WallConnections::isGate($block)){
                     foreach($registry->getAllStates($name) as $state){
                         self::$states[] = BlockStateIds::get($state);
                     }
@@ -98,7 +100,15 @@ class FenceConnections{
             };
 
             if($onEdge){
-                self::update($world, ($chunk->getX() << 4) + $x, $y, ($chunk->getZ() << 4) + $z, $chunk->getBlock($x, $y, $z));
+                $block = $chunk->getBlock($x, $y, $z);
+                $worldX = ($chunk->getX() << 4) + $x;
+                $worldZ = ($chunk->getZ() << 4) + $z;
+
+                if(self::isFence($block)){
+                    self::update($world, $worldX, $y, $worldZ, $block);
+                }else{
+                    WallConnections::updateAt($world, $worldX, $y, $worldZ);
+                }
             }
         }
     }

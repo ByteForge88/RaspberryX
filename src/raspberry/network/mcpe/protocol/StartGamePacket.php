@@ -83,7 +83,7 @@ class StartGamePacket implements Packet{
     public bool $commandsEnabled = true;
     public bool $texturePacksRequired = false;
 
-    public string $baseGameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
+    public string $baseGameVersion = "*";
     public string $gameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
 
     /** @var list<array{string, string}> */

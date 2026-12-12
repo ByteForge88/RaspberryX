@@ -65,6 +65,9 @@ class ItemUser{
     /** how long drinking a potion or milk takes */
     private const int DRINK_TICKS = 32;
 
+    private const int FIRST_BITE_TICKS = 8;
+    private const int BITE_INTERVAL = 4;
+
     /** the client and server clocks drift a little */
     private const int TICK_TOLERANCE = 4;
 
@@ -155,6 +158,32 @@ class ItemUser{
         }
 
         $using = $this->using;
+
+        if($using !== null && $this->consuming !== null){
+            [$slot, $id, $started, $duration] = $using;
+            $inventory = $this->player->getInventory();
+            $elapsed = $this->getTick() - $started;
+
+            if($inventory->getHeldSlot() !== $slot || !$this->consuming->equals($inventory->getItemInHand(), false) || !$this->player->getGameMode()->allowsInteraction()){
+                $this->cancelUse();
+            }elseif($elapsed >= self::FIRST_BITE_TICKS && $elapsed < $duration && $elapsed % self::BITE_INTERVAL === 0){
+                $sound = match($id){
+                    ItemIds::MILK_BUCKET => LevelSoundEvent::DRINK_MILK,
+                    ItemIds::HONEY_BOTTLE => LevelSoundEvent::DRINK_HONEY,
+                    ItemIds::POTION, ItemIds::OMINOUS_BOTTLE => LevelSoundEvent::DRINK,
+                    default => LevelSoundEvent::EAT
+                };
+                $player = $this->player;
+                $position = $player->getPosition();
+                $packet = LevelSoundEventPacket::create($sound, $position->x, $position->y, $position->z);
+                $packet->entityType = EntityIds::PLAYER;
+                $packet->entityUniqueId = $player->getId();
+                $player->getNetworkSession()->sendDataPacket($packet);
+                $player->getWorld()->broadcastPacket($position->getFloorX(), $position->getFloorZ(), $packet, $player);
+            }
+
+            return;
+        }
 
         if($using !== null && $using[1] === ItemIds::CROSSBOW){
             [$slot, , $started, $duration] = $using;
@@ -274,7 +303,10 @@ class ItemUser{
 
         // The next use-in-air packet confirms the active food or drink use.
         if($this->consuming?->equals($held, false) && $this->using[0] === $inventory->getHeldSlot()){
-            $this->release(self::CONSUME);
+            if($this->getTick() - $this->using[2] >= $this->using[3] - self::TICK_TOLERANCE){
+                $this->release(self::CONSUME);
+            }
+
             return;
         }
 

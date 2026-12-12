@@ -2604,6 +2604,8 @@ class NetworkSession{
 
         $this->state = self::STATE_IN_GAME;
         $this->joined = true;
+        $this->player->clearCamera();
+        $this->inventoryManager?->syncHeldItem();
         $this->player->onSpawned();
 
         $this->server->getLogger()->info($this->server->getLanguage()->translate("player.joined", ["player" => $this->getDisplayName()]));

@@ -53,6 +53,7 @@ use function mt_rand;
 use function sqrt;
 use function strlen;
 use function unpack;
+use function usort;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -227,7 +228,11 @@ class Explosion{
         };
         $survival = $decay && $this->radius > 1.0 ? 1.0 / $this->radius : 1.0;
 
-        foreach($event->getBlocks() as $block){
+        $blocks = $event->getBlocks();
+        // Break crops and other attached blocks in the blast before removing their support.
+        usort($blocks, static fn(Vector3 $left, Vector3 $right) : int => $right->getFloorY() <=> $left->getFloorY());
+
+        foreach($blocks as $block){
             $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ(), $survival);
         }
 
@@ -297,6 +302,10 @@ class Explosion{
     private function breakBlock(int $x, int $y, int $z, float $survival) : void{
         $world = $this->world;
         $block = $world->getBlock($x, $y, $z);
+
+        if($block->getName() === BlockIds::AIR){
+            return;
+        }
 
         if($block->getName() === BlockIds::TNT){
             TNT::ignite($world, $x, $y, $z, TNT::chainFuse());

@@ -19,6 +19,7 @@ use raspberry\network\mcpe\protocol\ClientboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InventoryContentPacket;
+use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\InventorySlotPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
@@ -105,6 +106,14 @@ class InventoryManager implements InventoryListener{
 
     public function getStackId(Inventory $inventory, int $slot) : int{
         return $this->stackIds[spl_object_id($inventory)][$slot] ?? 0;
+    }
+
+    public function syncHeldItem() : void{
+        $inventory = $this->player->getInventory();
+        $slot = $inventory->getHeldSlot();
+
+        $this->session->sendDataPacket(MobEquipmentPacket::create($this->player->getId(),
+            $this->toInstance($inventory, $slot, $inventory->getItemInHand()), $slot, InventoryContentPacket::WINDOW_INVENTORY));
     }
 
     /**

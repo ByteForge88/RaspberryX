@@ -89,24 +89,34 @@ class BlockCollision{
             return Facing::axis($facing) === "z" ? [[0, 0, 12, 32, 48, 20]] : [[12, 0, 0, 20, 48, 32]];
         }
 
-        if(!str_ends_with($name, "_fence") || !$block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH)){
+        if($block->hasProperty(BlockProperties::WALL_POST_BIT)){
+            $boxes = $block->getProperty(BlockProperties::WALL_POST_BIT) ? [[8, 0, 8, 24, 48, 24]] : [];
+            $min = 10;
+            $max = 22;
+            $north = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_NORTH) !== "none";
+            $south = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_SOUTH) !== "none";
+            $west = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_WEST) !== "none";
+            $east = $block->getProperty(BlockProperties::WALL_CONNECTION_TYPE_EAST) !== "none";
+        }elseif(str_ends_with($name, "_fence") && $block->hasProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH)){
+            $boxes = [[12, 0, 12, 20, 48, 20]];
+            $min = 12;
+            $max = 20;
+            $north = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH);
+            $south = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_SOUTH);
+            $west = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_WEST);
+            $east = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_EAST);
+        }else{
             return null;
         }
 
-        $boxes = [[12, 0, 12, 20, 48, 20]];
-        $north = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_NORTH);
-        $south = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_SOUTH);
-        $west = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_WEST);
-        $east = $block->getProperty(BlockProperties::MINECRAFT_CONNECTION_EAST);
-
         if($north || $south){
-            $boxes[] = [12, 0, $north ? 0 : 12, 20, 48, $south ? 32 : 20];
+            $boxes[] = [$min, 0, $north ? 0 : $min, $max, 48, $south ? 32 : $max];
         }
 
         if($west || $east){
-            $boxes[] = [$west ? 0 : 12, 0, 12, $east ? 32 : 20, 48, 20];
+            $boxes[] = [$west ? 0 : $min, 0, $min, $east ? 32 : $max, 48, $max];
         }
 
-        return $boxes;
+        return $boxes !== [] ? $boxes : [[8, 0, 8, 24, 48, 24]];
     }
 }

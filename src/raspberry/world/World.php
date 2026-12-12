@@ -13,6 +13,7 @@ use raspberry\block\BlockSupport;
 use raspberry\block\Cakes;
 use raspberry\block\Coral;
 use raspberry\block\FenceConnections;
+use raspberry\block\WallConnections;
 use raspberry\block\growth\Crops;
 use raspberry\block\NetherPortals;
 use raspberry\block\entity\BlockEntity;
@@ -1105,6 +1106,7 @@ class World{
             $this->blockTicker->onBlockChanged($x, $y, $z, $oldState, $block);
             BlockSupport::onBlockChanged($this, $x, $y, $z, $oldState, $block);
             FenceConnections::onBlockChanged($this, $x, $y, $z, $oldState, $block);
+            WallConnections::onBlockChanged($this, $x, $y, $z, $oldState, $block);
             Crops::onBlockChanged($this, $x, $y, $z, $oldState, $block);
             $this->portals->onBlockChanged($x, $y, $z, $oldState, $block);
             NetherPortals::onBlockChanged($this, $x, $y, $z, $oldState, $block);
