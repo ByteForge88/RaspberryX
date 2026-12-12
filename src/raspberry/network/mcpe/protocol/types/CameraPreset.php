@@ -8,7 +8,6 @@ use raspberry\network\encoding\BinaryReader;
 use raspberry\network\encoding\BinaryWriter;
 
 use InvalidArgumentException;
-use UnexpectedValueException;
 
 final readonly class CameraPreset{
 
@@ -59,7 +58,8 @@ final readonly class CameraPreset{
         public ?bool $playerEffects = null,
         public ?int $controlScheme = null,
         public bool $inheritStartingRotation = true,
-        public ?array $startingRotation = null
+        public ?array $startingRotation = null,
+        public ?CameraAimAssist $aimAssist = null
     ){
         foreach(self::OPTIONS as $name => $type){
             $value = $this->{$name};
@@ -133,7 +133,9 @@ final readonly class CameraPreset{
             }
         }
 
-        $writer->writeBool(false); // Aim assist definition
+        $writer->writeBool($this->aimAssist !== null);
+        $this->aimAssist?->write($writer);
+
         $writer->writeBool($this->controlScheme !== null);
 
         if($this->controlScheme !== null){
@@ -170,9 +172,7 @@ final readonly class CameraPreset{
             }
         }
 
-        if($reader->readBool()){
-            throw new UnexpectedValueException("Camera preset aim assist is unsupported");
-        }
+        $fields["aimAssist"] = $reader->readBool() ? CameraAimAssist::read($reader) : null;
 
         $fields["controlScheme"] = $reader->readBool() ? $reader->readByte() : null;
         $fields["inheritStartingRotation"] = $reader->readBool();

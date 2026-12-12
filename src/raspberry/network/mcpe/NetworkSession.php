@@ -62,6 +62,7 @@ use raspberry\network\mcpe\protocol\SetHealthPacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 use raspberry\network\mcpe\protocol\StartGamePacket;
 use raspberry\network\mcpe\protocol\ChangeDimensionPacket;
+use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\ServerboundLoadingScreenPacket;
 use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
@@ -785,6 +786,15 @@ class NetworkSession{
             case ProtocolPacketIds::CLIENTBOUND_DEBUG_RENDERER_PACKET:
             case ProtocolPacketIds::PRIMITIVE_SHAPES_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only debug drawing packet");
+
+            case ProtocolPacketIds::CLIENT_CAMERA_AIM_ASSIST_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null && !$this->player->isDead()){
+                    $this->player->handleClientCameraAimAssist($this->decode($buffer, ClientCameraAimAssistPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::CAMERA_AIM_ASSIST_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only camera aim-assist packet");
 
             case ProtocolPacketIds::SET_HEALTH_PACKET:
                 throw new UnexpectedValueException("Client sent SetHealthPacket");

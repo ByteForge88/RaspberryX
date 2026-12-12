@@ -98,6 +98,8 @@ use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
+use raspberry\network\mcpe\protocol\CameraAimAssistPacket;
+use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
 use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
@@ -115,6 +117,7 @@ use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\types\CameraPreset;
+use raspberry\network\mcpe\protocol\types\CameraAimAssist;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
@@ -274,6 +277,12 @@ class Player extends Human implements CommandSender{
      * @var array<string, CameraPreset>
      */
     private array $cameraPresets;
+
+    private string $activeCameraPreset = CameraPreset::FIRST_PERSON;
+
+    private ?CameraAimAssist $cameraAimAssist = null;
+
+    private bool $cameraAimAssistFromPreset = false;
 
     private AuthenticatedLogin $identity;
 
@@ -2839,6 +2848,11 @@ class Player extends Human implements CommandSender{
             }
         }
 
+        if($this->activeCameraPreset !== $preset){
+            $this->clearCameraAimAssist();
+            $this->activeCameraPreset = $preset;
+        }
+
         $packet = new CameraInstructionPacket;
         $packet->preset = $index;
         $packet->position = $position === null ? null : clone $position;
@@ -2850,9 +2864,81 @@ class Player extends Human implements CommandSender{
     }
 
     public function clearCamera() : void{
+        $this->clearCameraAimAssist();
+        $this->activeCameraPreset = CameraPreset::FIRST_PERSON;
+
         $packet = new CameraInstructionPacket;
         $packet->clear = true;
         $this->session->sendDataPacket($packet);
+    }
+
+    public function getCameraAimAssist() : ?CameraAimAssist{
+        return $this->cameraAimAssist;
+    }
+
+    public function setCameraAimAssist(CameraAimAssist $settings) : bool{
+        if($this->session->getState() !== NetworkSession::STATE_IN_GAME || !$this->supportsCameraAimAssist()){
+            return false;
+        }
+
+        $this->applyCameraAimAssist($settings, false);
+        return true;
+    }
+
+    public function clearCameraAimAssist() : void{
+        if($this->cameraAimAssist !== null){
+            $this->cameraAimAssist = null;
+            $this->cameraAimAssistFromPreset = false;
+            $this->session->sendDataPacket(new CameraAimAssistPacket(action: CameraAimAssistPacket::CLEAR));
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function handleClientCameraAimAssist(ClientCameraAimAssistPacket $packet) : void{
+        if($packet->cameraPreset !== $this->activeCameraPreset){
+            return;
+        }
+
+        if($packet->action === ClientCameraAimAssistPacket::CLEAR || !$packet->allowAimAssist){
+            if($this->cameraAimAssistFromPreset){
+                $this->clearCameraAimAssist();
+            }
+            return;
+        }
+
+        if(($this->cameraAimAssist !== null && !$this->cameraAimAssistFromPreset) || !$this->supportsCameraAimAssist()){
+            return;
+        }
+
+        for($name = $this->activeCameraPreset; $name !== ""; $name = $preset->parent){
+            $preset = $this->cameraPresets[$name];
+
+            if($preset->aimAssist !== null){
+                $this->applyCameraAimAssist($preset->aimAssist, true);
+                return;
+            }
+        }
+    }
+
+    private function supportsCameraAimAssist() : bool{
+        $preset = $this->cameraPresets[$this->activeCameraPreset];
+
+        while($preset->parent !== ""){
+            $preset = $this->cameraPresets[$preset->parent];
+        }
+
+        return in_array($preset->name, [CameraPreset::THIRD_PERSON, CameraPreset::FIXED_BOOM, CameraPreset::FOLLOW_ORBIT, CameraPreset::FREE], true);
+    }
+
+    private function applyCameraAimAssist(CameraAimAssist $settings, bool $fromPreset) : void{
+        $this->cameraAimAssistFromPreset = $fromPreset;
+
+        if($this->cameraAimAssist != $settings){
+            $this->cameraAimAssist = $settings;
+            $this->session->sendDataPacket(CameraAimAssistPacket::set($settings));
+        }
     }
 
     /**

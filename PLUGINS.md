@@ -462,6 +462,10 @@ $player->clearCamera();
 
 Use `registerCameraPreset(new CameraPreset("myplugin:lobby", CameraPreset::FREE, x: 12.0, y: 100.0, z: -4.0))` to add a preset for one player's session. Apply it by name with `setCamera("myplugin:lobby")`. A shot can also use `facing: new Vector3(...)` in place of pitch and yaw. Chunk streaming stays centered on the player.
 
+Use `Player::setCameraAimAssist(new CameraAimAssist(xAngle: 25.0, yAngle: 35.0, distance: 8.0))` after activating a third-person, fixed-boom, follow-orbit or free camera. The method returns `false` if the camera type or connection state does not support it. Use `getCameraAimAssist()` to read active settings and `clearCameraAimAssist()` to disable them. Angles are in degrees, distance is in blocks, and omitted values use Bedrock defaults. Pass `CameraAimAssistTargetMode::DISTANCE` to select by distance.
+
+To let the client opt into aim assist for a custom camera preset, pass `aimAssist: new CameraAimAssist(...)` to `CameraPreset`. The server uses the registered settings for the active camera preset or its parent. A plugin's explicit setting takes precedence. `CameraAimAssist` and `CameraAimAssistTargetMode` are in `raspberry\network\mcpe\protocol\types`. Leave `presetId` unset to use Bedrock's default targeting.
+
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
 
 Use `Player::playTrackedSound("random.orb")` to get a handle for a single sound on that player. Pass the handle and a `ClientboundUpdateSoundDataPacket` constant to `Player::updateTrackedSound()`. `SET_VOLUME`, `SET_PITCH` and `SEEK` take one value, with seek in seconds. `FADE` takes a duration in seconds followed by the target volume. `PAUSE`, `RESUME` and `STOP` just take the handle and update type.
