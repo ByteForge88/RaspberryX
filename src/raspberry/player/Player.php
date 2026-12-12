@@ -35,6 +35,7 @@ use raspberry\event\player\PlayerJumpEvent;
 use raspberry\event\player\PlayerKickEvent;
 use raspberry\event\player\PlayerTransferEvent;
 use raspberry\event\player\PlayerMatchmakingCancelEvent;
+use raspberry\event\player\PlayerOnlineMusicRequestEvent;
 use raspberry\event\player\PlayerRespawnEvent;
 use raspberry\event\player\PlayerToggleFlightEvent;
 use raspberry\event\player\PlayerToggleSneakEvent;
@@ -112,6 +113,8 @@ use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
+use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
 use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
@@ -161,6 +164,7 @@ use function array_values;
 use function sin;
 use function ceil;
 use function cos;
+use function count;
 use function deg2rad;
 use function floor;
 use function is_bool;
@@ -192,6 +196,9 @@ class Player extends Human implements CommandSender{
     private const int LAVA_SECONDS = 15;
 
     private const int TURTLE_BREATHING_TICKS = 200;
+
+    private const int MAX_PENDING_ONLINE_MUSIC_REQUESTS = 32;
+    private const int ONLINE_MUSIC_TIMEOUT_TICKS = 200;
 
     /** falls up to this many blocks do no damage */
     public const float SAFE_FALL_DISTANCE = 3.0;
@@ -327,6 +334,9 @@ class Player extends Human implements CommandSender{
     private bool $draggingCursorItem = false;
 
     private ?ClientboundMatchmakingStatePacket $matchmakingState = null;
+
+    /** @var array<int, array{PlayerOnlineMusicRequestEvent, int}> */
+    private array $pendingOnlineMusicRequests = [];
 
     /** what the interact button says on touch screens, for the mob the player looks at */
     private string $interactText = "";
@@ -3228,6 +3238,74 @@ class Player extends Human implements CommandSender{
     }
 
     /**
+     * @internal
+     */
+    public function handleOnlineMusicRequest(int $requestId, string $soundEventName) : void{
+        if(isset($this->pendingOnlineMusicRequests[$requestId])){
+            return;
+        }
+
+        $canDefer = count($this->pendingOnlineMusicRequests) < self::MAX_PENDING_ONLINE_MUSIC_REQUESTS;
+        $request = new PlayerOnlineMusicRequestEvent($this, $requestId, $soundEventName, $canDefer);
+        $request->call();
+        $response = $request->getResponse();
+
+        if($this->closed || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return;
+        }
+
+        if($response->state === MusicPlaybackState::PENDING){
+            $this->pendingOnlineMusicRequests[$requestId] = [$request, $this->getServer()->getCurrentTick() + self::ONLINE_MUSIC_TIMEOUT_TICKS];
+        }
+
+        $this->session->sendDataPacket($response);
+    }
+
+    /**
+     * Completes a deferred request. Keep the original event to identify the pending request.
+     */
+    public function completeOnlineMusicRequest(PlayerOnlineMusicRequestEvent $request, MusicPlaybackState $state, ?OnlineMusicTrack $track = null) : bool{
+        $requestId = $request->getRequestId();
+        $pending = $this->pendingOnlineMusicRequests[$requestId] ?? null;
+
+        if($pending === null || $pending[0] !== $request || $state === MusicPlaybackState::PENDING ||
+            $this->getServer()->getCurrentTick() >= $pending[1] || $this->closed || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $response = new ClientboundOnlineMusicPlaybackResponsePacket($requestId, $state, $track);
+        unset($this->pendingOnlineMusicRequests[$requestId]);
+        $this->session->sendDataPacket($response);
+        return true;
+    }
+
+    /**
+     * @internal
+     */
+    public function expireOnlineMusicRequests(int $currentTick) : void{
+        foreach($this->pendingOnlineMusicRequests as $requestId => [, $deadline]){
+            if($currentTick >= $deadline){
+                unset($this->pendingOnlineMusicRequests[$requestId]);
+                $this->session->sendDataPacket(new ClientboundOnlineMusicPlaybackResponsePacket($requestId));
+            }
+        }
+    }
+
+    /**
+     * Shows a playback failure report to this player.
+     *
+     * @param list<MusicPlaybackFailure> $failures
+     */
+    public function sendMusicPlaybackFailures(array $failures) : bool{
+        if($failures === [] || $this->closed || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ClientboundMusicPlaybackFailurePacket($failures));
+        return true;
+    }
+
+    /**
      * Plays a Bedrock named sound only to this player. With no position it plays at the player.
      */
     public function playSound(string $sound, ?Vector3 $position = null, float $volume = 1.0, float $pitch = 1.0) : void{
@@ -3307,6 +3385,7 @@ class Player extends Human implements CommandSender{
         $this->showingCredits = false;
         $this->forms->clear();
         $this->matchmakingState = null;
+        $this->pendingOnlineMusicRequests = [];
         $this->updateCursorItemDrag(false);
         $this->clearPermissionAttachments();
         $this->wake();

@@ -117,6 +117,9 @@ use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
 use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\VirtualContainerOpenPacket;
+use raspberry\network\mcpe\protocol\ServerboundRequestOnlineMusicPlaybackPacket;
+use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
+use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
 use raspberry\network\mcpe\protocol\ClientboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ContainerSetDataPacket;
@@ -1226,6 +1229,9 @@ class Server{
             ServerboundMatchmakingCancelPacket::class,
             VirtualContainerClosePacket::class,
             VirtualContainerOpenPacket::class,
+            ServerboundRequestOnlineMusicPlaybackPacket::class,
+            ClientboundOnlineMusicPlaybackResponsePacket::class,
+            ClientboundMusicPlaybackFailurePacket::class,
             ClientboundStonecutterSetRecipePacket::class,
             ServerboundStonecutterSetRecipePacket::class,
             ContainerSetDataPacket::class,

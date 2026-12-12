@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-Bedrock%201.26.60-62B47A?style=flat-square" alt="Minecraft Bedrock 1.26.60">
+  <img src="https://img.shields.io/badge/Minecraft-Bedrock%201.26.70-62B47A?style=flat-square" alt="Minecraft Bedrock 1.26.60">
   <img src="https://img.shields.io/badge/PHP-8.5-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP 8.5">
   <img src="https://img.shields.io/badge/Rust-native-DEA584?style=flat-square&logo=rust&logoColor=black" alt="Rust">
   <img src="https://img.shields.io/badge/Python-3-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3">
@@ -25,7 +25,7 @@ RaspberryX is a vanilla-first Minecraft Bedrock server with its own PHP plugin A
 - Rust handles expensive work including chunk generation and encoding, lighting, and mob simulation.
 - Python tools generate the checked-in Bedrock data.
 
-This is a development build of **1.0.0-alpha1** for **Bedrock 1.26.60** (protocol **2225**).
+This is a development build of **1.0.0-alpha1** for **Bedrock 1.26.70** (protocol **2259**).
 
 # Getting started:
 RaspberryX runs on 64-bit Windows and Linux. It needs PHP 8.5.12 or a later PHP 8.5 release with the webrtc, ffi, openssl, zlib and phar extensions, and the native library for your system. Use PHP 8.5.13 or a later PHP 8.5 release for current security fixes and make sure the WebRTC extension matches the PHP build.

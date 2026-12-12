@@ -13,6 +13,7 @@ use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
 use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
+use raspberry\network\mcpe\protocol\ServerboundRequestOnlineMusicPlaybackPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InteractPacket;
@@ -760,6 +761,17 @@ class NetworkSession{
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));
                 return;
 
+            case ProtocolPacketIds::SERVERBOUND_REQUEST_ONLINE_MUSIC_PLAYBACK_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, ServerboundRequestOnlineMusicPlaybackPacket::class);
+                    $this->player->handleOnlineMusicRequest($packet->requestId, $packet->soundEventName);
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENTBOUND_ONLINE_MUSIC_PLAYBACK_RESPONSE_PACKET:
+            case ProtocolPacketIds::CLIENTBOUND_MUSIC_PLAYBACK_FAILURE_PACKET:
+                throw new UnexpectedValueException("Client sent a server music playback packet");
+
             case ProtocolPacketIds::MAP_INFO_REQUEST_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null && !$this->player->isDead()){
                     $packet = $this->decode($buffer, MapInfoRequestPacket::class);
@@ -1057,6 +1069,7 @@ class NetworkSession{
         $this->inventoryManager?->tick($currentTick);
 
         if($this->joined && $this->player !== null){
+            $this->player->expireOnlineMusicRequests($currentTick);
             $this->player->tick($currentTick);
 
             if($currentTick % LocatorBar::UPDATE_TICKS === $this->player->getId() % LocatorBar::UPDATE_TICKS){

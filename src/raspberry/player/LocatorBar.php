@@ -21,6 +21,7 @@ use raspberry\utils\UUID;
 use raspberry\world\Dimension;
 
 use InvalidArgumentException;
+use Random\RandomException;
 
 use function count;
 use function is_finite;
@@ -58,6 +59,8 @@ class LocatorBar{
 
     /**
      * Adds a waypoint for this viewer and returns its handle.
+     *
+     * @throws RandomException
      */
     public function addWaypoint(Vector3 $position, int $color = 0xffffffff, string $texture = self::DOT_TEXTURE . "0",
         float $size = 1.0, ?Dimension $dimension = null) : UUID{

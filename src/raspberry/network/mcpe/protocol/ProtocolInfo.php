@@ -16,4 +16,6 @@ final class ProtocolInfo{
 
     public const string MINECRAFT_VERSION_NETWORK = "1.26.70";
 
+    private function __construct(){
+    }
 }

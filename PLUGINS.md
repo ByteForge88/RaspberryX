@@ -527,6 +527,14 @@ Use `getMatchmakingState()` and `getMatchmakingDestination()` to read the player
 
 When the player chooses Exit Queue, RaspberryX calls `raspberry\event\player\PlayerMatchmakingCancelEvent`. Use `getDestinationName()` to identify the queue, and remove the player from it in your listener. Cancel the event to keep the existing status. If accepted, the server sends `CANCELED` unless your plugin already published another status. Pass a `MatchmakingStateOptions` to include who triggered a status change.
 
+## Online music playback
+
+Listen for `raspberry\event\player\PlayerOnlineMusicRequestEvent` to handle a client's request for a named sound event. Read `getSoundEventName()` and call `setResponse(MusicPlaybackState::LOCAL)` if the sound is installed on the client. To use online content, call `setResponse(MusicPlaybackState::ONLINE, $track)` with an `OnlineMusicTrack` containing the shared metadata and playback JWTs issued by the audio service. RaspberryX returns `NOT_FOUND` when no listener supplies playback.
+
+For a lookup performed outside the server tick, call `setResponse(MusicPlaybackState::PENDING)`. Start the lookup and keep the event if that call returns `true`. On the server thread, call `Player::completeOnlineMusicRequest($event, $state, $track)` when the lookup finishes. Requests time out after 200 ticks. A player can have up to 32 pending requests.
+
+Use `Player::sendMusicPlaybackFailures()` with up to 28 `MusicPlaybackFailure` entries to show a Bedrock failure report to that player. The playback types are in `raspberry\player`.
+
 ## Inventory preferences
 
 `Player::getInventoryOptions()` returns the saved inventory and crafting tabs, layouts and recipe filter. Pass a `raspberry\inventory\InventoryOptions` to `Player::setInventoryOptions()` to change those preferences and sync them to the client.
