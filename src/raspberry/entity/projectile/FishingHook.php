@@ -473,11 +473,11 @@ class FishingHook extends Projectile{
     }
 
     private function getWaterHeight(int $x, int $y, int $z) : float{
-        if(!$this->isWaterAt($x, $y, $z)){
+        if(!$this->isWaterBlockAt($x, $y, $z)){
             return 0.0;
         }
 
-        if($this->isWaterAt($x, $y + 1, $z)){
+        if($this->isWaterBlockAt($x, $y + 1, $z)){
             return 1.0;
         }
 
@@ -487,7 +487,7 @@ class FishingHook extends Projectile{
         return ($depth >= 8 ? 8 : 8 - $depth) / 9;
     }
 
-    private function isWaterAt(int $x, int $y, int $z) : bool{
+    private function isWaterBlockAt(int $x, int $y, int $z) : bool{
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$this->world->isChunkLoaded($x >> 4, $z >> 4)){
             return false;
         }
