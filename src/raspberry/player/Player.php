@@ -115,6 +115,7 @@ use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
+use raspberry\network\mcpe\protocol\ClientboundPlayAudioContentPacket;
 use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
@@ -125,6 +126,7 @@ use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
+use raspberry\network\mcpe\protocol\types\AudioContentRegistration;
 use raspberry\network\mcpe\protocol\types\CameraPreset;
 use raspberry\network\mcpe\protocol\types\CameraAimAssist;
 use raspberry\network\mcpe\protocol\types\CameraAimAssistCategory;
@@ -182,6 +184,7 @@ use function preg_match;
 use function sqrt;
 use function strcmp;
 use function strlen;
+use function time;
 
 class Player extends Human implements CommandSender{
     use PermissibleTrait;
@@ -199,6 +202,7 @@ class Player extends Human implements CommandSender{
 
     private const int MAX_PENDING_ONLINE_MUSIC_REQUESTS = 32;
     private const int ONLINE_MUSIC_TIMEOUT_TICKS = 200;
+    private const int MAX_REGISTERED_AUDIO_CONTENT = 64;
 
     /** falls up to this many blocks do no damage */
     public const float SAFE_FALL_DISTANCE = 3.0;
@@ -337,6 +341,9 @@ class Player extends Human implements CommandSender{
 
     /** @var array<int, array{PlayerOnlineMusicRequestEvent, int}> */
     private array $pendingOnlineMusicRequests = [];
+
+    /** @var array<string, array{OnlineMusicTrack, int}> */
+    private array $registeredAudioContent = [];
 
     /** what the interact button says on touch screens, for the mob the player looks at */
     private string $interactText = "";
@@ -3306,6 +3313,61 @@ class Player extends Human implements CommandSender{
     }
 
     /**
+     * Stores a track verified by the plugin for this session. Expiration is in Unix seconds.
+     */
+    public function registerAudioContent(string $contentId, OnlineMusicTrack $track, int $expiresAt) : bool{
+        AudioContentRegistration::validateContentId($contentId);
+        $now = time();
+        $state = $this->session->getState();
+
+        if($expiresAt <= $now || $this->closed || $state < NetworkSession::STATE_SPAWNING || $state > NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        foreach($this->registeredAudioContent as $id => [, $expiration]){
+            if($expiration <= $now){
+                unset($this->registeredAudioContent[$id]);
+            }
+        }
+
+        if(!isset($this->registeredAudioContent[$contentId]) && count($this->registeredAudioContent) >= self::MAX_REGISTERED_AUDIO_CONTENT){
+            return false;
+        }
+
+        $this->registeredAudioContent[$contentId] = [$track, $expiresAt];
+        return true;
+    }
+
+    public function getRegisteredAudioContent(string $contentId) : ?OnlineMusicTrack{
+        $entry = $this->registeredAudioContent[$contentId] ?? null;
+
+        if($entry === null || $entry[1] <= time()){
+            unset($this->registeredAudioContent[$contentId]);
+            return null;
+        }
+
+        return $entry[0];
+    }
+
+    public function unregisterAudioContent(string $contentId) : void{
+        unset($this->registeredAudioContent[$contentId]);
+    }
+
+    /**
+     * Plays signed audio to this player and returns its sound handle.
+     */
+    public function playAudioContent(OnlineMusicTrack $track, PlaySoundPacket $sound, AudioContentPlaybackType $type = AudioContentPlaybackType::SOUND) : ?int{
+        if($this->closed || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return null;
+        }
+
+        $options = clone $sound;
+        $options->soundHandle = PlaySoundPacket::allocateHandle();
+        $this->session->sendDataPacket(new ClientboundPlayAudioContentPacket($track, $type, $options));
+        return $options->soundHandle;
+    }
+
+    /**
      * Plays a Bedrock named sound only to this player. With no position it plays at the player.
      */
     public function playSound(string $sound, ?Vector3 $position = null, float $volume = 1.0, float $pitch = 1.0) : void{
@@ -3386,6 +3448,7 @@ class Player extends Human implements CommandSender{
         $this->forms->clear();
         $this->matchmakingState = null;
         $this->pendingOnlineMusicRequests = [];
+        $this->registeredAudioContent = [];
         $this->updateCursorItemDrag(false);
         $this->clearPermissionAttachments();
         $this->wake();

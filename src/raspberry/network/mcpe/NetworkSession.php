@@ -14,6 +14,7 @@ use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
 use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
 use raspberry\network\mcpe\protocol\ServerboundRequestOnlineMusicPlaybackPacket;
+use raspberry\network\mcpe\protocol\ServerboundRegisterAudioContentPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InteractPacket;
@@ -164,6 +165,7 @@ use raspberry\event\player\PlayerLoginEvent;
 use raspberry\event\player\PlayerMoveEvent;
 use raspberry\event\player\PlayerPreLoginEvent;
 use raspberry\event\player\PlayerToggleGlideEvent;
+use raspberry\event\player\PlayerAudioContentRegistrationEvent;
 use raspberry\event\server\DataPacketReceiveEvent;
 use raspberry\event\server\DataPacketSendEvent;
 
@@ -761,6 +763,17 @@ class NetworkSession{
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));
                 return;
 
+            case ProtocolPacketIds::SERVERBOUND_REGISTER_AUDIO_CONTENT_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME &&
+                    $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, ServerboundRegisterAudioContentPacket::class);
+
+                    if($packet->registrations !== [] && PlayerAudioContentRegistrationEvent::hasHandlers()){
+                        (new PlayerAudioContentRegistrationEvent($this->player, $packet->registrations))->call();
+                    }
+                }
+                return;
+
             case ProtocolPacketIds::SERVERBOUND_REQUEST_ONLINE_MUSIC_PLAYBACK_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
                     $packet = $this->decode($buffer, ServerboundRequestOnlineMusicPlaybackPacket::class);
@@ -768,6 +781,7 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::CLIENTBOUND_PLAY_AUDIO_CONTENT_PACKET:
             case ProtocolPacketIds::CLIENTBOUND_ONLINE_MUSIC_PLAYBACK_RESPONSE_PACKET:
             case ProtocolPacketIds::CLIENTBOUND_MUSIC_PLAYBACK_FAILURE_PACKET:
                 throw new UnexpectedValueException("Client sent a server music playback packet");

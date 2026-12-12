@@ -52,7 +52,7 @@ try{
     }
 
     if(!Phar::canWrite()){
-        throw new RuntimeException("PHAR creation is disabled. Run composer make-plugin, or php -d phar.readonly=0 build/make-plugin.php");
+        throw new RuntimeException("PHAR creation is disabled. Run php -d phar.readonly=0 build/make-plugin.php");
     }
 
     $autoload = $root . "/vendor/autoload.php";
@@ -63,7 +63,7 @@ try{
 
     require_once $autoload;
 
-    $source = $argv[1] ?? throw new RuntimeException("Usage: composer make-plugin -- <plugin folder> [output folder]");
+    $source = $argv[1] ?? throw new RuntimeException("Usage: php -d phar.readonly=0 build/make-plugin.php <plugin folder> [output folder]");
     $source = Path::makeAbsolute($source, getcwd() ?: $root);
 
     if(!is_dir($source)){

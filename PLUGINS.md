@@ -67,7 +67,8 @@ declare(strict_types=1);
 
 namespace hello;
 
-use hello\command\HealCommand;
+use raspberry\plugin\PluginBase;
+use raspberry\plugin\PluginCommand;
 
 use raspberry\command\CommandSender;
 
@@ -77,16 +78,11 @@ use raspberry\event\EventPriority;
 use raspberry\event\block\BlockBreakEvent;
 use raspberry\event\player\PlayerJoinEvent;
 
-use raspberry\plugin\PluginBase;
-use raspberry\plugin\PluginCommand;
-
 use raspberry\scheduler\ClosureTask;
 
-use raspberry\utils\SingletonTrait;
+use hello\command\HealCommand;
 
 class Main extends PluginBase implements Listener{
-
-    use SingletonTrait;
 
     protected function onEnable() : void{
         $this->saveDefaultConfig();
@@ -164,7 +160,7 @@ There's two ways to make a command.
 
 **1. In plugin.yml**: put it under `commands:` and handle it in `onCommand()` in your main class like `/hello` above. `$args` is the words typed after the command. Return `false` and the player gets a syntax error like vanilla.
 
-**2. Your own command class**: extend `PluginOwnedCommand` and register it with `registerCommand()`. This way you get real Bedrock command arguments, so players get autocomplete and the client checks the types for you.
+**2. Your own command class (preferred method)**: extend `PluginOwnedCommand` and register it with `registerCommand()`. This way you get real Bedrock command arguments, so players get autocomplete and the client checks the types for you.
 ```php
 <?php
 
@@ -453,8 +449,7 @@ use raspberry\math\Vector3;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\types\CameraPreset;
 
-$player->setCamera(CameraPreset::FREE, new Vector3(12.0, 100.0, -4.0),
-    pitch: 25.0, yaw: 130.0, seconds: 2.0, easing: CameraInstructionPacket::IN_OUT_SINE);
+$player->setCamera(CameraPreset::FREE, new Vector3(12.0, 100.0, -4.0), pitch: 25.0, yaw: 130.0, seconds: 2.0, easing: CameraInstructionPacket::IN_OUT_SINE);
 $player->fadeCamera(0.5, 1.0, 2.0, 255, 64, 0);
 // When the scene ends, restore the normal camera.
 $player->clearCamera();
@@ -535,6 +530,12 @@ For a lookup performed outside the server tick, call `setResponse(MusicPlaybackS
 
 Use `Player::sendMusicPlaybackFailures()` with up to 28 `MusicPlaybackFailure` entries to show a Bedrock failure report to that player. The playback types are in `raspberry\player`.
 
+## Signed audio content
+
+Listen for `raspberry\event\player\PlayerAudioContentRegistrationEvent` to receive client submissions through `getRegistrations()`. The submissions need verification by your audio service. Check the signatures, content ID, player entitlement, and expiry before calling `Player::registerAudioContent($contentId, $track, $expiresAt)` with the verified `OnlineMusicTrack`. Pass the expiration as Unix seconds. Each player can have up to 64 registered tracks. Use `getRegisteredAudioContent()` to look one up and `unregisterAudioContent()` to remove it.
+
+Call `Player::playAudioContent($track, $sound, $type)` with an authorized track and a `PlaySoundPacket` for position, volume, pitch, and other sound options. The playback type defaults to `AudioContentPlaybackType::SOUND`. The returned handle works with `updateTrackedSound()`.
+
 ## Inventory preferences
 
 `Player::getInventoryOptions()` returns the saved inventory and crafting tabs, layouts and recipe filter. Pass a `raspberry\inventory\InventoryOptions` to `Player::setInventoryOptions()` to change those preferences and sync them to the client.
@@ -558,10 +559,12 @@ In the crafting grid, signed books can be copied with blank books and quills. A 
 
 For an open stonecutter, `Player::getStonecutterRecipeIndex()` reads the selected recipe's zero-based UI index. It returns `-1` when there is no selection and `null` when the stonecutter is closed. `Player::setStonecutterRecipeIndex($index)` updates the selection for that player and accepts `-1` to clear it. It returns `false` if the screen is closed or that index is unavailable for the input.
 
-# Building and installing:
-Build your plugin into a .phar:
-```
-composer make-plugin -- path/to/HelloWorld
+# Building and installing
+
+Run the PHP builder from a RaspberryX source checkout with its Composer dependencies installed.
+
+```sh
+php -d phar.readonly=0 build/make-plugin.php path/to/HelloWorld
 ```
 It checks your plugin.yml the same way the server does so a broken one never gets built, then puts `HelloWorld.phar` next to your plugin folder. You can give it an output folder as the second argument.
 

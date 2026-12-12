@@ -120,6 +120,8 @@ use raspberry\network\mcpe\protocol\VirtualContainerOpenPacket;
 use raspberry\network\mcpe\protocol\ServerboundRequestOnlineMusicPlaybackPacket;
 use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
+use raspberry\network\mcpe\protocol\ClientboundPlayAudioContentPacket;
+use raspberry\network\mcpe\protocol\ServerboundRegisterAudioContentPacket;
 use raspberry\network\mcpe\protocol\ClientboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\ContainerSetDataPacket;
@@ -1232,6 +1234,8 @@ class Server{
             ServerboundRequestOnlineMusicPlaybackPacket::class,
             ClientboundOnlineMusicPlaybackResponsePacket::class,
             ClientboundMusicPlaybackFailurePacket::class,
+            ClientboundPlayAudioContentPacket::class,
+            ServerboundRegisterAudioContentPacket::class,
             ClientboundStonecutterSetRecipePacket::class,
             ServerboundStonecutterSetRecipePacket::class,
             ContainerSetDataPacket::class,
