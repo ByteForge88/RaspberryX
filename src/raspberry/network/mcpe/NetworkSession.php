@@ -11,6 +11,8 @@ use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
+use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
+use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\InteractPacket;
@@ -102,6 +104,7 @@ use raspberry\network\mcpe\protocol\types\Attribute;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\ItemInstance;
+use raspberry\network\mcpe\protocol\types\inventory\CursorItemDragState;
 use raspberry\network\mcpe\protocol\types\PlayerListEntry;
 use raspberry\network\mcpe\protocol\types\PlayerBlockAction;
 use raspberry\network\mcpe\protocol\types\inventory\ContainerIds;
@@ -731,6 +734,28 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::CLIENTBOUND_MATCHMAKING_STATE_PACKET:
+                throw new UnexpectedValueException("Client sent ClientboundMatchmakingStatePacket");
+
+            case ProtocolPacketIds::SERVERBOUND_MATCHMAKING_CANCEL_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
+                    $this->decode($buffer, ServerboundMatchmakingCancelPacket::class);
+                    $this->player?->handleMatchmakingCancel();
+                }
+                return;
+
+            case ProtocolPacketIds::SERVERBOUND_CURSOR_ITEM_DRAG_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player?->isAlive()){
+                    $packet = $this->decode($buffer, ServerboundCursorItemDragPacket::class);
+                    $dragging = $packet->state === CursorItemDragState::START;
+
+                    if(!$dragging || (!$this->isChangingDimension() && $this->player->getGameMode() !== GameMode::SPECTATOR &&
+                        ($this->inventoryOpen || $this->inventoryManager?->getWindow() !== null))){
+                        $this->player->updateCursorItemDrag($dragging);
+                    }
+                }
+                return;
+
             case ProtocolPacketIds::CONTAINER_CLOSE_PACKET:
                 $this->handleContainerClose($this->decode($buffer, ContainerClosePacket::class));
                 return;
@@ -1054,6 +1079,7 @@ class NetworkSession{
         $reason = $this->closeReason ?? $transportReason;
 
         $this->state = self::STATE_CLOSED;
+        $this->player?->updateCursorItemDrag(false);
 
         $logger = $this->server->getLogger();
         $language = $this->server->getLanguage();
@@ -1089,6 +1115,7 @@ class NetworkSession{
         if($this->player !== null){
             if($this->player->getGameMode() === GameMode::SPECTATOR){
                 $this->inventoryManager?->closeVirtualContainer();
+                $this->player->updateCursorItemDrag(false);
             }
 
             $this->sendDataPacket(new UpdatePlayerGameTypePacket($this->player->getGameMode()->value,
@@ -1602,6 +1629,7 @@ class NetworkSession{
     public function onTeleport(bool $worldChanged) : void{
         if($worldChanged){
             $this->inventoryManager?->closeVirtualContainer();
+            $this->player?->updateCursorItemDrag(false);
             $this->forgetChunks();
 
             if($this->player !== null && $this->player->getWorld()->getDimension() !== $this->dimension){

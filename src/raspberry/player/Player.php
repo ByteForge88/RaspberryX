@@ -34,11 +34,14 @@ use raspberry\event\player\PlayerGameModeChangeEvent;
 use raspberry\event\player\PlayerJumpEvent;
 use raspberry\event\player\PlayerKickEvent;
 use raspberry\event\player\PlayerTransferEvent;
+use raspberry\event\player\PlayerMatchmakingCancelEvent;
 use raspberry\event\player\PlayerRespawnEvent;
 use raspberry\event\player\PlayerToggleFlightEvent;
 use raspberry\event\player\PlayerToggleSneakEvent;
 use raspberry\event\player\PlayerToggleSprintEvent;
 use raspberry\event\player\PlayerToggleSwimEvent;
+
+use raspberry\event\inventory\InventoryCursorDragEvent;
 
 use raspberry\form\Form;
 use raspberry\form\FormSession;
@@ -114,6 +117,7 @@ use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\ShowProfilePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
+use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
@@ -319,6 +323,10 @@ class Player extends Human implements CommandSender{
     private bool $sprinting = false;
 
     private bool $sneaking = false;
+
+    private bool $draggingCursorItem = false;
+
+    private ?ClientboundMatchmakingStatePacket $matchmakingState = null;
 
     /** what the interact button says on touch screens, for the mob the player looks at */
     private string $interactText = "";
@@ -1023,6 +1031,22 @@ class Player extends Human implements CommandSender{
         $this->enchantmentSeed = mt_rand();
     }
 
+    public function isDraggingCursorItem() : bool{
+        return $this->draggingCursorItem;
+    }
+
+    /**
+     * @internal
+     */
+    public function updateCursorItemDrag(bool $dragging) : void{
+        if($this->draggingCursorItem === $dragging){
+            return;
+        }
+
+        $this->draggingCursorItem = $dragging;
+        (new InventoryCursorDragEvent($this, $dragging))->call();
+    }
+
     public function moveUIItemsToInventory() : void{
         foreach($this->uiInventory->getContents() as $slot => $item){
             $this->uiInventory->clear($slot);
@@ -1031,6 +1055,8 @@ class Player extends Human implements CommandSender{
                 $this->dropItem($leftover);
             }
         }
+
+        $this->updateCursorItemDrag(false);
     }
 
     public function dropItem(Item $item) : ?ItemEntity{
@@ -1590,6 +1616,7 @@ class Player extends Human implements CommandSender{
         $this->dismountVehicle();
         $this->deathCause = null;
         $this->dead = true;
+        $this->updateCursorItemDrag(false);
         $this->effects->clear();
 
         $keep = $this->session->getServer()->isKeepInventory();
@@ -2505,6 +2532,45 @@ class Player extends Human implements CommandSender{
         return !$event->isCancelled() && $this->session->transfer($event->getAddress(), $event->getPort(), $event->getMessage());
     }
 
+    /**
+     * Updates the native matchmaking status for this player.
+     */
+    public function setMatchmakingState(MatchmakingState $state, string $destinationName = "", ?MatchmakingStateOptions $options = null) : bool{
+        if($this->session->getState() !== NetworkSession::STATE_IN_GAME || $this->closed){
+            return false;
+        }
+
+        $this->matchmakingState = new ClientboundMatchmakingStatePacket($state, $destinationName, $options);
+        $this->session->sendDataPacket($this->matchmakingState);
+        return true;
+    }
+
+    public function getMatchmakingState() : MatchmakingState{
+        return $this->matchmakingState?->state ?? MatchmakingState::IDLE;
+    }
+
+    public function getMatchmakingDestination() : ?string{
+        return $this->matchmakingState?->destinationName;
+    }
+
+    /**
+     * @internal
+     */
+    public function handleMatchmakingCancel() : void{
+        $current = $this->matchmakingState;
+
+        if($current === null || ($current->state !== MatchmakingState::MATCHMAKING && $current->state !== MatchmakingState::REQUEUE_AS_PARTY)){
+            return;
+        }
+
+        $event = new PlayerMatchmakingCancelEvent($this, $current->destinationName);
+        $event->call();
+
+        if(!$event->isCancelled() && $this->matchmakingState === $current){
+            $this->setMatchmakingState(MatchmakingState::CANCELED, $current->destinationName, new MatchmakingStateOptions(triggeredByLocalPlayer: true));
+        }
+    }
+
     public function kick(string $reason) : bool{
         $event = new PlayerKickEvent($this, $reason);
         $event->call();
@@ -3240,6 +3306,8 @@ class Player extends Human implements CommandSender{
 
         $this->showingCredits = false;
         $this->forms->clear();
+        $this->matchmakingState = null;
+        $this->updateCursorItemDrag(false);
         $this->clearPermissionAttachments();
         $this->wake();
         $this->vehicle?->removePassenger($this, null, true);

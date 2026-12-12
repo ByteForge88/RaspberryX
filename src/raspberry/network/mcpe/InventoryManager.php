@@ -273,6 +273,7 @@ class InventoryManager implements InventoryListener{
                 $this->closingVirtualWindow = $window;
                 $this->virtualCloseDeadline = $this->session->getServer()->getCurrentTick() + self::VIRTUAL_CLOSE_TIMEOUT_TICKS;
                 $this->session->sendDataPacket(new VirtualContainerClosePacket($window->sessionId, VirtualContainerCloseKind::REQUEST, VirtualContainerCloseCause::SERVER_REQUESTED));
+                $this->player->updateCursorItemDrag(false);
             }else{
                 $this->finishVirtualClose($window, VirtualContainerCloseCause::UNKNOWN, false);
             }
@@ -295,6 +296,7 @@ class InventoryManager implements InventoryListener{
         }
 
         $window->onClose();
+        $this->player->updateCursorItemDrag(false);
         (new InventoryCloseEvent($this->player, $window))->call();
     }
 

@@ -511,6 +511,22 @@ Give the inventory 1 to 54 slots and a title of up to 256 bytes. Keep the `Inven
 
 `openVirtualContainer()` returns whether the screen request was sent. A busy client can decline the request. `getVirtualContainer()` returns the player's active inventory or `null`. `closeVirtualContainer()` requests closure and returns whether it started. Listen for `InventoryCloseEvent` before opening a replacement screen. `getVirtualCause()` gives the virtual close cause, or `null` for a regular container. The inventory is available as `$event->getWindow()->inventory` when the window is a `VirtualContainerWindow`.
 
+## Cursor item drags
+
+`Player::isDraggingCursorItem()` reports whether the client is splitting its cursor stack across inventory slots. Listen for `raspberry\event\inventory\InventoryCursorDragEvent` to observe the start or end through `isDragging()`. To inspect or cancel the actual item moves, use `InventoryTransactionEvent`.
+
+## Matchmaking status
+
+```php
+use raspberry\player\MatchmakingState;
+
+$player->setMatchmakingState(MatchmakingState::MATCHMAKING, "Duels");
+```
+
+Use `getMatchmakingState()` and `getMatchmakingDestination()` to read the player's current display state. Your plugin owns queue membership and match assignment. Publish `MATCH_FOUND` before calling `Player::transfer()`, or use `TIMED_OUT` if the queue expires.
+
+When the player chooses Exit Queue, RaspberryX calls `raspberry\event\player\PlayerMatchmakingCancelEvent`. Use `getDestinationName()` to identify the queue, and remove the player from it in your listener. Cancel the event to keep the existing status. If accepted, the server sends `CANCELED` unless your plugin already published another status. Pass a `MatchmakingStateOptions` to include who triggered a status change.
+
 ## Inventory preferences
 
 `Player::getInventoryOptions()` returns the saved inventory and crafting tabs, layouts and recipe filter. Pass a `raspberry\inventory\InventoryOptions` to `Player::setInventoryOptions()` to change those preferences and sync them to the client.
