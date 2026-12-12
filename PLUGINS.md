@@ -375,6 +375,12 @@ Call `setRequired(true)` to require acceptance of the registered packs. Call `re
 
 `Player::getNetworkLatency()` gives the latest measured Bedrock packet round-trip time in milliseconds. It returns `null` until a client replies or when a probe goes unanswered. The server sends the current health snapshot on spawn and respawn. Plugins can resend it with `$player->getNetworkSession()->sendHealth()`.
 
+## Debug drawings
+
+Use `Player::addDebugMarker($position, $text, $argb, $milliseconds)` for a labeled cube and `Player::clearDebugMarkers()` to clear that player's marker cubes. Colors are ARGB integers such as `0xff33cc88`.
+
+`Player::drawDebugLine($start, $end)` and `Player::drawDebugBox($position, $bounds)` draw in the player's current dimension and return a shape ID. Pass the box center as its position and its sizes along X, Y and Z as its bounds. Pass an optional color and lifetime in seconds. Use the returned ID as the last argument to update the shape, or pass it to `Player::removeDebugShape($id)`. A lifetime of zero keeps the shape until removed.
+
 ## Block updates
 
 Use `Player::sendBlockChanges([[$x, $y, $z, $state], ...])` to send temporary block visuals to one player. Each entry uses a `BlockState`. Pass `layer: 1` for the secondary liquid layer. Send the current world block states to restore the view.

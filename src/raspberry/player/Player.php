@@ -99,6 +99,8 @@ use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
+use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
@@ -116,6 +118,8 @@ use raspberry\network\mcpe\protocol\types\CameraPreset;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
+use raspberry\network\mcpe\protocol\types\PrimitiveShape;
+use raspberry\network\mcpe\protocol\types\PrimitiveShapeType;
 
 use raspberry\permission\PermissionLevel;
 use raspberry\permission\PermissibleTrait;
@@ -2931,6 +2935,30 @@ class Player extends Human implements CommandSender{
 
     public function stopCameraShake() : void{
         $this->session->sendDataPacket(CameraShakePacket::create(CameraShakePacket::STOP));
+    }
+
+    public function addDebugMarker(Vector3 $position, string $text, int $argb = 0xffffffff, int $milliseconds = 5000) : void{
+        $this->session->sendDataPacket(ClientboundDebugRendererPacket::addCube($position, $text, $argb, $milliseconds));
+    }
+
+    public function clearDebugMarkers() : void{
+        $this->session->sendDataPacket(new ClientboundDebugRendererPacket);
+    }
+
+    public function drawDebugLine(Vector3 $start, Vector3 $end, int $argb = 0xffffffff, float $seconds = 5.0, ?int $id = null) : int{
+        $shape = PrimitiveShape::create(PrimitiveShapeType::LINE, $start, $end, $this->world->getDimension(), $argb, $seconds, $id);
+        $this->session->sendDataPacket(new PrimitiveShapesPacket([$shape]));
+        return $shape->id;
+    }
+
+    public function drawDebugBox(Vector3 $position, Vector3 $bounds, int $argb = 0xffffffff, float $seconds = 5.0, ?int $id = null) : int{
+        $shape = PrimitiveShape::create(PrimitiveShapeType::BOX, $position, $bounds, $this->world->getDimension(), $argb, $seconds, $id);
+        $this->session->sendDataPacket(new PrimitiveShapesPacket([$shape]));
+        return $shape->id;
+    }
+
+    public function removeDebugShape(int $id) : void{
+        $this->session->sendDataPacket(new PrimitiveShapesPacket([PrimitiveShape::remove($id)]));
     }
 
     /**

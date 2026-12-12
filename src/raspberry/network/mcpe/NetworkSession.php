@@ -782,6 +782,10 @@ class NetworkSession{
                 $this->handleText($this->decode($buffer, TextPacket::class));
                 return;
 
+            case ProtocolPacketIds::CLIENTBOUND_DEBUG_RENDERER_PACKET:
+            case ProtocolPacketIds::PRIMITIVE_SHAPES_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only debug drawing packet");
+
             case ProtocolPacketIds::SET_HEALTH_PACKET:
                 throw new UnexpectedValueException("Client sent SetHealthPacket");
 

@@ -68,6 +68,8 @@ use raspberry\network\mcpe\protocol\ShowProfilePacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
+use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
@@ -1165,6 +1167,8 @@ class Server{
             CameraInstructionPacket::class,
             CameraPresetsPacket::class,
             CameraShakePacket::class,
+            ClientboundDebugRendererPacket::class,
+            PrimitiveShapesPacket::class,
             ClientboundControlSchemeSetPacket::class,
             UpdateClientInputLocksPacket::class,
             PlayerFogPacket::class,
