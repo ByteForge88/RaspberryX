@@ -561,14 +561,9 @@ For an open stonecutter, `Player::getStonecutterRecipeIndex()` reads the selecte
 
 # Building and installing
 
-Run the PHP builder from a RaspberryX source checkout with its Composer dependencies installed.
+Download `build.php` from PharBuilder and move it into your plugin's source folder beside `plugin.yml`. [Download build.php](https://raw.githubusercontent.com/ByteForge88/PharBuilder/stable/build.php)
 
-```sh
-php -d phar.readonly=0 build/make-plugin.php path/to/HelloWorld
-```
-It checks your plugin.yml the same way the server does so a broken one never gets built, then puts `HelloWorld.phar` next to your plugin folder. You can give it an output folder as the second argument.
-
-Drop the .phar into the server's `plugins/` folder and restart. The server only loads plugins from .phar files, not folders.
+Drop the built `.phar` into the server's `plugins/` folder and restart.
 
 # Logging:
 `$this->getLogger()` has `debug()`, `info()`, `notice()`, `warning()`, `error()`, and `critical()`. The server's `debug-logging` setting controls debug output. Your messages show up with your plugin's name in front, like `[HelloWorld] HelloWorld is on`.
