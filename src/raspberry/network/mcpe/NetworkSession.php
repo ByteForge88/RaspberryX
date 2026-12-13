@@ -83,6 +83,8 @@ use raspberry\network\mcpe\protocol\PlayerListPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
+use raspberry\network\mcpe\protocol\ServerboundDiagnosticsPacket;
+use raspberry\network\mcpe\protocol\ClientMovementPredictionSyncPacket;
 use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
 use raspberry\network\mcpe\protocol\SettingsCommandPacket;
@@ -178,6 +180,8 @@ use raspberry\event\player\PlayerPreLoginEvent;
 use raspberry\event\player\PlayerScriptMessageEvent;
 use raspberry\event\player\PlayerToggleGlideEvent;
 use raspberry\event\player\PlayerAudioContentRegistrationEvent;
+use raspberry\event\player\PlayerClientDiagnosticsEvent;
+use raspberry\event\player\PlayerMovementPredictionSyncEvent;
 use raspberry\event\server\DataPacketReceiveEvent;
 use raspberry\event\server\DataPacketSendEvent;
 
@@ -918,6 +922,30 @@ class NetworkSession{
                     $context = json_encode(substr($packet->context, 0, 512), JSON_INVALID_UTF8_SUBSTITUTE);
                     $this->server->getLogger()->debug(sprintf("Session %d: client reported packet violation for 0x%03X (type %d, severity %d): %s",
                         $this->id, $packet->packetId, $packet->type, $packet->severity, $context));
+                }
+                return;
+
+            case ProtocolPacketIds::SERVERBOUND_DIAGNOSTICS_PACKET:
+                if($fromPrimaryClient && $this->state === self::STATE_IN_GAME && $this->player !== null && PlayerClientDiagnosticsEvent::hasHandlers()){
+                    $packet = $this->decode($buffer, ServerboundDiagnosticsPacket::class);
+                    new PlayerClientDiagnosticsEvent($this->player, $packet)->call();
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENT_MOVEMENT_PREDICTION_SYNC_PACKET:
+                if($fromPrimaryClient && $this->state === self::STATE_IN_GAME && $this->player !== null && PlayerMovementPredictionSyncEvent::hasHandlers()){
+                    $packet = $this->decode($buffer, ClientMovementPredictionSyncPacket::class);
+                    $player = $this->player;
+                    $vehicle = $player->getVehicle();
+                    $actor = $packet->actorUniqueId === $player->getId() ? $player : null;
+
+                    if($actor === null && $vehicle instanceof Entity && $vehicle->getDriver() === $player && $vehicle->getId() === $packet->actorUniqueId){
+                        $actor = $vehicle;
+                    }
+
+                    if($actor !== null){
+                        new PlayerMovementPredictionSyncEvent($player, $actor, $packet)->call();
+                    }
                 }
                 return;
 

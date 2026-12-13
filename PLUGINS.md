@@ -531,6 +531,12 @@ Use `$entity->moveWithInterpolation($position, $yaw, $pitch, $ticks)` to move a 
 
 Use `$player->setMovementDebugEnabled(true)` to send the server's position to that player after each accepted movement update on foot. This is a session setting for clients with movement debug rendering. Pass `false` to stop sending the updates.
 
+## Client diagnostics
+
+Listen for `raspberry\event\player\PlayerClientDiagnosticsEvent` to read measurements sent by a player who enables **Creator > Enable Client Diagnostics**. Use `$event->getReport()->averages["framesPerSecond"]` for FPS. The report also includes frame and tick timings, memory counters, and profiler data.
+
+Listen for `raspberry\event\player\PlayerMovementPredictionSyncEvent` to inspect the client's response to movement corrections. `getActor()` identifies the player or vehicle they control. `getReport()` exposes the reported actor flags, bounding box, movement attributes, and flying state. Treat both events as client-reported data.
+
 ## Achievements and emotes
 
 Use `raspberry\player\Achievements` for RaspberryX achievement IDs. `Player::awardAchievement(Achievements::MINE_WOOD)` checks prerequisites and records the unlock. `Player::hasAchievement($id)` and `Player::getAchievements()` read saved progress.

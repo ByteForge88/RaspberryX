@@ -54,6 +54,8 @@ use raspberry\network\mcpe\protocol\PlayerListPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
+use raspberry\network\mcpe\protocol\ServerboundDiagnosticsPacket;
+use raspberry\network\mcpe\protocol\ClientMovementPredictionSyncPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\AwardAchievementPacket;
@@ -1253,6 +1255,8 @@ class Server{
             ServerPlayerPostMovePositionPacket::class,
             TextPacket::class,
             PacketViolationWarningPacket::class,
+            ServerboundDiagnosticsPacket::class,
+            ClientMovementPredictionSyncPacket::class,
             SetTitlePacket::class,
             ToastRequestPacket::class,
             AwardAchievementPacket::class,
