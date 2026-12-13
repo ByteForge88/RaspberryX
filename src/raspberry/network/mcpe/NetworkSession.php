@@ -98,6 +98,7 @@ use raspberry\network\mcpe\protocol\AnvilDamagePacket;
 use raspberry\network\mcpe\protocol\BossEventPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 use raspberry\network\mcpe\protocol\ServerboundDataDrivenScreenClosedPacket;
+use raspberry\network\mcpe\protocol\ServerboundDataStorePacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\DeathInfoPacket;
 use raspberry\network\mcpe\protocol\MovePlayerPacket;
@@ -708,6 +709,17 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::SERVERBOUND_DATA_STORE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, ServerboundDataStorePacket::class);
+
+                    if($packet->update !== null){
+                        $this->player->getForms()->handleDataStoreUpdate($packet->update);
+                    }
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENTBOUND_DATA_STORE_PACKET:
             case ProtocolPacketIds::CLIENTBOUND_DATA_DRIVEN_UI_SHOW_SCREEN_PACKET:
             case ProtocolPacketIds::CLIENTBOUND_DATA_DRIVEN_UI_CLOSE_SCREEN_PACKET:
             case ProtocolPacketIds::CLIENTBOUND_DATA_DRIVEN_UI_RELOAD_PACKET:

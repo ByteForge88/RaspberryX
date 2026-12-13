@@ -438,7 +438,26 @@ Call `Player::setServerSettingsForm($customForm, $callback)` to supply a setting
 
 Use `Player::showDataDrivenScreen($screenId)` after the player joins to queue a screen already defined on the client. Keep the returned form ID to close that instance with `closeDataDrivenScreen($formId)`. Call `closeDataDrivenScreen()` to close all data-driven screens, or `reloadDataDrivenUI()` to request a client-side reload. To bind data already registered on the client, pass its instance ID as the second argument to `showDataDrivenScreen()`.
 
-Listen for `raspberry\event\player\PlayerDataDrivenScreenClosedEvent` for a tracked screen's result. Match `getFormId()` to your request and inspect `getReason()` for reasons such as `USER_BUSY` or `INVALID_FORM`. The event also fires for tracked screens closed through the plugin API. The DDUI scripting framework's reactive fields and callbacks require data-store support. [Microsoft's DDUI guide](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/intro-to-ddui?view=minecraft-bedrock-stable)
+Listen for `raspberry\event\player\PlayerDataDrivenScreenClosedEvent` for a tracked screen's result. Match `getFormId()` to your request and inspect `getReason()` for reasons such as `USER_BUSY` or `INVALID_FORM`. The event also fires for tracked screens closed through the plugin API. [Microsoft's DDUI guide](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/intro-to-ddui?view=minecraft-bedrock-stable)
+
+Build a reactive form with `raspberry\form\DataDrivenForm`. Use unique keys for its labels, toggles, text fields, sliders, and buttons. Each player gets an independent instance. Change its values by form ID while it's open.
+
+```php
+use raspberry\form\DataDrivenForm;
+use raspberry\player\Player;
+
+$form = new DataDrivenForm("Settings");
+$form->label("status", "Ready")
+    ->toggle("music", "Music", true)
+    ->button("reset", "Reset", static function(Player $player, int $formId) : void{
+        $player->setDataDrivenFormValue($formId, "music", true);
+        $player->setDataDrivenFormValue($formId, "status", "Reset");
+    });
+
+$formId = $player->showDataDrivenForm($form);
+```
+
+Read current field values with `getDataDrivenFormValue($formId, $key)`. The optional field change callback receives the player, form ID, and new value. A button callback can also receive the numeric click value as its third argument. Callbacks run while the form is open. Validate gameplay actions against the player's current server state.
 
 | Task | API |
 | --- | --- |

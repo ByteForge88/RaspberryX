@@ -68,6 +68,8 @@ use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIShowScreenPacket;
 use raspberry\network\mcpe\protocol\ClientboundDataDrivenUICloseScreenPacket;
 use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIReloadPacket;
 use raspberry\network\mcpe\protocol\ServerboundDataDrivenScreenClosedPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataStorePacket;
+use raspberry\network\mcpe\protocol\ServerboundDataStorePacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
@@ -1275,6 +1277,8 @@ class Server{
             ClientboundDataDrivenUICloseScreenPacket::class,
             ClientboundDataDrivenUIReloadPacket::class,
             ServerboundDataDrivenScreenClosedPacket::class,
+            ClientboundDataStorePacket::class,
+            ServerboundDataStorePacket::class,
             ServerSettingsRequestPacket::class,
             ServerSettingsResponsePacket::class,
             SetHudPacket::class,

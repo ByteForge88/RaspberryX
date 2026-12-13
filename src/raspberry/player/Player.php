@@ -47,6 +47,7 @@ use raspberry\event\player\PlayerToggleSwimEvent;
 use raspberry\event\inventory\InventoryCursorDragEvent;
 
 use raspberry\form\Form;
+use raspberry\form\DataDrivenForm;
 use raspberry\form\FormSession;
 
 use raspberry\inventory\ArmorInventory;
@@ -2976,6 +2977,18 @@ class Player extends Human implements CommandSender{
      */
     public function showDataDrivenScreen(string $screenId, ?int $dataInstanceId = null) : ?int{
         return $this->forms->showDataDrivenScreen($screenId, $dataInstanceId);
+    }
+
+    public function showDataDrivenForm(DataDrivenForm $form) : ?int{
+        return $this->forms->showDataDrivenForm($form);
+    }
+
+    public function getDataDrivenFormValue(int $formId, string $key) : float|bool|string|null{
+        return $this->forms->getDataDrivenFormValue($formId, $key);
+    }
+
+    public function setDataDrivenFormValue(int $formId, string $key, float|bool|string $value) : bool{
+        return $this->forms->setDataDrivenFormValue($formId, $key, $value);
     }
 
     /**
