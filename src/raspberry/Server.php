@@ -40,6 +40,7 @@ use raspberry\network\mcpe\protocol\ResourcePackDataInfoPacket;
 use raspberry\network\mcpe\resourcepack\ResourcePackRegistry;
 use raspberry\network\mcpe\protocol\ResourcePacksInfoPacket;
 use raspberry\network\mcpe\protocol\ResourcePacksReadyForValidationPacket;
+use raspberry\network\mcpe\protocol\ServerboundPackSettingChangePacket;
 use raspberry\network\mcpe\protocol\ResourcePackStackPacket;
 use raspberry\network\mcpe\protocol\SetLocalPlayerAsInitializedPacket;
 use raspberry\network\mcpe\protocol\SetHealthPacket;
@@ -51,6 +52,7 @@ use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
 use raspberry\network\mcpe\protocol\MoveActorDeltaPacket;
 use raspberry\network\mcpe\protocol\ServerPlayerPostMovePositionPacket;
 use raspberry\network\mcpe\protocol\PlayerListPacket;
+use raspberry\network\mcpe\protocol\PlayerSkinPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
@@ -1242,6 +1244,7 @@ class Server{
             ResourcePackChunkDataPacket::class,
             ResourcePackChunkRequestPacket::class,
             ResourcePacksReadyForValidationPacket::class,
+            ServerboundPackSettingChangePacket::class,
             JigsawStructureDataPacket::class,
             VoxelShapesPacket::class,
             StartGamePacket::class,
@@ -1256,6 +1259,7 @@ class Server{
             SetLocalPlayerAsInitializedPacket::class,
             PlayerAuthInputPacket::class,
             PlayerListPacket::class,
+            PlayerSkinPacket::class,
             AddPlayerPacket::class,
             RemoveActorPacket::class,
             MoveActorAbsolutePacket::class,

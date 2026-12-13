@@ -80,6 +80,8 @@ use raspberry\network\mcpe\protocol\AddPlayerPacket;
 use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
 use raspberry\network\mcpe\protocol\ServerPlayerPostMovePositionPacket;
 use raspberry\network\mcpe\protocol\PlayerListPacket;
+use raspberry\network\mcpe\protocol\PlayerSkinPacket;
+use raspberry\network\mcpe\protocol\ServerboundPackSettingChangePacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
@@ -130,6 +132,7 @@ use raspberry\network\mcpe\protocol\types\command\CommandOutputMessage;
 use raspberry\network\mcpe\auth\AuthenticatedLogin;
 use raspberry\network\mcpe\compression\PacketCompression;
 use raspberry\network\mcpe\resourcepack\ResourcePackNegotiation;
+use raspberry\network\mcpe\resourcepack\ResourcePack;
 use raspberry\network\mcpe\convert\BlockDefinitions;
 use raspberry\network\mcpe\convert\SkinAdapter;
 use raspberry\network\mcpe\convert\CommandDataAdapter;
@@ -172,6 +175,8 @@ use raspberry\lang\Translation;
 
 use raspberry\event\player\PlayerCommandEvent;
 use raspberry\event\player\PlayerArmorVisibilityChangeEvent;
+use raspberry\event\player\PlayerResourcePackSettingChangeEvent;
+use raspberry\event\player\PlayerSkinChangeEvent;
 use raspberry\event\player\PlayerDropItemEvent;
 use raspberry\event\player\PlayerInteractEntityEvent;
 use raspberry\event\player\PlayerItemHeldEvent;
@@ -219,6 +224,7 @@ use function ceil;
 use function count;
 use function hrtime;
 use function intdiv;
+use function is_finite;
 use function json_encode;
 use function ltrim;
 use function is_string;
@@ -294,6 +300,11 @@ class NetworkSession{
     private ?AuthenticatedLogin $identity = null;
 
     private ?ResourcePackNegotiation $resourcePacks = null;
+
+    /**
+     * @var array<string, ResourcePack>
+     */
+    private array $appliedResourcePacks = [];
 
     private bool $resourcePacksRequired = false;
 
@@ -421,6 +432,13 @@ class NetworkSession{
 
     public function hasReportedResourcePacksReady() : bool{
         return $this->resourcePacksReadyReported;
+    }
+
+    /**
+     * @return array<string, ResourcePack>
+     */
+    public function getAppliedResourcePacks() : array{
+        return $this->appliedResourcePacks;
     }
 
     public function getIdentity() : ?AuthenticatedLogin{
@@ -572,6 +590,23 @@ class NetworkSession{
                 }
 
                 $this->handleResourcePackResponse($this->decode($buffer, ResourcePackClientResponsePacket::class));
+                return;
+
+            case ProtocolPacketIds::SERVERBOUND_PACK_SETTING_CHANGE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null && PlayerResourcePackSettingChangeEvent::hasHandlers()){
+                    $packet = $this->decode($buffer, ServerboundPackSettingChangePacket::class);
+                    $pack = $this->appliedResourcePacks[(string) $packet->packId] ?? null;
+
+                    if($pack !== null && $packet->settingName !== "" && (!is_float($packet->value) || is_finite($packet->value))){
+                        new PlayerResourcePackSettingChangeEvent($this->player, $pack, $packet->settingName, $packet->value)->call();
+                    }
+                }
+                return;
+
+            case ProtocolPacketIds::PLAYER_SKIN_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $this->handlePlayerSkin($this->player, $this->decode($buffer, PlayerSkinPacket::class));
+                }
                 return;
 
             case ProtocolPacketIds::REQUEST_CHUNK_RADIUS_PACKET:
@@ -2706,9 +2741,33 @@ class NetworkSession{
         }
 
         if($negotiation->isComplete()){
+            $this->appliedResourcePacks = $negotiation->getPacks();
             $this->resourcePacks = null;
             $this->startGame();
         }
+    }
+
+    private function handlePlayerSkin(Player $player, PlayerSkinPacket $packet) : void{
+        if($packet->uuid === null || !$player->getUuid()->equals($packet->uuid) || $packet->skin === null){
+            return;
+        }
+
+        $skin = $packet->skin;
+        $skin->playFabId = $player->getSkin()->playFabId;
+        $skin->profileHash = "";
+        $skin->trusted = false;
+        $skin->primaryUser = false;
+        $skin->overrideAppearance = true;
+
+        $event = new PlayerSkinChangeEvent($player, $player->getSkin(), $skin);
+        $event->call();
+
+        if($event->isCancelled()){
+            $this->sendDataPacket(new PlayerSkinPacket($player->getUuid(), clone $player->getSkin()));
+            return;
+        }
+
+        $player->setSkin($event->getNewSkin());
     }
 
     /**

@@ -368,6 +368,12 @@ Call `setRequired(true)` to require acceptance of the registered packs. Call `re
 
 `Player::hasReportedResourcePacksReady()` reports whether the client sent the optional ready-for-validation notification during this connection. It reports client status only. Packs are still negotiated through the normal download and stack responses.
 
+`Player::getAppliedResourcePacks()` returns the packs in that session's completed stack, keyed by UUID. Listen for `PlayerResourcePackSettingChangeEvent` to receive in-game changes for those packs. Use `getPack()`, `getSettingName()`, and `getValue()` to read the client-reported selection.
+
+## Player skins
+
+Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's appearance for clients in the player list. Listen for `PlayerSkinChangeEvent` to inspect, replace, or cancel changes made through the client's skin picker. A relayed picker update is marked untrusted so the receiving client's trusted-skin preference applies.
+
 ## Player connection status
 
 `Player::getNetworkLatency()` gives the latest measured Bedrock packet round-trip time in milliseconds. It returns `null` until a client replies or when a probe goes unanswered. The server sends the current health snapshot on spawn and respawn. Plugins can resend it with `$player->getNetworkSession()->sendHealth()`.

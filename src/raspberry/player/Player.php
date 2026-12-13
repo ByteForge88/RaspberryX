@@ -103,6 +103,7 @@ use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\ChangeMobPropertyPacket;
 use raspberry\network\mcpe\protocol\PlayerUpdateEntityOverridesPacket;
+use raspberry\network\mcpe\protocol\PlayerSkinPacket;
 use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
@@ -154,6 +155,7 @@ use raspberry\network\mcpe\protocol\types\ParticleEffect;
 use raspberry\network\mcpe\protocol\types\MovementEffectType;
 use raspberry\network\mcpe\protocol\types\PrimitiveShape;
 use raspberry\network\mcpe\protocol\types\PrimitiveShapeType;
+use raspberry\network\mcpe\resourcepack\ResourcePack;
 
 use raspberry\permission\PermissionLevel;
 use raspberry\permission\PermissibleTrait;
@@ -1188,6 +1190,28 @@ class Player extends Human implements CommandSender{
 
     public function hasReportedResourcePacksReady() : bool{
         return $this->session->hasReportedResourcePacksReady();
+    }
+
+    /**
+     * @return array<string, ResourcePack>
+     */
+    public function getAppliedResourcePacks() : array{
+        return $this->session->getAppliedResourcePacks();
+    }
+
+    public function setSkin(Skin $skin) : void{
+        $skin->validate();
+        $this->skin = clone $skin;
+        $this->skin->primaryUser = false;
+        $this->skin->overrideAppearance = true;
+
+        if($this->session->getState() === NetworkSession::STATE_IN_GAME){
+            $packet = new PlayerSkinPacket($this->getUuid(), clone $this->skin);
+
+            foreach($this->getServer()->getInGamePlayers() as $viewer){
+                $viewer->getNetworkSession()->sendDataPacket($packet);
+            }
+        }
     }
 
     public function areCommandsEnabled() : bool{

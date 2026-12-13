@@ -71,6 +71,13 @@ class ResourcePackNegotiation{
         return $this->state === self::COMPLETE;
     }
 
+    /**
+     * @return array<string, ResourcePack>
+     */
+    public function getPacks() : array{
+        return $this->packs;
+    }
+
     public function isExpired(int $nowNs) : bool{
         return $this->state !== self::NEW && $this->state !== self::COMPLETE && $nowNs >= $this->deadlineNs;
     }

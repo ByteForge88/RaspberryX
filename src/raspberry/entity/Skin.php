@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry\entity;
 
+use raspberry\utils\UUID;
+
 use InvalidArgumentException;
 
 use function count;
@@ -40,9 +42,25 @@ class Skin{
     public string $fullId = "";
     public string $armSize = self::ARM_SIZE_WIDE;
 
+    public int $skinColor = 0;
+
+    /**
+     * @var list<array{id: string, type: int, packId: UUID, default: bool, productId: string}>
+     */
+    public array $personaPieces = [];
+
+    /**
+     * @var list<array{type: string, colors: array{int, int, int, int}}>
+     */
+    public array $personaTints = [];
+
     public bool $premium = false;
     public bool $persona = false;
     public bool $capeOnClassicSkin = false;
+    public bool $primaryUser = false;
+    public bool $overrideAppearance = true;
+    public ?bool $trusted = true;
+    public string $profileHash = "";
 
     public function __construct(string $skinId, string $resourcePatch, int $imageWidth, int $imageHeight, string $imageData){
         $this->skinId = $skinId;
