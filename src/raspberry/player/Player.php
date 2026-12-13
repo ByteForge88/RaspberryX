@@ -289,6 +289,10 @@ class Player extends Human implements CommandSender{
 
     private bool $commandsEnabled = true;
 
+    private bool $showNameTags = false;
+
+    private bool $autoJump = true;
+
     private bool $showingCredits = false;
 
     private ?GraphicsMode $graphicsMode = null;
@@ -328,6 +332,8 @@ class Player extends Human implements CommandSender{
     private bool $spawned = false;
 
     private bool $flying;
+
+    private ?bool $allowFlight = null;
 
     private bool $dead = false;
 
@@ -1208,6 +1214,34 @@ class Player extends Human implements CommandSender{
         (new PlayerClientOptionsChangeEvent($this, $oldMode, $oldFilterProfanity, $mode, $filterProfanity))->call();
     }
 
+    public function getShowNameTags() : bool{
+        return $this->showNameTags;
+    }
+
+    public function setShowNameTags(bool $showNameTags) : void{
+        if($this->showNameTags !== $showNameTags){
+            $this->showNameTags = $showNameTags;
+
+            if($this->spawned){
+                $this->session->sendAdventureSettings();
+            }
+        }
+    }
+
+    public function getAutoJump() : bool{
+        return $this->autoJump;
+    }
+
+    public function setAutoJump(bool $autoJump) : void{
+        if($this->autoJump !== $autoJump){
+            $this->autoJump = $autoJump;
+
+            if($this->spawned){
+                $this->session->sendAdventureSettings();
+            }
+        }
+    }
+
     public function getGameMode() : GameMode{
         return $this->gameMode;
     }
@@ -1230,7 +1264,7 @@ class Player extends Human implements CommandSender{
 
         $this->blockBreaker->abort();
         $this->gameMode = $gameMode;
-        $this->flying = $gameMode->forcesFlying() || ($this->flying && $gameMode->allowsFlying());
+        $this->flying = $gameMode->forcesFlying() || ($this->flying && $this->getAllowFlight());
         $this->movementCheck?->reset();
 
         if($this->spawned){
@@ -1239,24 +1273,50 @@ class Player extends Human implements CommandSender{
         }
     }
 
+    public function getAllowFlight() : bool{
+        return $this->gameMode->forcesFlying() || ($this->allowFlight ?? $this->gameMode->allowsFlying());
+    }
+
+    /**
+     * Overrides the game mode's flight permission for this session. Null restores the default.
+     */
+    public function setAllowFlight(?bool $allowFlight) : void{
+        if($this->allowFlight === $allowFlight){
+            return;
+        }
+
+        $this->allowFlight = $allowFlight;
+
+        if($this->flying && !$this->getAllowFlight()){
+            $this->setFlying(false);
+        }elseif($this->spawned){
+            $this->session->sendAbilities(true);
+        }
+    }
+
     public function isFlying() : bool{
         return $this->flying;
     }
 
     /**
-     * Starts or stops flying. Only works in a game mode that allows flying, and spectators cannot stop.
+     * Starts or stops flying. Starting requires flight permission. Spectators always fly.
      *
-     * @return bool false when the game mode does not allow it
+     * @return bool false when the requested state is disallowed
      */
     public function setFlying(bool $flying) : bool{
-        if(($flying && !$this->gameMode->allowsFlying()) || (!$flying && $this->gameMode->forcesFlying())){
+        if(($flying && !$this->getAllowFlight()) || (!$flying && $this->gameMode->forcesFlying())){
             return false;
         }
 
+        $changed = $flying !== $this->flying;
         $this->flying = $flying;
 
+        if($changed){
+            $this->movementCheck?->reset();
+        }
+
         if($this->spawned){
-            $this->session->sendAbilities();
+            $this->session->sendAbilities($changed);
         }
 
         return true;
@@ -1266,7 +1326,7 @@ class Player extends Human implements CommandSender{
      * @internal
      */
     public function onClientFlightToggle(bool $flying) : void{
-        if($flying !== $this->flying && ($this->gameMode->allowsFlying() || !$flying)){
+        if($flying !== $this->flying && ($this->getAllowFlight() || !$flying)){
             $event = new PlayerToggleFlightEvent($this, $flying);
             $event->call();
 
@@ -1276,7 +1336,12 @@ class Player extends Human implements CommandSender{
             }
         }
 
-        if($flying && !$this->gameMode->allowsFlying()){
+        if($flying && !$this->getAllowFlight()){
+            if($this->allowFlight === false){
+                $this->session->sendAbilities();
+                return;
+            }
+
             if($this->session->getServer()->isCheatsAllowed()){
                 $this->flying = true;
                 return;
@@ -1286,12 +1351,9 @@ class Player extends Human implements CommandSender{
             return;
         }
 
-        if(!$flying && $this->gameMode->forcesFlying()){
+        if(!$this->setFlying($flying)){
             $this->session->sendAbilities();
-            return;
         }
-
-        $this->flying = $flying;
     }
 
     /**

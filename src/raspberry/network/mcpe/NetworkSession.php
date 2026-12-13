@@ -98,6 +98,8 @@ use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
 use raspberry\network\mcpe\protocol\SetDifficultyPacket;
 use raspberry\network\mcpe\protocol\TransferPacket;
 use raspberry\network\mcpe\protocol\UpdateAbilitiesPacket;
+use raspberry\network\mcpe\protocol\RequestAbilityPacket;
+use raspberry\network\mcpe\protocol\UpdateAdventureSettingsPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
 use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
 use raspberry\network\mcpe\protocol\types\AbilityData;
@@ -603,6 +605,21 @@ class NetworkSession{
             case ProtocolPacketIds::ITEM_STACK_REQUEST_PACKET:
                 if($this->state === self::STATE_IN_GAME){
                     $this->itemStackRequestHandler?->handle($this->decode($buffer, ItemStackRequestPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::REQUEST_ABILITY_PACKET:
+                $player = $this->player;
+
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $player !== null && !$player->isDead()){
+                    $packet = $this->decode($buffer, RequestAbilityPacket::class);
+
+                    if($packet->ability === RequestAbilityPacket::FLYING && is_bool($packet->value) &&
+                        $packet->value !== $player->isFlying() && (!$packet->value || $player->getAllowFlight())){
+                        $player->onClientFlightToggle($packet->value);
+                    }else{
+                        $this->sendAbilities();
+                    }
                 }
                 return;
 
@@ -1155,7 +1172,16 @@ class NetworkSession{
         }
     }
 
-    public function sendAbilities() : void{
+    public function sendAdventureSettings() : void{
+        if($this->player !== null){
+            $this->sendDataPacket(new UpdateAdventureSettingsPacket(
+                showNameTags: $this->player->getShowNameTags(),
+                autoJump: $this->player->getAutoJump()
+            ));
+        }
+    }
+
+    public function sendAbilities(bool $broadcast = false) : void{
         $player = $this->player;
 
         if($player === null){
@@ -1165,7 +1191,7 @@ class NetworkSession{
         $mode = $player->getGameMode();
         $values = AbilityLayer::WALK_SPEED | AbilityLayer::FLY_SPEED | AbilityLayer::VERTICAL_FLY_SPEED;
 
-        if($mode->allowsFlying()){
+        if($player->getAllowFlight()){
             $values |= AbilityLayer::MAY_FLY;
         }
 
@@ -1199,12 +1225,19 @@ class NetworkSession{
             $values |= AbilityLayer::OPERATOR_COMMANDS | AbilityLayer::TELEPORT;
         }
 
-        $this->sendDataPacket(UpdateAbilitiesPacket::create(new AbilityData(
+        $packet = UpdateAbilitiesPacket::create(new AbilityData(
             $player->getId(),
             $op ? AbilityData::PLAYER_PERMISSION_OPERATOR : AbilityData::PLAYER_PERMISSION_MEMBER,
             $op ? AbilityData::COMMAND_PERMISSION_OPERATOR : AbilityData::COMMAND_PERMISSION_NORMAL,
             [new AbilityLayer(AbilityLayer::TYPE_BASE, AbilityLayer::ALL, $values, AbilityLayer::DEFAULT_FLY_SPEED, AbilityLayer::DEFAULT_VERTICAL_FLY_SPEED, AbilityLayer::DEFAULT_WALK_SPEED)]
-        )));
+        ));
+        $this->sendDataPacket($packet);
+
+        if($broadcast){
+            foreach($player->getViewers() as $viewer){
+                $viewer->getNetworkSession()->sendDataPacket($packet);
+            }
+        }
     }
 
     public function sendOwnMetadata() : void{
@@ -1826,6 +1859,7 @@ class NetworkSession{
         $this->gliding = false;
         $this->sendAttributes();
         $this->sendAbilities();
+        $this->sendAdventureSettings();
         $this->sendHealth();
         $this->sendOwnMetadata();
         $player->resendClientControls();
@@ -2581,6 +2615,7 @@ class NetworkSession{
 
             $this->sendDataPacket(new SetCommandsEnabledPacket($this->player?->areCommandsEnabled() ?? true));
             $this->sendAbilities();
+            $this->sendAdventureSettings();
             $this->player?->sendCameraAimAssistPresets();
             $this->player?->sendCameraSplines();
             $this->player?->sendCameraPresets();

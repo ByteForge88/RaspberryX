@@ -114,7 +114,7 @@ class MovementCheck{
         $player = $this->player;
         $mode = $player->getGameMode();
 
-        if($mode->allowsFlying() || $player->isFlying() || $gliding){
+        if(($mode->allowsFlying() && $player->getAllowFlight()) || $player->isFlying() || $gliding){
             $this->reset(0);
             return self::OK;
         }

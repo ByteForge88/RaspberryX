@@ -95,6 +95,8 @@ use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\UpdateClientOptionsPacket;
 use raspberry\network\mcpe\protocol\UpdateAbilitiesPacket;
+use raspberry\network\mcpe\protocol\RequestAbilityPacket;
+use raspberry\network\mcpe\protocol\UpdateAdventureSettingsPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\SetActorLinkPacket;
@@ -1280,6 +1282,8 @@ class Server{
             SetCommandsEnabledPacket::class,
             UpdateClientOptionsPacket::class,
             UpdateAbilitiesPacket::class,
+            RequestAbilityPacket::class,
+            UpdateAdventureSettingsPacket::class,
             UpdateAttributesPacket::class,
             SetActorDataPacket::class,
             SetActorLinkPacket::class,

@@ -486,6 +486,10 @@ Call `Player::setCommandsEnabled(false)` to disable slash commands for that clie
 
 Use `Player::getGraphicsMode()` and `getFilterProfanity()` to read client preferences. The graphics modes are in `raspberry\player\GraphicsMode`. A missing preference is `null`. `PlayerClientOptionsChangeEvent` exposes the previous and current values when the client reports a change. The profanity preference describes the client's settings.
 
+Set `Player::setAllowFlight(true)` to grant flight for the session. Pass `false` to revoke it or `null` to restore the game mode's default. Read the effective permission with `getAllowFlight()` and the current flight state with `isFlying()`. Spectators always fly. Listen for `PlayerToggleFlightEvent` to cancel a client flight toggle.
+
+`Player::setAutoJump()` and `setShowNameTags()` update the client's adventure settings. Use `getAutoJump()` and `getShowNameTags()` to read the values set by the server. The session sends these settings on join and after respawn.
+
 ## Movement effects
 
 Use `Player::isGliding()` to check whether a player is gliding with a usable elytra. Use `Player::sendMovementEffect(MovementEffectType::GLIDE_BOOST, $ticks)` to send a client movement effect for the given number of game ticks. The effect cases are in `raspberry\network\mcpe\protocol\types\MovementEffectType`.
