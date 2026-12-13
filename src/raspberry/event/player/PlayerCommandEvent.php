@@ -14,9 +14,12 @@ class PlayerCommandEvent extends PlayerEvent implements Cancellable{
 
     private string $command;
 
-    public function __construct(Player $player, string $command){
+    private bool $fromSettingsMenu;
+
+    public function __construct(Player $player, string $command, bool $fromSettingsMenu = false){
         $this->player = $player;
         $this->command = $command;
+        $this->fromSettingsMenu = $fromSettingsMenu;
     }
 
     public function getCommand() : string{
@@ -25,5 +28,9 @@ class PlayerCommandEvent extends PlayerEvent implements Cancellable{
 
     public function setCommand(string $command) : void{
         $this->command = $command;
+    }
+
+    public function isFromSettingsMenu() : bool{
+        return $this->fromSettingsMenu;
     }
 }

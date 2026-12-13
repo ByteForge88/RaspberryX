@@ -102,6 +102,7 @@ use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
+use raspberry\network\mcpe\protocol\ScriptMessagePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
@@ -3557,6 +3558,20 @@ class Player extends Human implements CommandSender{
         $packet = StopSoundPacket::create($sound ?? "");
         $packet->stopAll = $sound === null;
         $this->session->sendDataPacket($packet);
+    }
+
+    public function sendScriptMessage(string $identifier, string $message) : bool{
+        if($identifier === "" || strlen($identifier) > ScriptMessagePacket::MAX_IDENTIFIER_BYTES ||
+            strlen($message) > ScriptMessagePacket::MAX_MESSAGE_BYTES){
+            throw new InvalidArgumentException("Invalid script message identifier or length");
+        }
+
+        if(!$this->spawned || !$this->isOnline()){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ScriptMessagePacket($identifier, $message));
+        return true;
     }
 
     private function sendText(TextPacket $packet) : void{

@@ -93,6 +93,8 @@ use raspberry\network\mcpe\protocol\AnvilDamagePacket;
 use raspberry\network\mcpe\protocol\AvailableCommandsPacket;
 use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
+use raspberry\network\mcpe\protocol\SettingsCommandPacket;
+use raspberry\network\mcpe\protocol\ScriptMessagePacket;
 use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
 use raspberry\network\mcpe\protocol\SetPlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
@@ -1285,6 +1287,8 @@ class Server{
             AnvilDamagePacket::class,
             AvailableCommandsPacket::class,
             CommandRequestPacket::class,
+            SettingsCommandPacket::class,
+            ScriptMessagePacket::class,
             CommandOutputPacket::class,
             UpdateSoftEnumPacket::class,
             SetPlayerGameTypePacket::class,

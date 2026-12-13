@@ -578,6 +578,12 @@ Call `Player::playAudioContent($track, $sound, $type)` with an authorized track 
 
 Use `Player::getFurnaceOptions(FurnaceOptions::SMOKER)` and `Player::setFurnaceOptions($type, $options)` to read and change furnace recipe book preferences. The furnace, blast furnace and smoker each have their own settings. Both getters return `null` until that player has preferences for the selected UI. Preferences are stored with player data and sent when the player joins.
 
+## Script messages and settings commands
+
+Use `Player::sendScriptMessage("myplugin:ready", $message)` to send data to a player whose client handles that identifier. Listen for `PlayerScriptMessageEvent` to receive matching messages. Read the sender with `getPlayer()`, the identifier with `getIdentifier()`, and the data with `getMessage()`. Message identifiers are limited to 256 bytes and messages to 32 KiB. Validate received data before using it in plugin actions.
+
+Bedrock settings-menu commands from operators use the regular command dispatcher. `PlayerCommandEvent::isFromSettingsMenu()` identifies the packet source, and plugins can cancel or change the command as usual.
+
 ## Books and item picking
 
 ```php

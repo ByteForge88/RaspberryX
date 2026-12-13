@@ -84,6 +84,8 @@ use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\PacketViolationWarningPacket;
 use raspberry\network\mcpe\protocol\CommandOutputPacket;
 use raspberry\network\mcpe\protocol\CommandRequestPacket;
+use raspberry\network\mcpe\protocol\SettingsCommandPacket;
+use raspberry\network\mcpe\protocol\ScriptMessagePacket;
 use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\UpdateClientOptionsPacket;
@@ -172,6 +174,7 @@ use raspberry\event\player\PlayerLoginEvent;
 use raspberry\event\player\PlayerMoveEvent;
 use raspberry\event\player\PlayerNpcDialogueResponseEvent;
 use raspberry\event\player\PlayerPreLoginEvent;
+use raspberry\event\player\PlayerScriptMessageEvent;
 use raspberry\event\player\PlayerToggleGlideEvent;
 use raspberry\event\player\PlayerAudioContentRegistrationEvent;
 use raspberry\event\server\DataPacketReceiveEvent;
@@ -887,7 +890,25 @@ class NetworkSession{
                 return;
 
             case ProtocolPacketIds::COMMAND_REQUEST_PACKET:
-                $this->handleCommandRequest($this->decode($buffer, CommandRequestPacket::class));
+                $packet = $this->decode($buffer, CommandRequestPacket::class);
+                $this->dispatchPlayerCommand($packet->command, $packet->origin);
+                return;
+
+            case ProtocolPacketIds::SETTINGS_COMMAND_PACKET:
+                if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME && $this->player?->isOp()){
+                    $packet = $this->decode($buffer, SettingsCommandPacket::class);
+                    $this->dispatchPlayerCommand($packet->command, suppressOutput: $packet->suppressOutput, fromSettingsMenu: true);
+                }
+                return;
+
+            case ProtocolPacketIds::SCRIPT_MESSAGE_PACKET:
+                if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME && $this->player !== null){
+                    $packet = $this->decode($buffer, ScriptMessagePacket::class);
+
+                    if($packet->identifier !== ""){
+                        new PlayerScriptMessageEvent($this->player, $packet->identifier, $packet->message)->call();
+                    }
+                }
                 return;
 
             case ProtocolPacketIds::PACKET_VIOLATION_WARNING_PACKET:
@@ -2439,21 +2460,25 @@ class NetworkSession{
         $player->respawn();
     }
 
-    private function handleCommandRequest(CommandRequestPacket $packet) : void{
+    private function dispatchPlayerCommand(string $command, ?CommandOriginData $origin = null, bool $suppressOutput = false, bool $fromSettingsMenu = false) : void{
         $player = $this->player;
 
         if($player === null || $this->state !== self::STATE_IN_GAME || !$player->areCommandsEnabled()){
             return;
         }
 
-        $event = new PlayerCommandEvent($player, ltrim($packet->command, "/"));
+        $event = new PlayerCommandEvent($player, ltrim($command, "/"), $fromSettingsMenu);
         $event->call();
 
         if($event->isCancelled()){
             return;
         }
 
-        $this->sendCommandFeedback($this->server->dispatchCommand($player, $event->getCommand(), false), $packet->origin);
+        $feedback = $this->server->dispatchCommand($player, $event->getCommand(), false);
+
+        if(!$suppressOutput){
+            $this->sendCommandFeedback($feedback, $origin);
+        }
     }
 
     /**
