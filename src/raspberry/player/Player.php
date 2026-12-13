@@ -110,6 +110,8 @@ use raspberry\network\mcpe\protocol\CameraAimAssistPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraSplinePacket;
 use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\GraphicsOverrideParameterPacket;
+use raspberry\network\mcpe\protocol\OnScreenTextureAnimationPacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
 use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
@@ -136,6 +138,7 @@ use raspberry\network\mcpe\protocol\types\CameraAimAssistCategory;
 use raspberry\network\mcpe\protocol\types\CameraAimAssistPreset;
 use raspberry\network\mcpe\protocol\types\CameraSpline;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
+use raspberry\network\mcpe\protocol\types\GraphicsOverrideParameterType;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
 use raspberry\network\mcpe\protocol\types\MovementEffectType;
@@ -3357,6 +3360,21 @@ class Player extends Human implements CommandSender{
 
     public function stopCameraShake() : void{
         $this->session->sendDataPacket(CameraShakePacket::create(CameraShakePacket::STOP));
+    }
+
+    public function playScreenAnimation(int $effectId) : void{
+        if($this->spawned){
+            $this->session->sendDataPacket(new OnScreenTextureAnimationPacket($effectId));
+        }
+    }
+
+    /**
+     * @param float|Vector3|list<array{float, Vector3}>|null $value
+     */
+    public function setGraphicsOverride(GraphicsOverrideParameterType $parameter, string $biome, float|Vector3|array|null $value) : void{
+        if($this->spawned){
+            $this->session->sendDataPacket(GraphicsOverrideParameterPacket::create($parameter, $biome, $value));
+        }
     }
 
     public function addDebugMarker(Vector3 $position, string $text, int $argb = 0xffffffff, int $milliseconds = 5000) : void{

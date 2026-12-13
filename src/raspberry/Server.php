@@ -74,6 +74,8 @@ use raspberry\network\mcpe\protocol\CameraAimAssistPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraSplinePacket;
 use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
+use raspberry\network\mcpe\protocol\GraphicsOverrideParameterPacket;
+use raspberry\network\mcpe\protocol\OnScreenTextureAnimationPacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
 use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
@@ -1265,6 +1267,8 @@ class Server{
             CameraSplinePacket::class,
             ClientCameraAimAssistPacket::class,
             CameraShakePacket::class,
+            GraphicsOverrideParameterPacket::class,
+            OnScreenTextureAnimationPacket::class,
             ClientboundDebugRendererPacket::class,
             PrimitiveShapesPacket::class,
             ClientboundControlSchemeSetPacket::class,

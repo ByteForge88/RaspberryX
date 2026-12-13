@@ -480,6 +480,10 @@ Use `Player::showCredits()` to open the Bedrock credits. `Player::isShowingCredi
 
 Use `$viewer->showProfile($target->getXuid())` to open another player's Xbox profile on the viewer's client. It requires a valid XUID and a client that can display Xbox profiles.
 
+Use `Player::playScreenAnimation($effectId)` after the player spawns to play a built-in Bedrock screen animation by numeric effect ID.
+
+Use `Player::setGraphicsOverride($parameter, $biome, $value)` to change a rendering parameter for one player's client. Choose the parameter from `raspberry\network\mcpe\protocol\types\GraphicsOverrideParameterType` and use the client's biome identifier. Supply a float, a `Vector3`, or a list of `[$time, $vector]` keyframes according to the parameter. Pass `null` to restore the default. Rendering depends on the client's graphics mode and resource packs.
+
 ## NPC dialogue
 
 ```php
