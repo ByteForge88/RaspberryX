@@ -35,10 +35,13 @@ class BossBar{
     private int $color = self::PURPLE;
     private int $overlay = self::PROGRESS;
 
+    private readonly Player $player;
+
     /**
      * @internal
      */
-    public function __construct(private readonly Player $player){
+    public function __construct(Player $player){
+        $this->player = $player;
     }
 
     public function show(string $title, float $progress = 1.0, int $color = self::PURPLE, int $overlay = self::PROGRESS, string $filteredTitle = "") : void{

@@ -16,8 +16,13 @@ class PermissionAttachment{
     /** @var array<string, bool> */
     private array $permissions = [];
 
-    public function __construct(private PluginBase $plugin, private Permissible $permissible){
+    private PluginBase $plugin;
 
+    private Permissible $permissible;
+
+    public function __construct(PluginBase $plugin, Permissible $permissible){
+        $this->plugin = $plugin;
+        $this->permissible = $permissible;
     }
 
     public function getPlugin() : PluginBase{

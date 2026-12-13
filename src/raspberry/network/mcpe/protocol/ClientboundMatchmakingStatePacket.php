@@ -19,11 +19,17 @@ class ClientboundMatchmakingStatePacket implements Packet{
 
     public const int MAX_DESTINATION_BYTES = 100;
 
-    public function __construct(
-        public readonly MatchmakingState $state = MatchmakingState::IDLE,
-        public readonly string $destinationName = "",
-        public readonly ?MatchmakingStateOptions $options = null
-    ){
+    public readonly MatchmakingState $state;
+
+    public readonly string $destinationName;
+
+    public readonly ?MatchmakingStateOptions $options;
+
+    public function __construct(MatchmakingState $state = MatchmakingState::IDLE, string $destinationName = "", ?MatchmakingStateOptions $options = null){
+        $this->state = $state;
+        $this->destinationName = $destinationName;
+        $this->options = $options;
+
         if(strlen($destinationName) > self::MAX_DESTINATION_BYTES){
             throw new InvalidArgumentException("Matchmaking destination name is too long");
         }

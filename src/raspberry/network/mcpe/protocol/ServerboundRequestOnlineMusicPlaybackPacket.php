@@ -13,7 +13,14 @@ class ServerboundRequestOnlineMusicPlaybackPacket implements Packet{
 
     public const int MAX_SOUND_EVENT_BYTES = 256;
 
-    public function __construct(public int $requestId = 0, public string $soundEventName = ""){}
+    public int $requestId;
+
+    public string $soundEventName;
+
+    public function __construct(int $requestId = 0, string $soundEventName = ""){
+        $this->requestId = $requestId;
+        $this->soundEventName = $soundEventName;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SERVERBOUND_REQUEST_ONLINE_MUSIC_PLAYBACK_PACKET;

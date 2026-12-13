@@ -12,6 +12,32 @@ use function count;
 
 final readonly class CameraAimAssistCategory{
 
+    public string $name;
+
+    /**
+     * @var array<string, int>
+     */
+    public array $entities;
+
+    /**
+     * @var array<string, int>
+     */
+    public array $blocks;
+
+    /**
+     * @var array<string, int>
+     */
+    public array $blockTags;
+
+    /**
+     * @var array<string, int>
+     */
+    public array $entityFamilies;
+
+    public ?int $entityDefault;
+
+    public ?int $blockDefault;
+
     /**
      * @param array<string, int> $entities
      * @param array<string, int> $blocks
@@ -19,14 +45,22 @@ final readonly class CameraAimAssistCategory{
      * @param array<string, int> $entityFamilies
      */
     public function __construct(
-        public string $name,
-        public array $entities = [],
-        public array $blocks = [],
-        public array $blockTags = [],
-        public array $entityFamilies = [],
-        public ?int $entityDefault = null,
-        public ?int $blockDefault = null
+        string $name,
+        array $entities = [],
+        array $blocks = [],
+        array $blockTags = [],
+        array $entityFamilies = [],
+        ?int $entityDefault = null,
+        ?int $blockDefault = null
     ){
+        $this->name = $name;
+        $this->entities = $entities;
+        $this->blocks = $blocks;
+        $this->blockTags = $blockTags;
+        $this->entityFamilies = $entityFamilies;
+        $this->entityDefault = $entityDefault;
+        $this->blockDefault = $blockDefault;
+
         if(preg_match('/^[a-z0-9_]+:[a-z0-9_.-]+$/D', $name) !== 1 || strlen($name) > 256){
             throw new InvalidArgumentException("Invalid camera aim-assist category name");
         }

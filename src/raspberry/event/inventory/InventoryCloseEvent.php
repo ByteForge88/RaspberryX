@@ -18,7 +18,11 @@ class InventoryCloseEvent extends PlayerEvent{
 
     private ContainerWindow $window;
 
-    public function __construct(Player $player, ContainerWindow $window, private ?VirtualContainerCloseCause $virtualCause = null){
+    private ?VirtualContainerCloseCause $virtualCause;
+
+    public function __construct(Player $player, ContainerWindow $window, ?VirtualContainerCloseCause $virtualCause = null){
+        $this->virtualCause = $virtualCause;
+
         $this->player = $player;
         $this->window = $window;
     }

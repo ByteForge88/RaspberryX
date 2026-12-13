@@ -9,7 +9,14 @@ use raspberry\network\encoding\BinaryWriter;
 
 class ServerboundStonecutterSetRecipePacket implements Packet{
 
-    public function __construct(public int $containerId = 0, public int $recipeIndex = -1){}
+    public int $containerId;
+
+    public int $recipeIndex;
+
+    public function __construct(int $containerId = 0, int $recipeIndex = -1){
+        $this->containerId = $containerId;
+        $this->recipeIndex = $recipeIndex;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SERVERBOUND_STONECUTTER_SET_RECIPE_PACKET;

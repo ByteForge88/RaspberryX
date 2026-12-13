@@ -15,7 +15,11 @@ use raspberry\network\mcpe\protocol\AvailableCommandsPacket;
  */
 class StringArgument extends Argument{
 
-    public function __construct(string $name, bool $optional = false, private ?CommandEnum $suggestions = null){
+    private ?CommandEnum $suggestions;
+
+    public function __construct(string $name, bool $optional = false, ?CommandEnum $suggestions = null){
+        $this->suggestions = $suggestions;
+
         parent::__construct($name, $optional);
     }
 

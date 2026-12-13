@@ -28,7 +28,11 @@ class DyeRecipe extends ShapelessRecipe{
         "dye_wool_stairs" => "wool_stairs"
     ];
 
-    private function __construct(string $id, private RecipeIngredient $colored, RecipeIngredient $dye, Item $result, ?RecipeIngredient $unlock, int $networkId){
+    private RecipeIngredient $colored;
+
+    private function __construct(string $id, RecipeIngredient $colored, RecipeIngredient $dye, Item $result, ?RecipeIngredient $unlock, int $networkId){
+        $this->colored = $colored;
+
         $input = $result->getId() === ItemIds::BED ? [$colored, $dye] : [$dye, $colored];
         parent::__construct($id, self::BLOCK_CRAFTING_TABLE, 50, $input, [$result],
             new RecipeUnlock(RecipeUnlock::CONTEXT_NONE, $unlock === null ? [] : [$unlock]), $networkId);

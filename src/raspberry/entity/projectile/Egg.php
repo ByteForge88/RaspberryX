@@ -20,7 +20,11 @@ use function mt_rand;
 
 class Egg extends Throwable{
 
-    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, private ClimateVariant $variant = ClimateVariant::TEMPERATE, bool $spawn = true){
+    private ClimateVariant $variant;
+
+    public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, ClimateVariant $variant = ClimateVariant::TEMPERATE, bool $spawn = true){
+        $this->variant = $variant;
+
         parent::__construct($world, $position, $motion, $owner, $spawn);
     }
 

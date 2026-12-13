@@ -40,7 +40,14 @@ final class CrashDump{
 
     private ?int $protocol = null;
 
-    public function __construct(private readonly string $dataPath, private readonly string $codePath){
+    private readonly string $dataPath;
+
+    private readonly string $codePath;
+
+    public function __construct(string $dataPath, string $codePath){
+        $this->dataPath = $dataPath;
+        $this->codePath = $codePath;
+
         $this->reserve = str_repeat(" ", 262144);
 
         register_shutdown_function(function() : void{

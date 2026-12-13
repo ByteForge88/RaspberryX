@@ -48,7 +48,14 @@ final class FireworkRocket extends Entity{
 
     private int $stars;
 
-    public function __construct(World $world, Vector3 $position, private Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true, private bool $attached = false){
+    private Player $shooter;
+
+    private bool $attached;
+
+    public function __construct(World $world, Vector3 $position, Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true, bool $attached = false){
+        $this->shooter = $shooter;
+        $this->attached = $attached;
+
         $this->direction = Projectile::aimFromRotation($yaw, $pitch, 1.0, 0.0);
         $this->motion = $attached ? Vector3::zero() : Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
 

@@ -47,7 +47,14 @@ class Cushion extends Vehicle{
 
     private int $supportTicks = 0;
 
-    public function __construct(World $world, Vector3 $position, private int $variant, private int $supportY, float $yaw){
+    private int $variant;
+
+    private int $supportY;
+
+    public function __construct(World $world, Vector3 $position, int $variant, int $supportY, float $yaw){
+        $this->variant = $variant;
+        $this->supportY = $supportY;
+
         $this->yaw = $yaw;
         parent::__construct($world, $position);
     }

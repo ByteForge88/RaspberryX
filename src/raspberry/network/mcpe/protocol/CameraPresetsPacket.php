@@ -11,9 +11,16 @@ use raspberry\network\mcpe\protocol\types\CameraPreset;
 class CameraPresetsPacket implements Packet{
 
     /**
+     * @var list<CameraPreset>
+     */
+    public array $presets;
+
+    /**
      * @param list<CameraPreset> $presets
      */
-    public function __construct(public array $presets = []){}
+    public function __construct(array $presets = []){
+        $this->presets = $presets;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::CAMERA_PRESETS_PACKET;

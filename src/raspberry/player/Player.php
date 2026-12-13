@@ -96,6 +96,7 @@ use raspberry\network\mcpe\protocol\EmotePacket;
 use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
+use raspberry\network\mcpe\protocol\PlayerArmorDamagePacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\MovementEffectPacket;
@@ -289,6 +290,8 @@ class Player extends Human implements CommandSender{
     private ?int $controlScheme = null;
 
     private bool $commandsEnabled = true;
+
+    private bool $armorVisible = true;
 
     private bool $showNameTags = false;
 
@@ -1141,6 +1144,17 @@ class Player extends Human implements CommandSender{
     public function broadcastArmor() : void{
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->sendArmor($this);
+        }
+    }
+
+    public function isArmorVisible() : bool{
+        return $this->armorVisible;
+    }
+
+    public function setArmorVisible(bool $visible) : void{
+        if($this->armorVisible !== $visible){
+            $this->armorVisible = $visible;
+            $this->broadcastArmor();
         }
     }
 
@@ -2259,21 +2273,33 @@ class Player extends Human implements CommandSender{
             }
 
             $impact = $anvil && $slot === ArmorInventory::SLOT_HEAD ? (int) floor($source->getAmount() * (4 + 2 * mt_rand() / mt_getrandmax())) : 0;
-            $this->wearArmor($slot, $item, $pieceWear, $impact);
+            $this->applyArmorWear($slot, $item, $pieceWear, $impact);
         }
     }
 
-    private function wearArmor(int $slot, Item $item, int $amount, int $impact) : void{
+    public function wearArmor(int $slot, int $amount) : bool{
+        return $this->applyArmorWear($slot, $this->armorInventory->getItem($slot), $amount, 0);
+    }
+
+    private function applyArmorWear(int $slot, Item $item, int $amount, int $impact) : bool{
         if(!$item->equals($this->armorInventory->getItem($slot))){
-            return;
+            return false;
         }
 
         $worn = $impact > 0 ? $this->wearItem($item, $impact) : $item;
         $worn = $this->wearItem($worn, $amount);
 
-        if($worn !== $item){
-            $this->armorInventory->setItem($slot, $worn);
+        if($worn === $item){
+            return false;
         }
+
+        if($this->spawned){
+            $damage = ($worn->isNull() ? $item->getMaxDurability() + 1 : $worn->getDamage()) - $item->getDamage();
+            $this->session->sendDataPacket(new PlayerArmorDamagePacket([$slot => min(0x7fff, $damage)]));
+        }
+
+        $this->armorInventory->setItem($slot, $worn);
+        return true;
     }
 
     protected function onFireChanged() : void{

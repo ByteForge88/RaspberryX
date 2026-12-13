@@ -15,9 +15,16 @@ use function count;
 class CameraSplinePacket implements Packet{
 
     /**
+     * @var list<CameraSpline>
+     */
+    private array $splines;
+
+    /**
      * @param list<CameraSpline> $splines
      */
-    public function __construct(private array $splines = []){}
+    public function __construct(array $splines = []){
+        $this->splines = $splines;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::CAMERA_SPLINE_PACKET;

@@ -18,14 +18,25 @@ final readonly class ScoreboardEntry{
 
     private const array ACTIONS = ["remove", "changeplayer", "changeentity", "changefakeplayer"];
 
-    public function __construct(
-        public int $type,
-        public int $id,
-        public ?string $objective,
-        public int $score = 0,
-        public int $actorUniqueId = 0,
-        public string $displayName = ""
-    ){
+    public int $type;
+
+    public int $id;
+
+    public ?string $objective;
+
+    public int $score;
+
+    public int $actorUniqueId;
+
+    public string $displayName;
+
+    public function __construct(int $type, int $id, ?string $objective, int $score = 0, int $actorUniqueId = 0, string $displayName = ""){
+        $this->type = $type;
+        $this->id = $id;
+        $this->objective = $objective;
+        $this->score = $score;
+        $this->actorUniqueId = $actorUniqueId;
+        $this->displayName = $displayName;
     }
 
     public function write(BinaryWriter $writer) : void{

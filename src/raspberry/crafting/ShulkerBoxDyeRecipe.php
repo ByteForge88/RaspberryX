@@ -21,7 +21,14 @@ class ShulkerBoxDyeRecipe extends ShapelessRecipe{
         ItemIds::LIGHT_BLUE_SHULKER_BOX, ItemIds::MAGENTA_SHULKER_BOX, ItemIds::ORANGE_SHULKER_BOX, ItemIds::WHITE_SHULKER_BOX
     ];
 
-    private function __construct(string $id, private RecipeIngredient $box, RecipeIngredient $dye, private string $result, RecipeUnlock $unlock, int $networkId){
+    private RecipeIngredient $box;
+
+    private string $result;
+
+    private function __construct(string $id, RecipeIngredient $box, RecipeIngredient $dye, string $result, RecipeUnlock $unlock, int $networkId){
+        $this->box = $box;
+        $this->result = $result;
+
         parent::__construct($id, self::BLOCK_CRAFTING_TABLE, 0, [$box, $dye], [new Item($result)], $unlock, $networkId);
     }
 

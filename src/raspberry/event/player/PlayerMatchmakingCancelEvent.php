@@ -12,7 +12,11 @@ use raspberry\player\Player;
 class PlayerMatchmakingCancelEvent extends PlayerEvent implements Cancellable{
     use CancellableTrait;
 
-    public function __construct(Player $player, private string $destinationName){
+    private string $destinationName;
+
+    public function __construct(Player $player, string $destinationName){
+        $this->destinationName = $destinationName;
+
         $this->player = $player;
     }
 

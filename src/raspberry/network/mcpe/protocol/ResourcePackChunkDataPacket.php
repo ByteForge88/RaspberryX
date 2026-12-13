@@ -9,12 +9,20 @@ use raspberry\network\encoding\BinaryWriter;
 
 class ResourcePackChunkDataPacket implements Packet{
 
-    public function __construct(
-        public string $packId = "",
-        public int $index = 0,
-        public int $offset = 0,
-        public string $data = ""
-    ){}
+    public string $packId;
+
+    public int $index;
+
+    public int $offset;
+
+    public string $data;
+
+    public function __construct(string $packId = "", int $index = 0, int $offset = 0, string $data = ""){
+        $this->packId = $packId;
+        $this->index = $index;
+        $this->offset = $offset;
+        $this->data = $data;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::RESOURCE_PACK_CHUNK_DATA_PACKET;

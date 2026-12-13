@@ -40,10 +40,13 @@ class Scoreboard{
 
     private int $nextId = 0;
 
+    private readonly NetworkSession $session;
+
     /**
      * @internal
      */
-    public function __construct(private readonly NetworkSession $session){
+    public function __construct(NetworkSession $session){
+        $this->session = $session;
     }
 
     public function setDisplay(string $slot, string $objective, string $title, int $sortOrder = self::DESCENDING) : void{

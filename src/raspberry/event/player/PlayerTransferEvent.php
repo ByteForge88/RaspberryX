@@ -12,7 +12,17 @@ use raspberry\player\Player;
 class PlayerTransferEvent extends PlayerEvent implements Cancellable{
     use CancellableTrait;
 
-    public function __construct(Player $player, private string $address, private int $port, private string $message){
+    private string $address;
+
+    private int $port;
+
+    private string $message;
+
+    public function __construct(Player $player, string $address, int $port, string $message){
+        $this->address = $address;
+        $this->port = $port;
+        $this->message = $message;
+
         $this->player = $player;
     }
 

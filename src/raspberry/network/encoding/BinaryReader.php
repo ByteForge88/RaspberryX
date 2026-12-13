@@ -19,7 +19,11 @@ final class BinaryReader{
 
     private int $length;
 
-    public function __construct(private string $buffer){
+    private string $buffer;
+
+    public function __construct(string $buffer){
+        $this->buffer = $buffer;
+
         $this->length = strlen($buffer);
     }
 

@@ -9,13 +9,23 @@ use raspberry\network\encoding\BinaryWriter;
 
 class UpdateAdventureSettingsPacket implements Packet{
 
-    public function __construct(
-        public bool $noPvM = false,
-        public bool $noMvP = false,
-        public bool $immutableWorld = false,
-        public bool $showNameTags = false,
-        public bool $autoJump = true
-    ){}
+    public bool $noPvM;
+
+    public bool $noMvP;
+
+    public bool $immutableWorld;
+
+    public bool $showNameTags;
+
+    public bool $autoJump;
+
+    public function __construct(bool $noPvM = false, bool $noMvP = false, bool $immutableWorld = false, bool $showNameTags = false, bool $autoJump = true){
+        $this->noPvM = $noPvM;
+        $this->noMvP = $noMvP;
+        $this->immutableWorld = $immutableWorld;
+        $this->showNameTags = $showNameTags;
+        $this->autoJump = $autoJump;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::UPDATE_ADVENTURE_SETTINGS_PACKET;

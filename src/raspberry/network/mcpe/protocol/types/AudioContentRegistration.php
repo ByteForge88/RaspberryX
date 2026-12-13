@@ -16,12 +16,25 @@ readonly class AudioContentRegistration{
 
     public const int MAX_CONTENT_ID_BYTES = 36;
 
+    public string $contentId;
+
+    public string $sharedMetadata;
+
+    public string $serverContent;
+
+    public string $playbackContent;
+
     public function __construct(
-        public string $contentId,
-        #[SensitiveParameter] public string $sharedMetadata,
-        #[SensitiveParameter] public string $serverContent,
-        #[SensitiveParameter] public string $playbackContent
+        string $contentId,
+        #[SensitiveParameter] string $sharedMetadata,
+        #[SensitiveParameter] string $serverContent,
+        #[SensitiveParameter] string $playbackContent
     ){
+        $this->contentId = $contentId;
+        $this->sharedMetadata = $sharedMetadata;
+        $this->serverContent = $serverContent;
+        $this->playbackContent = $playbackContent;
+
         self::validateContentId($contentId);
     }
 

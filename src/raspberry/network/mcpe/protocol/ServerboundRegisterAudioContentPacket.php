@@ -19,9 +19,16 @@ class ServerboundRegisterAudioContentPacket implements Packet{
     public const int MAX_REGISTRATIONS = 64;
 
     /**
+     * @var list<AudioContentRegistration>
+     */
+    public array $registrations;
+
+    /**
      * @param list<AudioContentRegistration> $registrations
      */
-    public function __construct(public array $registrations = []){}
+    public function __construct(array $registrations = []){
+        $this->registrations = $registrations;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SERVERBOUND_REGISTER_AUDIO_CONTENT_PACKET;

@@ -18,15 +18,26 @@ class VirtualContainerOpenPacket implements Packet{
     public const int MAX_SLOTS = 54;
     public const int MAX_TITLE_BYTES = 256;
 
+    public int $windowId;
+
+    public int $sessionId;
+
+    public string $title;
+
+    /**
+     * @var list<ItemInstance>
+     */
+    public array $slots;
+
     /**
      * @param list<ItemInstance> $slots
      */
-    public function __construct(
-        public int $windowId = 0,
-        public int $sessionId = 0,
-        public string $title = "",
-        public array $slots = []
-    ){}
+    public function __construct(int $windowId = 0, int $sessionId = 0, string $title = "", array $slots = []){
+        $this->windowId = $windowId;
+        $this->sessionId = $sessionId;
+        $this->title = $title;
+        $this->slots = $slots;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::VIRTUAL_CONTAINER_OPEN_PACKET;

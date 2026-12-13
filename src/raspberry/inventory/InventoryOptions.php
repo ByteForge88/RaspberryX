@@ -28,13 +28,29 @@ final readonly class InventoryOptions{
     public const int LAYOUT_DEFAULT = 2;
     public const int LAYOUT_RECIPE_BOOK_ONLY = 3;
 
+    public int $leftTab;
+
+    public int $rightTab;
+
+    public bool $filtering;
+
+    public int $inventoryLayout;
+
+    public int $craftingLayout;
+
     public function __construct(
-        public int $leftTab = self::LEFT_NONE,
-        public int $rightTab = self::RIGHT_NONE,
-        public bool $filtering = false,
-        public int $inventoryLayout = self::LAYOUT_DEFAULT,
-        public int $craftingLayout = self::LAYOUT_DEFAULT
+        int $leftTab = self::LEFT_NONE,
+        int $rightTab = self::RIGHT_NONE,
+        bool $filtering = false,
+        int $inventoryLayout = self::LAYOUT_DEFAULT,
+        int $craftingLayout = self::LAYOUT_DEFAULT
     ){
+        $this->leftTab = $leftTab;
+        $this->rightTab = $rightTab;
+        $this->filtering = $filtering;
+        $this->inventoryLayout = $inventoryLayout;
+        $this->craftingLayout = $craftingLayout;
+
         if($leftTab < self::LEFT_NONE || $leftTab > self::LEFT_SURVIVAL || $rightTab < self::RIGHT_NONE || $rightTab > self::RIGHT_ARMOR ||
             $inventoryLayout < self::LAYOUT_NONE || $inventoryLayout > self::LAYOUT_RECIPE_BOOK_ONLY ||
             $craftingLayout < self::LAYOUT_NONE || $craftingLayout > self::LAYOUT_RECIPE_BOOK_ONLY){

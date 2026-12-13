@@ -12,7 +12,11 @@ use UnexpectedValueException;
 
 class ServerboundCursorItemDragPacket implements Packet{
 
-    public function __construct(public CursorItemDragState $state = CursorItemDragState::STOP){}
+    public CursorItemDragState $state;
+
+    public function __construct(CursorItemDragState $state = CursorItemDragState::STOP){
+        $this->state = $state;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SERVERBOUND_CURSOR_ITEM_DRAG_PACKET;

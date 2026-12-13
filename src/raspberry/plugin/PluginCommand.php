@@ -12,8 +12,12 @@ class PluginCommand extends Command implements PluginOwned{
 
     private CommandExecutor|LabeledCommandExecutor $executor;
 
+    private PluginBase $plugin;
+
     /** @param list<string> $aliases */
-    public function __construct(string $name, private PluginBase $plugin, string $description = "", ?string $permission = null, array $aliases = [], string $usage = ""){
+    public function __construct(string $name, PluginBase $plugin, string $description = "", ?string $permission = null, array $aliases = [], string $usage = ""){
+        $this->plugin = $plugin;
+
         parent::__construct($name, $description, $usage !== "" ? $usage : null, $aliases);
         $this->setPermission($permission);
         $this->executor = $plugin;

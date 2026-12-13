@@ -20,7 +20,10 @@ use function max;
 
 class BookEditor{
 
-    public function __construct(private Player $player){
+    private Player $player;
+
+    public function __construct(Player $player){
+        $this->player = $player;
     }
 
     public function handle(BookEditPacket $packet) : void{

@@ -14,7 +14,17 @@ use raspberry\player\Player;
 class PlayerEditBookEvent extends PlayerEvent implements Cancellable{
     use CancellableTrait;
 
-    public function __construct(Player $player, private Item $oldBook, private Item $newBook, private int $action){
+    private Item $oldBook;
+
+    private Item $newBook;
+
+    private int $action;
+
+    public function __construct(Player $player, Item $oldBook, Item $newBook, int $action){
+        $this->oldBook = $oldBook;
+        $this->newBook = $newBook;
+        $this->action = $action;
+
         $this->player = $player;
     }
 

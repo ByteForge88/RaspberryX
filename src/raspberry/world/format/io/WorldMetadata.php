@@ -19,13 +19,23 @@ class WorldMetadata{
 
     public const int FORMAT_VERSION = 1;
 
-    public function __construct(
-        public string $name,
-        public string $generator,
-        public string $generatorSettings,
-        public int $createdAt,
-        public string $blockDataVersion
-    ){}
+    public string $name;
+
+    public string $generator;
+
+    public string $generatorSettings;
+
+    public int $createdAt;
+
+    public string $blockDataVersion;
+
+    public function __construct(string $name, string $generator, string $generatorSettings, int $createdAt, string $blockDataVersion){
+        $this->name = $name;
+        $this->generator = $generator;
+        $this->generatorSettings = $generatorSettings;
+        $this->createdAt = $createdAt;
+        $this->blockDataVersion = $blockDataVersion;
+    }
 
     public ?Vector3 $spawn = null;
 

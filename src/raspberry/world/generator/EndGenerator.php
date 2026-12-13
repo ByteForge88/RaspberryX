@@ -35,10 +35,11 @@ class EndGenerator implements AsyncGenerator{
     private readonly int $endStone;
     private readonly int $obsidian;
 
-    public function __construct(
-        private readonly int $seed,
-        BlockStateRegistry $registry
-    ){
+    private readonly int $seed;
+
+    public function __construct(int $seed, BlockStateRegistry $registry){
+        $this->seed = $seed;
+
         $this->air = BlockStateIds::get($registry->getDefaultState(BlockIds::AIR));
         $this->endStone = BlockStateIds::get($registry->getDefaultState(BlockIds::END_STONE));
         $this->obsidian = BlockStateIds::get($registry->getDefaultState(BlockIds::OBSIDIAN));

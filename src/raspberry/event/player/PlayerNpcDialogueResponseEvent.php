@@ -9,7 +9,14 @@ use raspberry\player\Player;
 
 class PlayerNpcDialogueResponseEvent extends PlayerEvent{
 
-    public function __construct(Player $player, private Npc $npc, private ?int $buttonIndex){
+    private Npc $npc;
+
+    private ?int $buttonIndex;
+
+    public function __construct(Player $player, Npc $npc, ?int $buttonIndex){
+        $this->npc = $npc;
+        $this->buttonIndex = $buttonIndex;
+
         $this->player = $player;
     }
 

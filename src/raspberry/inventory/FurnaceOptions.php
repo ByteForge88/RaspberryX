@@ -26,11 +26,17 @@ final readonly class FurnaceOptions{
     public const int LAYOUT_INVENTORY_ONLY = 1;
     public const int LAYOUT_DEFAULT = 2;
 
-    public function __construct(
-        public int $leftTab = self::LEFT_NONE,
-        public bool $filtering = false,
-        public int $layout = self::LAYOUT_DEFAULT
-    ){
+    public int $leftTab;
+
+    public bool $filtering;
+
+    public int $layout;
+
+    public function __construct(int $leftTab = self::LEFT_NONE, bool $filtering = false, int $layout = self::LAYOUT_DEFAULT){
+        $this->leftTab = $leftTab;
+        $this->filtering = $filtering;
+        $this->layout = $layout;
+
         if($leftTab < self::LEFT_NONE || $leftTab > self::LEFT_INVENTORY || $layout < self::LAYOUT_NONE || $layout > self::LAYOUT_DEFAULT){
             throw new InvalidArgumentException("Invalid furnace options");
         }

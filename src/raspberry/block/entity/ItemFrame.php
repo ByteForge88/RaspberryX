@@ -27,7 +27,11 @@ class ItemFrame extends BlockEntity{
     private int $rotation = 0;
     private float $dropChance = 1.0;
 
-    public function __construct(int $x, int $y, int $z, private string $id = self::ID){
+    private string $id;
+
+    public function __construct(int $x, int $y, int $z, string $id = self::ID){
+        $this->id = $id;
+
         parent::__construct($x, $y, $z);
     }
 

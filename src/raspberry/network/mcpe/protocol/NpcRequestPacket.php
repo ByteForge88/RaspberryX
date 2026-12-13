@@ -12,13 +12,23 @@ class NpcRequestPacket implements Packet{
     public const int EXECUTE_ACTION = 1;
     public const int EXECUTE_CLOSING_COMMANDS = 2;
 
-    public function __construct(
-        public int $npcRuntimeId = 0,
-        public int $requestType = 0,
-        public string $actions = "",
-        public int $actionIndex = 0,
-        public string $sceneName = ""
-    ){}
+    public int $npcRuntimeId;
+
+    public int $requestType;
+
+    public string $actions;
+
+    public int $actionIndex;
+
+    public string $sceneName;
+
+    public function __construct(int $npcRuntimeId = 0, int $requestType = 0, string $actions = "", int $actionIndex = 0, string $sceneName = ""){
+        $this->npcRuntimeId = $npcRuntimeId;
+        $this->requestType = $requestType;
+        $this->actions = $actions;
+        $this->actionIndex = $actionIndex;
+        $this->sceneName = $sceneName;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::NPC_REQUEST_PACKET;

@@ -503,6 +503,12 @@ Set `Player::setAllowFlight(true)` to grant flight for the session. Pass `false`
 
 `Player::setAutoJump()` and `setShowNameTags()` update the client's adventure settings. Use `getAutoJump()` and `getShowNameTags()` to read the values set by the server. The session sends these settings on join and after respawn.
 
+## Player armor
+
+Use `Player::setArmorVisible(false)` to hide equipped armor from other players. This is a session setting and the armor still protects its wearer. Read it with `isArmorVisible()` and listen for `PlayerArmorVisibilityChangeEvent` to cancel client requests to change it.
+
+Use `Player::wearArmor(ArmorInventory::SLOT_CHEST, $amount)` to apply durability wear to equipped armor. It uses the same Unbreaking and item break behavior as combat. The method returns whether the slot changed.
+
 ## Movement effects
 
 Use `Player::isGliding()` to check whether a player is gliding with a usable elytra. Use `Player::sendMovementEffect(MovementEffectType::GLIDE_BOOST, $ticks)` to send a client movement effect for the given number of game ticks. The effect cases are in `raspberry\network\mcpe\protocol\types\MovementEffectType`.

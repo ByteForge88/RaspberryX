@@ -16,9 +16,19 @@ use function str_repeat;
 class ResourcePacksInfoPacket implements Packet{
 
     /**
+     * @var array<string, ResourcePack>
+     */
+    public array $packs;
+
+    public bool $required;
+
+    /**
      * @param array<string, ResourcePack> $packs
      */
-    public function __construct(public array $packs = [], public bool $required = false){}
+    public function __construct(array $packs = [], bool $required = false){
+        $this->packs = $packs;
+        $this->required = $required;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::RESOURCE_PACKS_INFO_PACKET;

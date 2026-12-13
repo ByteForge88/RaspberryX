@@ -27,8 +27,15 @@ class CraftItemEvent extends PlayerEvent implements Cancellable{
 
     private int $times;
 
+    /**
+     * @var list<Item>|null
+     */
+    private ?array $outputs;
+
     /** @param list<Item>|null $outputs */
-    public function __construct(Player $player, CraftingRecipe $recipe, int $times, private ?array $outputs = null){
+    public function __construct(Player $player, CraftingRecipe $recipe, int $times, ?array $outputs = null){
+        $this->outputs = $outputs;
+
         $this->player = $player;
         $this->recipe = $recipe;
         $this->times = $times;

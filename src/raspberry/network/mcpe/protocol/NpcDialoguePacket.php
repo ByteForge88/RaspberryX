@@ -12,14 +12,33 @@ class NpcDialoguePacket implements Packet{
     public const int OPEN = 0;
     public const int CLOSE = 1;
 
+    public int $npcUniqueId;
+
+    public int $action;
+
+    public string $dialogue;
+
+    public string $sceneName;
+
+    public string $npcName;
+
+    public string $actions;
+
     public function __construct(
-        public int $npcUniqueId = 0,
-        public int $action = self::OPEN,
-        public string $dialogue = "",
-        public string $sceneName = "",
-        public string $npcName = "",
-        public string $actions = ""
-    ){}
+        int $npcUniqueId = 0,
+        int $action = self::OPEN,
+        string $dialogue = "",
+        string $sceneName = "",
+        string $npcName = "",
+        string $actions = ""
+    ){
+        $this->npcUniqueId = $npcUniqueId;
+        $this->action = $action;
+        $this->dialogue = $dialogue;
+        $this->sceneName = $sceneName;
+        $this->npcName = $npcName;
+        $this->actions = $actions;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::NPC_DIALOGUE_PACKET;

@@ -15,9 +15,16 @@ use function count;
 class PrimitiveShapesPacket implements Packet{
 
     /**
+     * @var list<PrimitiveShape>
+     */
+    private array $shapes;
+
+    /**
      * @param list<PrimitiveShape> $shapes
      */
-    public function __construct(private array $shapes = []){}
+    public function __construct(array $shapes = []){
+        $this->shapes = $shapes;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::PRIMITIVE_SHAPES_PACKET;

@@ -15,11 +15,17 @@ use UnexpectedValueException;
 
 class ClientboundOnlineMusicPlaybackResponsePacket implements Packet{
 
-    public function __construct(
-        public readonly int $requestId = 0,
-        public readonly MusicPlaybackState $state = MusicPlaybackState::NOT_FOUND,
-        public readonly ?OnlineMusicTrack $track = null
-    ){
+    public readonly int $requestId;
+
+    public readonly MusicPlaybackState $state;
+
+    public readonly ?OnlineMusicTrack $track;
+
+    public function __construct(int $requestId = 0, MusicPlaybackState $state = MusicPlaybackState::NOT_FOUND, ?OnlineMusicTrack $track = null){
+        $this->requestId = $requestId;
+        $this->state = $state;
+        $this->track = $track;
+
         if(($state === MusicPlaybackState::ONLINE) !== ($track !== null)){
             throw new InvalidArgumentException("Only online music playback uses a signed track");
         }

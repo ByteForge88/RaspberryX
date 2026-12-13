@@ -10,7 +10,14 @@ use raspberry\network\mcpe\protocol\types\block\BlockChangeEntry;
 
 class UpdateBlockSyncedPacket implements Packet{
 
-    public function __construct(public BlockChangeEntry $change = new BlockChangeEntry, public int $layer = 0){}
+    public BlockChangeEntry $change;
+
+    public int $layer;
+
+    public function __construct(BlockChangeEntry $change = new BlockChangeEntry, int $layer = 0){
+        $this->change = $change;
+        $this->layer = $layer;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::UPDATE_BLOCK_SYNCED_PACKET;

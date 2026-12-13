@@ -9,7 +9,14 @@ use raspberry\network\encoding\BinaryWriter;
 
 class ResourcePackChunkRequestPacket implements Packet{
 
-    public function __construct(public string $packId = "", public int $index = 0){}
+    public string $packId;
+
+    public int $index;
+
+    public function __construct(string $packId = "", int $index = 0){
+        $this->packId = $packId;
+        $this->index = $index;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::RESOURCE_PACK_CHUNK_REQUEST_PACKET;

@@ -55,7 +55,11 @@ class LocatorBar{
      */
     private array $custom = [];
 
-    public function __construct(private Player $viewer){}
+    private Player $viewer;
+
+    public function __construct(Player $viewer){
+        $this->viewer = $viewer;
+    }
 
     /**
      * Adds a waypoint for this viewer and returns its handle.

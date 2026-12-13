@@ -22,22 +22,59 @@ final readonly class LocatorWaypoint{
     private const int COLOR = 0x10;
     private const int CLIENT_POSITION = 0x20;
 
+    public UUID $id;
+
+    public LocatorWaypointAction $action;
+
+    public ?bool $visible;
+
+    public ?Vector3 $position;
+
+    public int $dimension;
+
+    public ?string $texture;
+
+    /**
+     * @var array{float, float}|null
+     */
+    public ?array $iconSize;
+
+    public ?int $color;
+
+    public ?bool $clientPosition;
+
+    public ?int $actorUniqueId;
+
+    public ?int $flags;
+
     /**
      * @param array{float, float}|null $iconSize
      */
     public function __construct(
-        public UUID $id,
-        public LocatorWaypointAction $action,
-        public ?bool $visible = null,
-        public ?Vector3 $position = null,
-        public int $dimension = 0,
-        public ?string $texture = null,
-        public ?array $iconSize = null,
-        public ?int $color = null,
-        public ?bool $clientPosition = null,
-        public ?int $actorUniqueId = null,
-        public ?int $flags = null
-    ){}
+        UUID $id,
+        LocatorWaypointAction $action,
+        ?bool $visible = null,
+        ?Vector3 $position = null,
+        int $dimension = 0,
+        ?string $texture = null,
+        ?array $iconSize = null,
+        ?int $color = null,
+        ?bool $clientPosition = null,
+        ?int $actorUniqueId = null,
+        ?int $flags = null
+    ){
+        $this->id = $id;
+        $this->action = $action;
+        $this->visible = $visible;
+        $this->position = $position;
+        $this->dimension = $dimension;
+        $this->texture = $texture;
+        $this->iconSize = $iconSize;
+        $this->color = $color;
+        $this->clientPosition = $clientPosition;
+        $this->actorUniqueId = $actorUniqueId;
+        $this->flags = $flags;
+    }
 
     public function write(BinaryWriter $writer) : void{
         $writer->writeUuid($this->id);

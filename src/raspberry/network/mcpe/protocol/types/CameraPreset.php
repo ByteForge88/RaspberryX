@@ -28,6 +28,69 @@ final readonly class CameraPreset{
         "yawLimitMin" => "Float", "yawLimitMax" => "Float", "listener" => "Byte", "playerEffects" => "Bool"
     ];
 
+    public string $name;
+
+    public string $parent;
+
+    public ?float $x;
+
+    public ?float $y;
+
+    public ?float $z;
+
+    public ?float $pitch;
+
+    public ?float $yaw;
+
+    public ?float $rotationSpeed;
+
+    public ?bool $snapToTarget;
+
+    /**
+     * @var ?array{float, float}
+     */
+    public ?array $horizontalRotationLimit;
+
+    /**
+     * @var ?array{float, float}
+     */
+    public ?array $verticalRotationLimit;
+
+    public ?bool $continueTargeting;
+
+    public ?float $blockListeningRadius;
+
+    /**
+     * @var ?array{float, float}
+     */
+    public ?array $viewOffset;
+
+    /**
+     * @var ?array{float, float, float}
+     */
+    public ?array $entityOffset;
+
+    public ?float $radius;
+
+    public ?float $yawLimitMin;
+
+    public ?float $yawLimitMax;
+
+    public ?int $listener;
+
+    public ?bool $playerEffects;
+
+    public ?int $controlScheme;
+
+    public bool $inheritStartingRotation;
+
+    /**
+     * @var ?array{float, float}
+     */
+    public ?array $startingRotation;
+
+    public ?CameraAimAssist $aimAssist;
+
     /**
      * @param ?array{float, float} $horizontalRotationLimit
      * @param ?array{float, float} $verticalRotationLimit
@@ -36,31 +99,56 @@ final readonly class CameraPreset{
      * @param ?array{float, float} $startingRotation
      */
     public function __construct(
-        public string $name,
-        public string $parent = "",
-        public ?float $x = null,
-        public ?float $y = null,
-        public ?float $z = null,
-        public ?float $pitch = null,
-        public ?float $yaw = null,
-        public ?float $rotationSpeed = null,
-        public ?bool $snapToTarget = null,
-        public ?array $horizontalRotationLimit = null,
-        public ?array $verticalRotationLimit = null,
-        public ?bool $continueTargeting = null,
-        public ?float $blockListeningRadius = null,
-        public ?array $viewOffset = null,
-        public ?array $entityOffset = null,
-        public ?float $radius = null,
-        public ?float $yawLimitMin = null,
-        public ?float $yawLimitMax = null,
-        public ?int $listener = null,
-        public ?bool $playerEffects = null,
-        public ?int $controlScheme = null,
-        public bool $inheritStartingRotation = true,
-        public ?array $startingRotation = null,
-        public ?CameraAimAssist $aimAssist = null
+        string $name,
+        string $parent = "",
+        ?float $x = null,
+        ?float $y = null,
+        ?float $z = null,
+        ?float $pitch = null,
+        ?float $yaw = null,
+        ?float $rotationSpeed = null,
+        ?bool $snapToTarget = null,
+        ?array $horizontalRotationLimit = null,
+        ?array $verticalRotationLimit = null,
+        ?bool $continueTargeting = null,
+        ?float $blockListeningRadius = null,
+        ?array $viewOffset = null,
+        ?array $entityOffset = null,
+        ?float $radius = null,
+        ?float $yawLimitMin = null,
+        ?float $yawLimitMax = null,
+        ?int $listener = null,
+        ?bool $playerEffects = null,
+        ?int $controlScheme = null,
+        bool $inheritStartingRotation = true,
+        ?array $startingRotation = null,
+        ?CameraAimAssist $aimAssist = null
     ){
+        $this->name = $name;
+        $this->parent = $parent;
+        $this->x = $x;
+        $this->y = $y;
+        $this->z = $z;
+        $this->pitch = $pitch;
+        $this->yaw = $yaw;
+        $this->rotationSpeed = $rotationSpeed;
+        $this->snapToTarget = $snapToTarget;
+        $this->horizontalRotationLimit = $horizontalRotationLimit;
+        $this->verticalRotationLimit = $verticalRotationLimit;
+        $this->continueTargeting = $continueTargeting;
+        $this->blockListeningRadius = $blockListeningRadius;
+        $this->viewOffset = $viewOffset;
+        $this->entityOffset = $entityOffset;
+        $this->radius = $radius;
+        $this->yawLimitMin = $yawLimitMin;
+        $this->yawLimitMax = $yawLimitMax;
+        $this->listener = $listener;
+        $this->playerEffects = $playerEffects;
+        $this->controlScheme = $controlScheme;
+        $this->inheritStartingRotation = $inheritStartingRotation;
+        $this->startingRotation = $startingRotation;
+        $this->aimAssist = $aimAssist;
+
         foreach(self::OPTIONS as $name => $type){
             $value = $this->{$name};
 

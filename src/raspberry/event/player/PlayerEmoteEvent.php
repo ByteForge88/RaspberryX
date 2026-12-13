@@ -12,7 +12,11 @@ use raspberry\player\Player;
 class PlayerEmoteEvent extends PlayerEvent implements Cancellable{
     use CancellableTrait;
 
-    public function __construct(Player $player, private string $emoteId){
+    private string $emoteId;
+
+    public function __construct(Player $player, string $emoteId){
+        $this->emoteId = $emoteId;
+
         $this->player = $player;
     }
 

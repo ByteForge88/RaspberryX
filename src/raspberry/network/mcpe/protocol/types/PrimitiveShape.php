@@ -24,15 +24,37 @@ final class PrimitiveShape{
 
     private static int $nextId = 1;
 
+    public readonly int $id;
+
+    private readonly ?PrimitiveShapeType $type;
+
+    private readonly ?Vector3 $position;
+
+    private readonly ?Vector3 $bounds;
+
+    private readonly ?Dimension $dimension;
+
+    private readonly int $argb;
+
+    private readonly float $seconds;
+
     private function __construct(
-        public readonly int $id,
-        private readonly ?PrimitiveShapeType $type = null,
-        private readonly ?Vector3 $position = null,
-        private readonly ?Vector3 $bounds = null,
-        private readonly ?Dimension $dimension = null,
-        private readonly int $argb = 0,
-        private readonly float $seconds = 0.0
+        int $id,
+        ?PrimitiveShapeType $type = null,
+        ?Vector3 $position = null,
+        ?Vector3 $bounds = null,
+        ?Dimension $dimension = null,
+        int $argb = 0,
+        float $seconds = 0.0
     ){
+        $this->id = $id;
+        $this->type = $type;
+        $this->position = $position;
+        $this->bounds = $bounds;
+        $this->dimension = $dimension;
+        $this->argb = $argb;
+        $this->seconds = $seconds;
+
         if($id <= 0){
             throw new InvalidArgumentException("A debug shape ID must be positive");
         }

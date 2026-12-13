@@ -9,7 +9,14 @@ use raspberry\network\encoding\BinaryWriter;
 
 class UpdateClientOptionsPacket implements Packet{
 
-    public function __construct(public ?int $graphicsMode = null, public ?bool $filterProfanity = null){}
+    public ?int $graphicsMode;
+
+    public ?bool $filterProfanity;
+
+    public function __construct(?int $graphicsMode = null, ?bool $filterProfanity = null){
+        $this->graphicsMode = $graphicsMode;
+        $this->filterProfanity = $filterProfanity;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::UPDATE_CLIENT_OPTIONS_PACKET;

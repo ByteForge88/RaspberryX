@@ -38,6 +38,7 @@ use raspberry\network\mcpe\protocol\AnimatePacket;
 use raspberry\network\mcpe\protocol\AddItemActorPacket;
 use raspberry\network\mcpe\protocol\AddPaintingPacket;
 use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
+use raspberry\network\mcpe\protocol\PlayerToggleArmorVisibilityRequestPacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\DisconnectPacket;
@@ -163,6 +164,7 @@ use raspberry\item\Potion;
 use raspberry\lang\Translation;
 
 use raspberry\event\player\PlayerCommandEvent;
+use raspberry\event\player\PlayerArmorVisibilityChangeEvent;
 use raspberry\event\player\PlayerDropItemEvent;
 use raspberry\event\player\PlayerInteractEntityEvent;
 use raspberry\event\player\PlayerItemHeldEvent;
@@ -368,7 +370,11 @@ class NetworkSession{
 
     private int $disconnectAtTick = 0;
 
-    public function __construct(Server $server, int $id, stdClass $signalingClaims, private ?string $remoteIp = null){
+    private ?string $remoteIp;
+
+    public function __construct(Server $server, int $id, stdClass $signalingClaims, ?string $remoteIp = null){
+        $this->remoteIp = $remoteIp;
+
         $this->server = $server;
         $this->id = $id;
         $this->signalingClaims = $signalingClaims;
@@ -650,6 +656,24 @@ class NetworkSession{
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
                     $packet = $this->decode($buffer, SetPlayerInventoryOptionsPacket::class);
                     $this->player->setInventoryOptions($packet->options, false);
+                }
+                return;
+
+            case ProtocolPacketIds::PLAYER_TOGGLE_ARMOR_VISIBILITY_REQUEST_PACKET:
+                $player = $this->player;
+
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $player !== null && !$player->isDead()){
+                    $packet = $this->decode($buffer, PlayerToggleArmorVisibilityRequestPacket::class);
+                    $visible = !$packet->hideArmor;
+
+                    if($visible !== $player->isArmorVisible()){
+                        $event = new PlayerArmorVisibilityChangeEvent($player, $visible);
+                        $event->call();
+
+                        if(!$event->isCancelled()){
+                            $player->setArmorVisible($visible);
+                        }
+                    }
                 }
                 return;
 
@@ -2380,6 +2404,12 @@ class NetworkSession{
     }
 
     public function sendArmor(Player $wearer) : void{
+        if(!$wearer->isArmorVisible()){
+            $empty = ItemInstance::empty();
+            $this->sendDataPacket(MobArmorEquipmentPacket::create($wearer->getId(), $empty, $empty, $empty, $empty));
+            return;
+        }
+
         $armor = $wearer->getArmorInventory();
 
         $this->sendDataPacket(MobArmorEquipmentPacket::create(

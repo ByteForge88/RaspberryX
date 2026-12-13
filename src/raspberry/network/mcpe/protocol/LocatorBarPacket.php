@@ -17,9 +17,16 @@ class LocatorBarPacket implements Packet{
     private const int MAX_WAYPOINTS = 40000;
 
     /**
+     * @var list<LocatorWaypoint>
+     */
+    public array $waypoints;
+
+    /**
      * @param list<LocatorWaypoint> $waypoints
      */
-    public function __construct(public array $waypoints = []){}
+    public function __construct(array $waypoints = []){
+        $this->waypoints = $waypoints;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::LOCATOR_BAR_PACKET;

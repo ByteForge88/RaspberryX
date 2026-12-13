@@ -34,7 +34,10 @@ class SQL{
     /** @var array<int|string, array{mixed, int|null}> */
     private array $bindings = [];
 
-    public function __construct(private SQLite3|MySQL $connection){
+    private SQLite3|MySQL $connection;
+
+    public function __construct(SQLite3|MySQL $connection){
+        $this->connection = $connection;
     }
 
     public function prepare(string $sql) : self{

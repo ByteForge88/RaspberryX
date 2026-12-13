@@ -15,17 +15,29 @@ final class ResourcePack{
 
     public const int CHUNK_SIZE = 102400;
 
+    public readonly UUID $id;
+
+    public readonly string $version;
+
+    public readonly int $size;
+
+    public readonly string $sha256;
+
+    private mixed $stream;
+
+    private readonly int $modifiedAt;
+
     /**
      * @param resource $stream
      */
-    private function __construct(
-        public readonly UUID $id,
-        public readonly string $version,
-        public readonly int $size,
-        public readonly string $sha256,
-        private mixed $stream,
-        private readonly int $modifiedAt
-    ){}
+    private function __construct(UUID $id, string $version, int $size, string $sha256, mixed $stream, int $modifiedAt){
+        $this->id = $id;
+        $this->version = $version;
+        $this->size = $size;
+        $this->sha256 = $sha256;
+        $this->stream = $stream;
+        $this->modifiedAt = $modifiedAt;
+    }
 
     public static function fromFile(string $path) : self{
         $path = realpath($path);

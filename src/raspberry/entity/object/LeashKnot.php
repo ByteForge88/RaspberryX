@@ -27,7 +27,17 @@ class LeashKnot extends Entity{
     /** @var array<int, Mob> */
     private array $mobs = [];
 
-    private function __construct(World $world, private readonly int $x, private readonly int $y, private readonly int $z){
+    private readonly int $x;
+
+    private readonly int $y;
+
+    private readonly int $z;
+
+    private function __construct(World $world, int $x, int $y, int $z){
+        $this->x = $x;
+        $this->y = $y;
+        $this->z = $z;
+
         parent::__construct($world, new Vector3($x + 0.5, $y + 0.5, $z + 0.5));
     }
 

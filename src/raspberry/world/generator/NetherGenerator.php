@@ -25,7 +25,14 @@ class NetherGenerator implements AsyncGenerator{
 
     private ?Vector3 $spawn = null;
 
-    public function __construct(private readonly BlockStateRegistry $registry, private readonly int $seed = 0){}
+    private readonly BlockStateRegistry $registry;
+
+    private readonly int $seed;
+
+    public function __construct(BlockStateRegistry $registry, int $seed = 0){
+        $this->registry = $registry;
+        $this->seed = $seed;
+    }
 
     public function getName() : string{
         return GeneratorFactory::NETHER;

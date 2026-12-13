@@ -19,10 +19,23 @@ use function trim;
 
 class Npc extends Entity{
 
+    private string $nameTag;
+
+    private string $dialogue;
+
+    /**
+     * @var list<string>
+     */
+    private array $buttons;
+
     /**
      * @param list<string> $buttons
      */
-    public function __construct(World $world, Vector3 $position, private string $nameTag, private string $dialogue, private array $buttons = []){
+    public function __construct(World $world, Vector3 $position, string $nameTag, string $dialogue, array $buttons = []){
+        $this->nameTag = $nameTag;
+        $this->dialogue = $dialogue;
+        $this->buttons = $buttons;
+
         if(!array_is_list($buttons) || count($buttons) > 6){
             throw new InvalidArgumentException("Supply a list of up to six NPC buttons");
         }

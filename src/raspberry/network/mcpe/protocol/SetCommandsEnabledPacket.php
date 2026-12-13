@@ -9,7 +9,11 @@ use raspberry\network\encoding\BinaryWriter;
 
 class SetCommandsEnabledPacket implements Packet{
 
-    public function __construct(public bool $enabled = true){}
+    public bool $enabled;
+
+    public function __construct(bool $enabled = true){
+        $this->enabled = $enabled;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SET_COMMANDS_ENABLED_PACKET;

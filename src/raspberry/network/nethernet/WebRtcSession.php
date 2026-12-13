@@ -30,10 +30,11 @@ class WebRtcSession{
     private bool $closed = false;
     private bool $answerEmitted = false;
 
-    public function __construct(
-        private readonly int $id,
-        string $remoteOffer
-    ){
+    private readonly int $id;
+
+    public function __construct(int $id, string $remoteOffer){
+        $this->id = $id;
+
         if($remoteOffer === "" || strlen($remoteOffer) > 65536){
             throw new InvalidArgumentException("Invalid SDP offer size");
         }

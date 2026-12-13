@@ -10,15 +10,37 @@ use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 
 class BlockChangeEntry{
 
+    public int $x;
+
+    public int $y;
+
+    public int $z;
+
+    public int $blockNetworkId;
+
+    public int $flags;
+
+    public int $actorUniqueId;
+
+    public int $syncMessage;
+
     public function __construct(
-        public int $x = 0,
-        public int $y = 0,
-        public int $z = 0,
-        public int $blockNetworkId = 0,
-        public int $flags = UpdateBlockPacket::FLAG_NETWORK,
-        public int $actorUniqueId = -1,
-        public int $syncMessage = 0
-    ){}
+        int $x = 0,
+        int $y = 0,
+        int $z = 0,
+        int $blockNetworkId = 0,
+        int $flags = UpdateBlockPacket::FLAG_NETWORK,
+        int $actorUniqueId = -1,
+        int $syncMessage = 0
+    ){
+        $this->x = $x;
+        $this->y = $y;
+        $this->z = $z;
+        $this->blockNetworkId = $blockNetworkId;
+        $this->flags = $flags;
+        $this->actorUniqueId = $actorUniqueId;
+        $this->syncMessage = $syncMessage;
+    }
 
     public function writeBlock(BinaryWriter $writer) : void{
         $writer->writeVarInt($this->x);

@@ -36,7 +36,11 @@ class AccessControl{
 
     private Config $config;
 
-    public function __construct(private string $path){
+    private string $path;
+
+    public function __construct(string $path){
+        $this->path = $path;
+
         $this->reload();
     }
 

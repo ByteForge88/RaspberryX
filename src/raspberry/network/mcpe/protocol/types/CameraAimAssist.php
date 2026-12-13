@@ -19,13 +19,29 @@ final readonly class CameraAimAssist{
     public const float DEFAULT_Y_ANGLE = 45.0;
     public const float DEFAULT_DISTANCE = 5.7;
 
+    public ?string $presetId;
+
+    public ?CameraAimAssistTargetMode $targetMode;
+
+    public ?float $xAngle;
+
+    public ?float $yAngle;
+
+    public ?float $distance;
+
     public function __construct(
-        public ?string $presetId = null,
-        public ?CameraAimAssistTargetMode $targetMode = null,
-        public ?float $xAngle = null,
-        public ?float $yAngle = null,
-        public ?float $distance = null
+        ?string $presetId = null,
+        ?CameraAimAssistTargetMode $targetMode = null,
+        ?float $xAngle = null,
+        ?float $yAngle = null,
+        ?float $distance = null
     ){
+        $this->presetId = $presetId;
+        $this->targetMode = $targetMode;
+        $this->xAngle = $xAngle;
+        $this->yAngle = $yAngle;
+        $this->distance = $distance;
+
         if($presetId !== null && strlen($presetId) > 256){
             throw new InvalidArgumentException("Camera aim-assist preset ID is too long");
         }

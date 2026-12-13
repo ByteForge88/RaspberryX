@@ -27,9 +27,11 @@ class GeneratorFactory{
     /** @var list<string> */
     public const array NAMES = [self::FLAT, self::OLD, self::PRE_NORMAL, self::VOID];
 
-    public function __construct(
-        private readonly BlockStateRegistry $blockStateRegistry
-    ){}
+    private readonly BlockStateRegistry $blockStateRegistry;
+
+    public function __construct(BlockStateRegistry $blockStateRegistry){
+        $this->blockStateRegistry = $blockStateRegistry;
+    }
 
     /**
      * @param string $name

@@ -27,8 +27,10 @@ class PermissionManager{
 
     private int $revision = 0;
 
-    public function __construct(private ?Closure $onChanged = null){
+    private ?Closure $onChanged;
 
+    public function __construct(?Closure $onChanged = null){
+        $this->onChanged = $onChanged;
     }
 
     /** @internal */

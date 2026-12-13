@@ -12,12 +12,20 @@ use UnexpectedValueException;
 
 class MovementEffectPacket implements Packet{
 
-    public function __construct(
-        public int $actorRuntimeId = 0,
-        public MovementEffectType $effect = MovementEffectType::GLIDE_BOOST,
-        public int $duration = 0,
-        public int $tick = 0
-    ){}
+    public int $actorRuntimeId;
+
+    public MovementEffectType $effect;
+
+    public int $duration;
+
+    public int $tick;
+
+    public function __construct(int $actorRuntimeId = 0, MovementEffectType $effect = MovementEffectType::GLIDE_BOOST, int $duration = 0, int $tick = 0){
+        $this->actorRuntimeId = $actorRuntimeId;
+        $this->effect = $effect;
+        $this->duration = $duration;
+        $this->tick = $tick;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::MOVEMENT_EFFECT_PACKET;

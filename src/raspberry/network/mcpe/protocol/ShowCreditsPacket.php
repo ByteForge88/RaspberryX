@@ -12,7 +12,14 @@ class ShowCreditsPacket implements Packet{
     public const int START = 0;
     public const int END = 1;
 
-    public function __construct(public int $actorRuntimeId = 0, public int $status = self::START){}
+    public int $actorRuntimeId;
+
+    public int $status;
+
+    public function __construct(int $actorRuntimeId = 0, int $status = self::START){
+        $this->actorRuntimeId = $actorRuntimeId;
+        $this->status = $status;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SHOW_CREDITS_PACKET;

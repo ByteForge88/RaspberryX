@@ -22,7 +22,17 @@ use function is_finite;
 class EntityShootBowEvent extends EntityEvent implements Cancellable{
     use CancellableTrait;
 
-    public function __construct(Living $shooter, private Item $bow, private Arrow|FireworkRocket $projectile, private float $force){
+    private Item $bow;
+
+    private Arrow|FireworkRocket $projectile;
+
+    private float $force;
+
+    public function __construct(Living $shooter, Item $bow, Arrow|FireworkRocket $projectile, float $force){
+        $this->bow = $bow;
+        $this->projectile = $projectile;
+        $this->force = $force;
+
         $this->entity = $shooter;
     }
 

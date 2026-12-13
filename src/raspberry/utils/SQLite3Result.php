@@ -24,7 +24,10 @@ class SQLite3Result implements ArrayAccess{
 
     private int $offset = 0;
 
-    public function __construct(private array $result){
+    private array $result;
+
+    public function __construct(array $result){
+        $this->result = $result;
     }
 
     public function numColumns() : int{

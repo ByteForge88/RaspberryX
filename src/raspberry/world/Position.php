@@ -14,7 +14,11 @@ use function in_array;
 
 class Position extends Vector3{
 
-    public function __construct(float $x, float $y, float $z, private readonly World $world){
+    private readonly World $world;
+
+    public function __construct(float $x, float $y, float $z, World $world){
+        $this->world = $world;
+
         parent::__construct($x, $y, $z);
     }
 

@@ -28,19 +28,32 @@ class MapData{
 
     private string $pixels;
 
+    public readonly int $id;
+
+    public readonly string $worldName;
+
+    public readonly Dimension $dimension;
+
+    public readonly int $centerX;
+
+    public readonly int $centerZ;
+
+    public readonly int $scale;
+
+    public readonly bool $locked;
+
     /**
      * @internal
      */
-    public function __construct(
-        public readonly int $id,
-        public readonly string $worldName,
-        public readonly Dimension $dimension,
-        public readonly int $centerX,
-        public readonly int $centerZ,
-        public readonly int $scale,
-        public readonly bool $locked,
-        ?string $pixels = null
-    ){
+    public function __construct(int $id, string $worldName, Dimension $dimension, int $centerX, int $centerZ, int $scale, bool $locked, ?string $pixels = null){
+        $this->id = $id;
+        $this->worldName = $worldName;
+        $this->dimension = $dimension;
+        $this->centerX = $centerX;
+        $this->centerZ = $centerZ;
+        $this->scale = $scale;
+        $this->locked = $locked;
+
         if($scale < 0 || $scale > self::MAX_SCALE || ($pixels !== null && strlen($pixels) !== self::PIXELS_LENGTH)){
             throw new InvalidArgumentException("Invalid map data");
         }

@@ -28,7 +28,11 @@ class CopyingRecipe extends CraftingRecipe{
     private RecipeIngredient $original;
     private RecipeIngredient $blank;
 
-    private function __construct(string $id, private string $uuid, string $original, string $blank, int $networkId){
+    private string $uuid;
+
+    private function __construct(string $id, string $uuid, string $original, string $blank, int $networkId){
+        $this->uuid = $uuid;
+
         parent::__construct($id, self::BLOCK_CRAFTING_TABLE, 0, [new Item($original)], null, $networkId);
         $this->original = new RecipeIngredient($original, RecipeIngredient::ANY_META, null, [], 1);
         $this->blank = new RecipeIngredient($blank, RecipeIngredient::ANY_META, null, [], 1);

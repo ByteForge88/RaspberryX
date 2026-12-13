@@ -13,7 +13,11 @@ use raspberry\player\Player;
  */
 class InventoryCursorDragEvent extends PlayerEvent{
 
-    public function __construct(Player $player, private bool $dragging){
+    private bool $dragging;
+
+    public function __construct(Player $player, bool $dragging){
+        $this->dragging = $dragging;
+
         $this->player = $player;
     }
 

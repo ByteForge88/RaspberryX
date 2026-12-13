@@ -18,7 +18,11 @@ use raspberry\event\CancellableTrait;
 class ProjectileLaunchEvent extends EntityEvent implements Cancellable{
     use CancellableTrait;
 
-    public function __construct(Projectile|ThrownPotion|FireworkRocket $projectile, private ?Dispenser $dispenser = null){
+    private ?Dispenser $dispenser;
+
+    public function __construct(Projectile|ThrownPotion|FireworkRocket $projectile, ?Dispenser $dispenser = null){
+        $this->dispenser = $dispenser;
+
         $this->entity = $projectile;
     }
 

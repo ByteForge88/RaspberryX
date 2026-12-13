@@ -14,7 +14,17 @@ class PlayerOnlineMusicRequestEvent extends PlayerEvent{
 
     private ClientboundOnlineMusicPlaybackResponsePacket $response;
 
-    public function __construct(Player $player, private int $requestId, private string $soundEventName, private bool $canDefer){
+    private int $requestId;
+
+    private string $soundEventName;
+
+    private bool $canDefer;
+
+    public function __construct(Player $player, int $requestId, string $soundEventName, bool $canDefer){
+        $this->requestId = $requestId;
+        $this->soundEventName = $soundEventName;
+        $this->canDefer = $canDefer;
+
         $this->player = $player;
         $this->response = new ClientboundOnlineMusicPlaybackResponsePacket($requestId);
     }

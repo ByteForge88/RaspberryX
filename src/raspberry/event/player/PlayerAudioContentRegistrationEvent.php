@@ -14,9 +14,16 @@ use raspberry\player\Player;
 class PlayerAudioContentRegistrationEvent extends PlayerEvent{
 
     /**
+     * @var list<AudioContentRegistration>
+     */
+    private array $registrations;
+
+    /**
      * @param list<AudioContentRegistration> $registrations
      */
-    public function __construct(Player $player, private array $registrations){
+    public function __construct(Player $player, array $registrations){
+        $this->registrations = $registrations;
+
         $this->player = $player;
     }
 

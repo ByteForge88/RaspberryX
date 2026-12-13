@@ -11,15 +11,37 @@ class ResourcePackDataInfoPacket implements Packet{
 
     public const int TYPE_RESOURCES = 6;
 
+    public string $packId;
+
+    public int $chunkSize;
+
+    public int $chunkCount;
+
+    public int $size;
+
+    public string $sha256;
+
+    public bool $premium;
+
+    public int $type;
+
     public function __construct(
-        public string $packId = "",
-        public int $chunkSize = 0,
-        public int $chunkCount = 0,
-        public int $size = 0,
-        public string $sha256 = "",
-        public bool $premium = false,
-        public int $type = self::TYPE_RESOURCES
-    ){}
+        string $packId = "",
+        int $chunkSize = 0,
+        int $chunkCount = 0,
+        int $size = 0,
+        string $sha256 = "",
+        bool $premium = false,
+        int $type = self::TYPE_RESOURCES
+    ){
+        $this->packId = $packId;
+        $this->chunkSize = $chunkSize;
+        $this->chunkCount = $chunkCount;
+        $this->size = $size;
+        $this->sha256 = $sha256;
+        $this->premium = $premium;
+        $this->type = $type;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::RESOURCE_PACK_DATA_INFO_PACKET;

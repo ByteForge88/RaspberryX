@@ -13,11 +13,21 @@ use UnexpectedValueException;
 
 class VirtualContainerClosePacket implements Packet{
 
+    public int $sessionId;
+
+    public VirtualContainerCloseKind $kind;
+
+    public VirtualContainerCloseCause $cause;
+
     public function __construct(
-        public int $sessionId = 0,
-        public VirtualContainerCloseKind $kind = VirtualContainerCloseKind::CLOSED,
-        public VirtualContainerCloseCause $cause = VirtualContainerCloseCause::UNKNOWN
-    ){}
+        int $sessionId = 0,
+        VirtualContainerCloseKind $kind = VirtualContainerCloseKind::CLOSED,
+        VirtualContainerCloseCause $cause = VirtualContainerCloseCause::UNKNOWN
+    ){
+        $this->sessionId = $sessionId;
+        $this->kind = $kind;
+        $this->cause = $cause;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::VIRTUAL_CONTAINER_CLOSE_PACKET;

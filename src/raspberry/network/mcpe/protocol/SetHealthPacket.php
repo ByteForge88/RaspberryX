@@ -9,7 +9,11 @@ use raspberry\network\encoding\BinaryWriter;
 
 class SetHealthPacket implements Packet{
 
-    public function __construct(public int $health = 0){}
+    public int $health;
+
+    public function __construct(int $health = 0){
+        $this->health = $health;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SET_HEALTH_PACKET;

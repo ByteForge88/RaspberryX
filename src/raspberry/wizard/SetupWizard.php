@@ -35,7 +35,11 @@ class SetupWizard{
 
     private bool $colors = false;
 
-    public function __construct(private readonly string $propertiesPath){
+    private readonly string $propertiesPath;
+
+    public function __construct(string $propertiesPath){
+        $this->propertiesPath = $propertiesPath;
+
         $this->language = new Language(Language::FALLBACK);
     }
 

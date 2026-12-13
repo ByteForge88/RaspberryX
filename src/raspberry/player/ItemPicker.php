@@ -26,7 +26,10 @@ use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
 
 class ItemPicker{
 
-    public function __construct(private Player $player){
+    private Player $player;
+
+    public function __construct(Player $player){
+        $this->player = $player;
     }
 
     public function pickBlock(int $x, int $y, int $z, bool $withData = false) : bool{

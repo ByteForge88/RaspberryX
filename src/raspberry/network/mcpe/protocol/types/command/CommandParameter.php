@@ -14,13 +14,23 @@ use raspberry\network\mcpe\protocol\AvailableCommandsPacket;
  */
 class CommandParameter extends StringArgument{
 
+    private int $type;
+
+    private CommandEnum|string|null $extraData;
+
+    private int $flags;
+
     public function __construct(
         string $name = "args",
-        private int $type = AvailableCommandsPacket::ARG_TYPE_RAWTEXT,
+        int $type = AvailableCommandsPacket::ARG_TYPE_RAWTEXT,
         bool $optional = true,
-        private CommandEnum|string|null $extraData = null,
-        private int $flags = 0
+        CommandEnum|string|null $extraData = null,
+        int $flags = 0
     ){
+        $this->type = $type;
+        $this->extraData = $extraData;
+        $this->flags = $flags;
+
         parent::__construct($name, $optional, $extraData instanceof CommandEnum ? $extraData : null);
     }
 

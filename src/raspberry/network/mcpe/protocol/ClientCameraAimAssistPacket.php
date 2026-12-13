@@ -14,7 +14,17 @@ class ClientCameraAimAssistPacket implements Packet{
     public const int SET = 0;
     public const int CLEAR = 1;
 
-    public function __construct(public string $cameraPreset = "", public int $action = self::SET, public bool $allowAimAssist = false){}
+    public string $cameraPreset;
+
+    public int $action;
+
+    public bool $allowAimAssist;
+
+    public function __construct(string $cameraPreset = "", int $action = self::SET, bool $allowAimAssist = false){
+        $this->cameraPreset = $cameraPreset;
+        $this->action = $action;
+        $this->allowAimAssist = $allowAimAssist;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::CLIENT_CAMERA_AIM_ASSIST_PACKET;

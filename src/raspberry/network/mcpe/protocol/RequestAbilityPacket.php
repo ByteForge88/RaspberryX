@@ -17,7 +17,14 @@ class RequestAbilityPacket implements Packet{
     private const int BOOL = 1;
     private const int FLOAT = 2;
 
-    public function __construct(public int $ability = 0, public bool|float|null $value = null){}
+    public int $ability;
+
+    public bool|float|null $value;
+
+    public function __construct(int $ability = 0, bool|float|null $value = null){
+        $this->ability = $ability;
+        $this->value = $value;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::REQUEST_ABILITY_PACKET;

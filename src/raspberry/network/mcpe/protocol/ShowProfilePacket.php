@@ -9,7 +9,11 @@ use raspberry\network\encoding\BinaryWriter;
 
 class ShowProfilePacket implements Packet{
 
-    public function __construct(public string $xuid = ""){}
+    public string $xuid;
+
+    public function __construct(string $xuid = ""){
+        $this->xuid = $xuid;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::SHOW_PROFILE_PACKET;

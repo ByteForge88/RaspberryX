@@ -15,7 +15,14 @@ class PlayerLocationPacket implements Packet{
     private const int COORDINATES = 0;
     private const int HIDE = 1;
 
-    public function __construct(public int $actorUniqueId = 0, public ?Vector3 $position = null){}
+    public int $actorUniqueId;
+
+    public ?Vector3 $position;
+
+    public function __construct(int $actorUniqueId = 0, ?Vector3 $position = null){
+        $this->actorUniqueId = $actorUniqueId;
+        $this->position = $position;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::PLAYER_LOCATION_PACKET;

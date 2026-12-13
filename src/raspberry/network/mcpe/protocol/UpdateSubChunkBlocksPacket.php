@@ -16,17 +16,33 @@ class UpdateSubChunkBlocksPacket implements Packet{
 
     public const int MAX_ENTRIES = 4096;
 
+    public int $x;
+
+    public int $y;
+
+    public int $z;
+
+    /**
+     * @var list<BlockChangeEntry>
+     */
+    public array $blocks;
+
+    /**
+     * @var list<BlockChangeEntry>
+     */
+    public array $extras;
+
     /**
      * @param list<BlockChangeEntry> $blocks
      * @param list<BlockChangeEntry> $extras
      */
-    public function __construct(
-        public int $x = 0,
-        public int $y = 0,
-        public int $z = 0,
-        public array $blocks = [],
-        public array $extras = []
-    ){}
+    public function __construct(int $x = 0, int $y = 0, int $z = 0, array $blocks = [], array $extras = []){
+        $this->x = $x;
+        $this->y = $y;
+        $this->z = $z;
+        $this->blocks = $blocks;
+        $this->extras = $extras;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::UPDATE_SUB_CHUNK_BLOCKS_PACKET;

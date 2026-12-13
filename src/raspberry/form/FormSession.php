@@ -33,10 +33,13 @@ class FormSession{
 
     private bool $settingsRequested = false;
 
+    private readonly Player $player;
+
     /**
      * @internal
      */
-    public function __construct(private readonly Player $player){
+    public function __construct(Player $player){
+        $this->player = $player;
     }
 
     /**

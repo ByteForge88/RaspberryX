@@ -9,7 +9,17 @@ use raspberry\network\encoding\BinaryWriter;
 
 class UpdatePlayerGameTypePacket implements Packet{
 
-    public function __construct(public int $gameMode = 0, public int $actorUniqueId = 0, public int $tick = 0){}
+    public int $gameMode;
+
+    public int $actorUniqueId;
+
+    public int $tick;
+
+    public function __construct(int $gameMode = 0, int $actorUniqueId = 0, int $tick = 0){
+        $this->gameMode = $gameMode;
+        $this->actorUniqueId = $actorUniqueId;
+        $this->tick = $tick;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::UPDATE_PLAYER_GAME_TYPE_PACKET;

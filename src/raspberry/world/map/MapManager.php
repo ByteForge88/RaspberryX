@@ -77,7 +77,14 @@ class MapManager{
 
     private int $renderOffset = 0;
 
-    public function __construct(private string $path, private BlockStateRegistry $blocks){
+    private string $path;
+
+    private BlockStateRegistry $blocks;
+
+    public function __construct(string $path, BlockStateRegistry $blocks){
+        $this->path = $path;
+        $this->blocks = $blocks;
+
         $this->filesystem = new Filesystem();
         $this->index = new Config(Path::join($path, "index.json"), Config::JSON, ["nextId" => 1]);
         $this->sent = new WeakMap();

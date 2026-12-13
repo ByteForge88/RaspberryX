@@ -19,10 +19,26 @@ class CameraAimAssistPresetsPacket implements Packet{
     public const int ADD = 1;
 
     /**
+     * @var list<CameraAimAssistCategory>
+     */
+    private array $categories;
+
+    /**
+     * @var list<CameraAimAssistPreset>
+     */
+    private array $presets;
+
+    private int $operation;
+
+    /**
      * @param list<CameraAimAssistCategory> $categories
      * @param list<CameraAimAssistPreset> $presets
      */
-    public function __construct(private array $categories = [], private array $presets = [], private int $operation = self::SET){}
+    public function __construct(array $categories = [], array $presets = [], int $operation = self::SET){
+        $this->categories = $categories;
+        $this->presets = $presets;
+        $this->operation = $operation;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::CAMERA_AIM_ASSIST_PRESETS_PACKET;

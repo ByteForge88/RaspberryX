@@ -43,19 +43,29 @@ final readonly class CameraSpline{
      */
     private array $rotationKeyframes;
 
+    public string $name;
+
+    public float $seconds;
+
+    public CameraSplineType $type;
+
     /**
      * @param list<Vector3> $points
      * @param list<array{float, float, ?string}> $progressKeyframes
      * @param list<array{Vector3, float, ?string}> $rotationKeyframes
      */
     public function __construct(
-        public string $name,
-        public float $seconds,
+        string $name,
+        float $seconds,
         array $points,
-        public CameraSplineType $type = CameraSplineType::CATMULL_ROM,
+        CameraSplineType $type = CameraSplineType::CATMULL_ROM,
         array $progressKeyframes = [],
         array $rotationKeyframes = []
     ){
+        $this->name = $name;
+        $this->seconds = $seconds;
+        $this->type = $type;
+
         if(preg_match('/^[a-z0-9_]+:[a-z0-9_.-]+$/D', $name) !== 1 || strlen($name) > 256 ||
             !is_finite($seconds) || $seconds <= 0.0 || $seconds > self::MAX_FLOAT){
             throw new InvalidArgumentException("Invalid camera spline name or duration");

@@ -9,13 +9,23 @@ use raspberry\network\encoding\BinaryWriter;
 
 class MotionPredictionHintsPacket implements Packet{
 
-    public function __construct(
-        public int $actorRuntimeId = 0,
-        public float $x = 0.0,
-        public float $y = 0.0,
-        public float $z = 0.0,
-        public bool $onGround = false
-    ){}
+    public int $actorRuntimeId;
+
+    public float $x;
+
+    public float $y;
+
+    public float $z;
+
+    public bool $onGround;
+
+    public function __construct(int $actorRuntimeId = 0, float $x = 0.0, float $y = 0.0, float $z = 0.0, bool $onGround = false){
+        $this->actorRuntimeId = $actorRuntimeId;
+        $this->x = $x;
+        $this->y = $y;
+        $this->z = $z;
+        $this->onGround = $onGround;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::MOTION_PREDICTION_HINTS_PACKET;

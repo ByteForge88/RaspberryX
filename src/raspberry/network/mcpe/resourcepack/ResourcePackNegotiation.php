@@ -42,9 +42,19 @@ class ResourcePackNegotiation{
     private int $nextChunk = 0;
 
     /**
+     * @var array<string, ResourcePack>
+     */
+    private array $packs;
+
+    private bool $required;
+
+    /**
      * @param array<string, ResourcePack> $packs
      */
-    public function __construct(private array $packs = [], private bool $required = false){}
+    public function __construct(array $packs = [], bool $required = false){
+        $this->packs = $packs;
+        $this->required = $required;
+    }
 
     public function begin() : ResourcePacksInfoPacket{
         if($this->state !== self::NEW){

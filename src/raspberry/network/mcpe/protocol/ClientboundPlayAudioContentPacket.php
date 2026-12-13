@@ -14,11 +14,21 @@ use UnexpectedValueException;
 
 class ClientboundPlayAudioContentPacket implements Packet{
 
+    private ?OnlineMusicTrack $track;
+
+    private AudioContentPlaybackType $playbackType;
+
+    private PlaySoundPacket $sound;
+
     public function __construct(
-        private ?OnlineMusicTrack $track = null,
-        private AudioContentPlaybackType $playbackType = AudioContentPlaybackType::SOUND,
-        private PlaySoundPacket $sound = new PlaySoundPacket()
-    ){}
+        ?OnlineMusicTrack $track = null,
+        AudioContentPlaybackType $playbackType = AudioContentPlaybackType::SOUND,
+        PlaySoundPacket $sound = new PlaySoundPacket()
+    ){
+        $this->track = $track;
+        $this->playbackType = $playbackType;
+        $this->sound = $sound;
+    }
 
     public static function getPacketId() : int{
         return ProtocolPacketIds::CLIENTBOUND_PLAY_AUDIO_CONTENT_PACKET;

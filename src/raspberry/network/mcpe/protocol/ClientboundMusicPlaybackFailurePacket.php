@@ -20,9 +20,16 @@ class ClientboundMusicPlaybackFailurePacket implements Packet{
     public const int MAX_FAILURES = 28;
 
     /**
+     * @var list<MusicPlaybackFailure>
+     */
+    private array $failures;
+
+    /**
      * @param list<MusicPlaybackFailure> $failures
      */
-    public function __construct(private array $failures = []){
+    public function __construct(array $failures = []){
+        $this->failures = $failures;
+
         if(count($failures) > self::MAX_FAILURES || array_any($failures, static fn(mixed $failure) : bool => !$failure instanceof MusicPlaybackFailure)){
             throw new InvalidArgumentException("Invalid music playback failure list");
         }

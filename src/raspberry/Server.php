@@ -114,6 +114,8 @@ use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\InventorySlotPacket;
 use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
+use raspberry\network\mcpe\protocol\PlayerArmorDamagePacket;
+use raspberry\network\mcpe\protocol\PlayerToggleArmorVisibilityRequestPacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
@@ -1303,6 +1305,8 @@ class Server{
             InventorySlotPacket::class,
             MobEquipmentPacket::class,
             MobArmorEquipmentPacket::class,
+            PlayerArmorDamagePacket::class,
+            PlayerToggleArmorVisibilityRequestPacket::class,
             PlayerHotbarPacket::class,
             ContainerOpenPacket::class,
             ContainerClosePacket::class,
