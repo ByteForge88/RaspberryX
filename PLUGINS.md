@@ -376,11 +376,19 @@ Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's
 
 ## Player connection status
 
-`Player::setCurrentStructureFeature($featureId)` tells one client which structure the player is in. Call it when your plugin detects entry or exit. Pass `null` on exit and use `getCurrentStructureFeature()` to read the last value. Changing worlds clears the feature.
-
 `Player::sendTickingAreasLoadStatus(true)` tells the client that your plugin is waiting for a ticking-area preload. Send `false` when it finishes. Your plugin controls the preload operation.
 
 `Player::getNetworkLatency()` gives the latest measured Bedrock packet round-trip time in milliseconds. It returns `null` until a client replies or when a probe goes unanswered. The server sends the current health snapshot on spawn and respawn. Plugins can resend it with `$player->getNetworkSession()->sendHealth()`.
+
+Call `Player::sendServerStats()` to send the latest tick processing time and packet round-trip time in milliseconds. It returns `false` while a latency measurement is unavailable.
+
+## World clocks
+
+RaspberryX registers the Overworld clock and its standard time markers when the player joins. The clock follows world time and the daylight-cycle rule. Use `World::getWorldClockState()` to read the current state.
+
+Use `Player::sendWorldClockRegistry($clock)` to send the base clock together with plugin clocks for that player. Pass a `WorldClock` with a `WorldClockState` and optional `WorldClockMarker` entries. These types are in `raspberry\network\mcpe\protocol\types`. Use `WorldClock::idForName($name)` to derive the Bedrock ID for a clock or marker.
+
+After sending the registry, use `syncWorldClockStates($state)`, `addWorldClockMarkers($clockId, $marker)`, or `removeWorldClockMarkers($clockId, $markerId)` to send changes. Clock times and marker periods are in ticks. Use `World::setTime()` or the daylight-cycle rule for server-wide time changes within the world.
 
 ## Debug drawings
 
@@ -533,12 +541,12 @@ Use `$viewer->sendMobPropertyChange($mob, $property, $value)` to send a named mo
 use raspberry\entity\object\NPC;
 
 $npc = new NPC($player->getWorld(), $player->getPosition()->add(2, 0, 0), "Trail Guide", "Which path?", ["North", "South"]);
-$player->showNPCDialogue($npc);
+$player->showNpcDialogue($npc);
 ```
 
-NPCs can also be opened by interacting with them. Listen for `PlayerNPCDialogueResponseEvent` to handle a button press or dismissal. `getNPC()` identifies the NPC, and `getButtonIndex()` and `getButton()` return the button's index and label. Both return `null` on dismissal.
+NPCs can also be opened by interacting with them. Listen for `PlayerNpcDialogueResponseEvent` to handle a button press or dismissal. `getNpc()` identifies the NPC, and `getButtonIndex()` and `getButton()` return the button's index and label. Both return `null` on dismissal.
 
-Use `Player::closeNPCDialogue()` to close the screen from a plugin. NPCs created this way live in memory. Recreate them when the world loads if they should survive a restart.
+Use `Player::closeNpcDialogue()` to close the screen from a plugin. NPCs created this way live in memory. Recreate them when the world loads if they should survive a restart.
 
 ## Player session settings
 

@@ -7,7 +7,7 @@ namespace raspberry\event\player;
 use raspberry\entity\object\NPC;
 use raspberry\player\Player;
 
-class PlayerNPCDialogueResponseEvent extends PlayerEvent{
+class PlayerNpcDialogueResponseEvent extends PlayerEvent{
 
     private NPC $npc;
 
@@ -20,7 +20,7 @@ class PlayerNPCDialogueResponseEvent extends PlayerEvent{
         $this->player = $player;
     }
 
-    public function getNPC() : NPC{
+    public function getNpc() : NPC{
         return $this->npc;
     }
 

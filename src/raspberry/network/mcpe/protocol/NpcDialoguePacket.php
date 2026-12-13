@@ -7,7 +7,7 @@ namespace raspberry\network\mcpe\protocol;
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\encoding\BinaryWriter;
 
-class NPCDialoguePacket implements Packet{
+class NpcDialoguePacket implements Packet{
 
     public const int OPEN = 0;
     public const int CLOSE = 1;

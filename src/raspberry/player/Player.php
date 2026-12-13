@@ -104,6 +104,8 @@ use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\ChangeMobPropertyPacket;
 use raspberry\network\mcpe\protocol\PlayerUpdateEntityOverridesPacket;
 use raspberry\network\mcpe\protocol\PlayerSkinPacket;
+use raspberry\network\mcpe\protocol\ServerStatsPacket;
+use raspberry\network\mcpe\protocol\SyncWorldClocksPacket;
 use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
@@ -155,6 +157,10 @@ use raspberry\network\mcpe\protocol\types\ParticleEffect;
 use raspberry\network\mcpe\protocol\types\MovementEffectType;
 use raspberry\network\mcpe\protocol\types\PrimitiveShape;
 use raspberry\network\mcpe\protocol\types\PrimitiveShapeType;
+use raspberry\network\mcpe\protocol\types\WorldClock;
+use raspberry\network\mcpe\protocol\types\WorldClockMarker;
+use raspberry\network\mcpe\protocol\types\WorldClockOperation;
+use raspberry\network\mcpe\protocol\types\WorldClockState;
 use raspberry\network\mcpe\resourcepack\ResourcePack;
 
 use raspberry\permission\PermissionLevel;
@@ -1188,6 +1194,55 @@ class Player extends Human implements CommandSender{
         return $this->session->getNetworkLatency();
     }
 
+    public function sendServerStats() : bool{
+        $latency = $this->getNetworkLatency();
+
+        if($latency === null){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ServerStatsPacket($this->getServer()->getTickTime(), (float) $latency));
+        return true;
+    }
+
+    public function sendWorldClockRegistry(WorldClock ...$clocks) : bool{
+        $overworld = WorldClock::overworld($this->getWorld()->getWorldClockState());
+        $ids = [$overworld->state->clockId => true];
+        $names = [$overworld->name => true];
+
+        foreach($clocks as $clock){
+            if(isset($ids[$clock->state->clockId]) || isset($names[$clock->name])){
+                throw new InvalidArgumentException("Duplicate world clock ID or name");
+            }
+
+            $ids[$clock->state->clockId] = true;
+            $names[$clock->name] = true;
+        }
+
+        return $this->sendWorldClockPacket(new SyncWorldClocksPacket(WorldClockOperation::INITIALIZE_REGISTRY, [$overworld, ...$clocks]));
+    }
+
+    public function syncWorldClockStates(WorldClockState ...$states) : bool{
+        return $this->sendWorldClockPacket(new SyncWorldClocksPacket(WorldClockOperation::SYNC_STATE, $states));
+    }
+
+    public function addWorldClockMarkers(int $clockId, WorldClockMarker ...$markers) : bool{
+        return $this->sendWorldClockPacket(new SyncWorldClocksPacket(WorldClockOperation::ADD_MARKERS, $markers, $clockId));
+    }
+
+    public function removeWorldClockMarkers(int $clockId, int ...$markerIds) : bool{
+        return $this->sendWorldClockPacket(new SyncWorldClocksPacket(WorldClockOperation::REMOVE_MARKERS, $markerIds, $clockId));
+    }
+
+    private function sendWorldClockPacket(SyncWorldClocksPacket $packet) : bool{
+        if($this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket($packet);
+        return true;
+    }
+
     public function hasReportedResourcePacksReady() : bool{
         return $this->session->hasReportedResourcePacksReady();
     }
@@ -1197,14 +1252,6 @@ class Player extends Human implements CommandSender{
      */
     public function getAppliedResourcePacks() : array{
         return $this->session->getAppliedResourcePacks();
-    }
-
-    public function getCurrentStructureFeature() : ?string{
-        return $this->session->getCurrentStructureFeature();
-    }
-
-    public function setCurrentStructureFeature(?string $featureId) : bool{
-        return $this->session->setCurrentStructureFeature($featureId);
     }
 
     public function sendTickingAreasLoadStatus(bool $waitingForPreload) : bool{
@@ -3041,12 +3088,12 @@ class Player extends Human implements CommandSender{
     /**
      * Opens dialogue for an NPC in a chunk the player can see.
      */
-    public function showNPCDialogue(NPC $npc) : bool{
-        return $this->session->showNPCDialogue($npc);
+    public function showNpcDialogue(NPC $npc) : bool{
+        return $this->session->showNpcDialogue($npc);
     }
 
-    public function closeNPCDialogue() : void{
-        $this->session->closeNPCDialogue();
+    public function closeNpcDialogue() : void{
+        $this->session->closeNpcDialogue();
     }
 
     /**

@@ -62,6 +62,7 @@ use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\network\mcpe\protocol\Packet;
 use raspberry\network\mcpe\protocol\SetTimePacket;
+use raspberry\network\mcpe\protocol\SyncWorldClocksPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\GameRulesChangedPacket;
 use raspberry\network\mcpe\protocol\SpawnParticleEffectPacket;
@@ -70,6 +71,9 @@ use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockSyncedPacket;
 use raspberry\network\mcpe\protocol\types\block\BlockActorTransition;
 use raspberry\network\mcpe\protocol\types\block\BlockChangeEntry;
+use raspberry\network\mcpe\protocol\types\WorldClock;
+use raspberry\network\mcpe\protocol\types\WorldClockOperation;
+use raspberry\network\mcpe\protocol\types\WorldClockState;
 
 use Closure;
 use JsonException;
@@ -368,7 +372,7 @@ class World{
         $this->broadcastToLevel(GameRulesChangedPacket::create([$name => $value]));
 
         if($name === GameRules::DO_DAYLIGHT_CYCLE){
-            $this->broadcastToLevel(SetTimePacket::create($this->level->time));
+            $this->broadcastTime();
         }
 
         return true;
@@ -383,7 +387,16 @@ class World{
 
     public function setTime(int $time) : void{
         $this->level->time = max(0, $time);
+        $this->broadcastTime();
+    }
+
+    public function getWorldClockState() : WorldClockState{
+        return new WorldClockState(WorldClock::idForName(WorldClock::OVERWORLD), $this->level->time, !$this->gameRules->getBool(GameRules::DO_DAYLIGHT_CYCLE));
+    }
+
+    private function broadcastTime() : void{
         $this->broadcastToLevel(SetTimePacket::create($this->level->time));
+        $this->broadcastToLevel(new SyncWorldClocksPacket(WorldClockOperation::SYNC_STATE, [$this->getWorldClockState()]));
     }
 
     /** 0 to 23999: 0 is sunrise's end, 6000 noon, 18000 midnight */
@@ -1334,7 +1347,7 @@ class World{
                 ++$this->level->time;
 
                 if($this->level->gameTime % self::TIME_SYNC_TICKS === 0){
-                    $this->broadcastToLevel(SetTimePacket::create($this->level->time));
+                    $this->broadcastTime();
                 }
             }
         }
