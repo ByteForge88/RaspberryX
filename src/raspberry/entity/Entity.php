@@ -7,12 +7,17 @@ namespace raspberry\entity;
 use raspberry\event\entity\EntityDespawnEvent;
 use raspberry\event\entity\EntityTeleportEvent;
 
+use raspberry\entity\object\FallingBlock;
+use raspberry\entity\object\ItemEntity;
+use raspberry\entity\object\PrimedTNT;
+
 use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\AnimateEntityPacket;
 use raspberry\network\mcpe\protocol\MotionPredictionHintsPacket;
+use raspberry\network\mcpe\protocol\MoveActorDeltaPacket;
 
 use raspberry\player\Player;
 
@@ -222,18 +227,72 @@ abstract class Entity{
      * @return bool false when nothing changed
      */
     public function move(Vector3 $position, float $yaw, float $pitch) : bool{
-        if($this->position->equals($position) && $this->yaw === $yaw && $this->pitch === $pitch){
+        if(!$this->applyMove($position, $yaw, $pitch)){
             return false;
         }
-
-        $this->setPosition($position);
-        $this->setRotation($yaw, $pitch);
 
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->moveEntity($this);
         }
 
         return true;
+    }
+
+    /**
+     * Moves an actor immediately on the server and interpolates the update for its viewers.
+     */
+    public function moveWithInterpolation(Vector3 $position, float $yaw, float $pitch, int $ticks) : bool{
+        if($this instanceof Human || $ticks < 1 || !is_finite($yaw) || !is_finite($pitch) ||
+            !is_finite($position->x) || !is_finite($position->y) || !is_finite($position->z)){
+            throw new InvalidArgumentException("Interpolated moves need a non-player actor, finite coordinates and rotation, and a positive duration");
+        }
+
+        $previous = $this->position;
+        $previousYaw = $this->yaw;
+        $previousPitch = $this->pitch;
+        $viewers = $this->viewers;
+
+        if(!$this->applyMove($position, $yaw, $pitch)){
+            return false;
+        }
+
+        if($previous->getChunkX() !== $position->getChunkX() || $previous->getChunkZ() !== $position->getChunkZ()){
+            $this->updateViewers();
+        }
+
+        $packet = new MoveActorDeltaPacket($this->id, $ticks);
+        $packet->x = $previous->x === $position->x ? null : $position->x;
+        $packet->y = $previous->y === $position->y ? null : $position->y + $this->getNetworkOffset();
+        $packet->z = $previous->z === $position->z ? null : $position->z;
+        $packet->pitch = $previousPitch === $pitch ? null : $pitch;
+        $packet->yaw = $previousYaw === $yaw ? null : $yaw;
+        $packet->headYaw = $this instanceof Mob ? $this->getHeadYaw() : null;
+        $packet->onGround = $this->isOnGroundForMovement();
+
+        foreach($this->viewers as $id => $viewer){
+            if(isset($viewers[$id])){
+                $viewer->getNetworkSession()->sendDataPacket($packet);
+            }
+        }
+
+        return true;
+    }
+
+    private function applyMove(Vector3 $position, float $yaw, float $pitch) : bool{
+        if($this->position->equals($position) && $this->yaw === $yaw && $this->pitch === $pitch){
+            return false;
+        }
+
+        $this->setPosition($position);
+        $this->setRotation($yaw, $pitch);
+        return true;
+    }
+
+    /**
+     * @internal
+     */
+    public function isOnGroundForMovement() : bool{
+        return ($this instanceof ItemEntity || $this instanceof Mob || $this instanceof PrimedTNT || $this instanceof FallingBlock) && $this->isOnGround();
     }
 
     /**

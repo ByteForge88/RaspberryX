@@ -78,6 +78,7 @@ use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\VoxelShapesPacket;
 use raspberry\network\mcpe\protocol\AddPlayerPacket;
 use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
+use raspberry\network\mcpe\protocol\ServerPlayerPostMovePositionPacket;
 use raspberry\network\mcpe\protocol\PlayerListPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
@@ -1735,7 +1736,7 @@ class NetworkSession{
         $position = $entity->getPosition();
         $flags = $teleport ? MoveActorAbsolutePacket::FLAG_TELEPORT : 0;
 
-        if(($entity instanceof ItemEntity || $entity instanceof Mob || $entity instanceof PrimedTNT || $entity instanceof FallingBlock) && $entity->isOnGround()){
+        if($entity->isOnGroundForMovement()){
             $flags |= MoveActorAbsolutePacket::FLAG_ON_GROUND;
         }
 
@@ -2926,6 +2927,11 @@ class NetworkSession{
 
         if($player->isDead()){
             return;
+        }
+
+        if($this->state === self::STATE_IN_GAME && $player->isMovementDebugEnabled()){
+            $postMove = $player->getPosition();
+            $this->sendDataPacket(new ServerPlayerPostMovePositionPacket($postMove->x, $postMove->y, $postMove->z));
         }
 
         $this->handleBlockActions($player, $packet);

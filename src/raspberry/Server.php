@@ -48,6 +48,8 @@ use raspberry\network\mcpe\protocol\StartGamePacket;
 use raspberry\network\mcpe\protocol\VoxelShapesPacket;
 use raspberry\network\mcpe\protocol\AddPlayerPacket;
 use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
+use raspberry\network\mcpe\protocol\MoveActorDeltaPacket;
+use raspberry\network\mcpe\protocol\ServerPlayerPostMovePositionPacket;
 use raspberry\network\mcpe\protocol\PlayerListPacket;
 use raspberry\network\mcpe\protocol\RemoveActorPacket;
 use raspberry\network\mcpe\protocol\TextPacket;
@@ -1247,6 +1249,8 @@ class Server{
             AddPlayerPacket::class,
             RemoveActorPacket::class,
             MoveActorAbsolutePacket::class,
+            MoveActorDeltaPacket::class,
+            ServerPlayerPostMovePositionPacket::class,
             TextPacket::class,
             PacketViolationWarningPacket::class,
             SetTitlePacket::class,

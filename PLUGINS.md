@@ -527,6 +527,10 @@ Using a firework while gliding sends a boost for the rocket's lifetime. Plugins 
 
 Use `Entity::broadcastMotionPredictionHint($motion, $onGround)` to send velocity and ground contact to the entity's viewers and its own client for player entities. This only sends a client prediction hint. Use `setMotion()` to change the entity's velocity.
 
+Use `$entity->moveWithInterpolation($position, $yaw, $pitch, $ticks)` to move a non-player actor and smooth the update for its viewers. The server uses the destination immediately. The client uses the tick count for interpolation.
+
+Use `$player->setMovementDebugEnabled(true)` to send the server's position to that player after each accepted movement update on foot. This is a session setting for clients with movement debug rendering. Pass `false` to stop sending the updates.
+
 ## Achievements and emotes
 
 Use `raspberry\player\Achievements` for RaspberryX achievement IDs. `Player::awardAchievement(Achievements::MINE_WOOD)` checks prerequisites and records the unlock. `Player::hasAchievement($id)` and `Player::getAchievements()` read saved progress.

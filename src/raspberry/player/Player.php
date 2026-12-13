@@ -307,6 +307,8 @@ class Player extends Human implements CommandSender{
 
     private bool $showingCredits = false;
 
+    private bool $movementDebugEnabled = false;
+
     private ?GraphicsMode $graphicsMode = null;
 
     private ?bool $filterProfanity = null;
@@ -2495,6 +2497,14 @@ class Player extends Human implements CommandSender{
         }
 
         return false;
+    }
+
+    public function isMovementDebugEnabled() : bool{
+        return $this->movementDebugEnabled;
+    }
+
+    public function setMovementDebugEnabled(bool $enabled) : void{
+        $this->movementDebugEnabled = $enabled;
     }
 
     public function isSprinting() : bool{
