@@ -484,6 +484,12 @@ Use `Player::playScreenAnimation($effectId)` after the player spawns to play a b
 
 Use `Player::setGraphicsOverride($parameter, $biome, $value)` to change a rendering parameter for one player's client. Choose the parameter from `raspberry\network\mcpe\protocol\types\GraphicsOverrideParameterType` and use the client's biome identifier. Supply a float, a `Vector3`, or a list of `[$time, $vector]` keyframes according to the parameter. Pass `null` to restore the default. Rendering depends on the client's graphics mode and resource packs.
 
+## Entity properties
+
+Use `$viewer->setEntityPropertyOverride($chicken, "minecraft:climate_variant", "cold")` to override a registered entity property for one viewer. Pass `null` to remove that property override or call `clearEntityPropertyOverrides($chicken)` to clear them all.
+
+Use `$viewer->sendMobPropertyChange($mob, $property, $value)` to send a named mob property change supported by that client's entity definition. It accepts a boolean, string, integer, or float. These methods require an entity the viewer can already see and affect that client's presentation.
+
 ## NPC dialogue
 
 ```php

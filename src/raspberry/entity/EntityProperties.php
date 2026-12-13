@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\entity;
 
+use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
 use UnexpectedValueException;
@@ -47,6 +48,42 @@ class EntityProperties{
         }
 
         return self::$entities;
+    }
+
+    /**
+     * @return array{int, int|float|null}
+     */
+    public static function resolveOverride(string $entity, string $name, bool|int|float|string|null $value) : array{
+        foreach(self::getAll()[$entity] ?? [] as $index => $property){
+            if($name !== $property["name"]){
+                continue;
+            }
+
+            if($value === null){
+                return [$index, null];
+            }
+
+            $valid = match($property["type"]){
+                "bool" => is_bool($value),
+                "enum" => is_string($value),
+                "int" => is_int($value) && $value >= $property["min"] && $value <= $property["max"],
+                "float" => (is_int($value) || is_float($value)) && is_finite($value) && $value >= $property["min"] && $value <= $property["max"],
+                default => false
+            };
+
+            if($valid){
+                [$ints, $floats] = self::encode($entity, [$name => $value]);
+                $encoded = $ints[$index] ?? $floats[$index] ?? null;
+
+                if($encoded !== null){
+                    return [$index, $encoded];
+                }
+            }
+
+            throw new InvalidArgumentException("Invalid value for entity property $name");
+        }
+
+        throw new InvalidArgumentException("Unknown entity property $name for $entity");
     }
 
     /**

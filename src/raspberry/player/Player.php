@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\player;
 
 use raspberry\entity\Entity;
+use raspberry\entity\EntityProperties;
 use raspberry\entity\Human;
 use raspberry\entity\Living;
 use raspberry\entity\Mob;
@@ -99,6 +100,8 @@ use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\PlayerArmorDamagePacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
+use raspberry\network\mcpe\protocol\ChangeMobPropertyPacket;
+use raspberry\network\mcpe\protocol\PlayerUpdateEntityOverridesPacket;
 use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
@@ -140,6 +143,7 @@ use raspberry\network\mcpe\protocol\types\CameraAimAssistPreset;
 use raspberry\network\mcpe\protocol\types\CameraSpline;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\GraphicsOverrideParameterType;
+use raspberry\network\mcpe\protocol\types\EntityPropertyOverrideAction;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
 use raspberry\network\mcpe\protocol\types\MovementEffectType;
@@ -3376,6 +3380,45 @@ class Player extends Human implements CommandSender{
         if($this->spawned){
             $this->session->sendDataPacket(GraphicsOverrideParameterPacket::create($parameter, $biome, $value));
         }
+    }
+
+    public function sendMobPropertyChange(Mob $mob, string $property, bool|string|int|float $value) : bool{
+        if(!$this->canSendEntityProperty($mob)){
+            return false;
+        }
+
+        $this->session->sendDataPacket(ChangeMobPropertyPacket::create($mob->getId(), $property, $value));
+        return true;
+    }
+
+    public function setEntityPropertyOverride(Entity $entity, string $property, bool|int|float|string|null $value) : bool{
+        if(!$this->canSendEntityProperty($entity)){
+            return false;
+        }
+
+        [$index, $encoded] = EntityProperties::resolveOverride($entity->getNetworkTypeId(), $property, $value);
+        $action = match(true){
+            $encoded === null => EntityPropertyOverrideAction::REMOVE,
+            is_int($encoded) => EntityPropertyOverrideAction::SET_INT,
+            default => EntityPropertyOverrideAction::SET_FLOAT
+        };
+
+        $this->session->sendDataPacket(new PlayerUpdateEntityOverridesPacket($entity->getId(), $index, $action, $encoded));
+        return true;
+    }
+
+    public function clearEntityPropertyOverrides(Entity $entity) : bool{
+        if(!$this->canSendEntityProperty($entity)){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new PlayerUpdateEntityOverridesPacket($entity->getId()));
+        return true;
+    }
+
+    private function canSendEntityProperty(Entity $entity) : bool{
+        return $this->spawned && $this->isOnline() && !$entity->isClosed() && $entity->getWorld() === $this->world &&
+            ($entity === $this || isset($entity->getViewers()[$this->id]));
     }
 
     public function addDebugMarker(Vector3 $position, string $text, int $argb = 0xffffffff, int $milliseconds = 5000) : void{

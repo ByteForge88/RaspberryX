@@ -105,6 +105,8 @@ use raspberry\network\mcpe\protocol\RequestAbilityPacket;
 use raspberry\network\mcpe\protocol\UpdateAdventureSettingsPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
+use raspberry\network\mcpe\protocol\ChangeMobPropertyPacket;
+use raspberry\network\mcpe\protocol\PlayerUpdateEntityOverridesPacket;
 use raspberry\network\mcpe\protocol\SetActorLinkPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
@@ -1300,6 +1302,8 @@ class Server{
             UpdateAdventureSettingsPacket::class,
             UpdateAttributesPacket::class,
             SetActorDataPacket::class,
+            ChangeMobPropertyPacket::class,
+            PlayerUpdateEntityOverridesPacket::class,
             SetActorLinkPacket::class,
             MovePlayerPacket::class,
             RespawnPacket::class,
