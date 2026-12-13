@@ -334,11 +334,11 @@ class Chunk{
     /**
      * Encodes the chunk for the client on a worker thread: a LevelChunk packet in a batch of
      * its own, compressed from $threshold bytes (negative for not at all). $onDone gets the
-     * bytes for the transport, on the main thread.
+     * bytes for the transport, or a cached batch with its blob data, on the main thread.
      *
      * @param Closure(string) : void $onDone
      */
-    public function encode(int $threshold, Dimension $dimension, Closure $onDone) : void{
+    public function encode(int $threshold, Dimension $dimension, Closure $onDone, bool $cached = false) : void{
         $nbt = NbtSerializer::network();
         $extra = "";
 
@@ -346,7 +346,12 @@ class Chunk{
             $extra .= $nbt->write($entity->getSpawnData());
         }
 
-        $id = $this->ffi->rx_chunk_encode($this->handle, $this->x, $this->z, $this->revision, $extra, strlen($extra), $threshold, $dimension->value);
+        if($cached){
+            $encoder = Native::getChunkCacheEncoder() ?? throw new LogicException("The native library does not support cached chunks");
+            $id = $encoder->rx_chunk_encode_cached($this->handle, $this->x, $this->z, $this->revision, $extra, strlen($extra), $threshold, $dimension->value);
+        }else{
+            $id = $this->ffi->rx_chunk_encode($this->handle, $this->x, $this->z, $this->revision, $extra, strlen($extra), $threshold, $dimension->value);
+        }
 
         if($id === 0){
             throw new LogicException("The native chunk is gone");

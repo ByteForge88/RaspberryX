@@ -7,6 +7,8 @@ namespace raspberry\network\mcpe;
 use raspberry\block\entity\ItemFrame;
 use raspberry\block\entity\Jukebox;
 
+use raspberry\native\Native;
+
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
@@ -64,6 +66,8 @@ use raspberry\network\mcpe\protocol\ProtocolPacketIds;
 use raspberry\network\mcpe\protocol\RequestChunkRadiusPacket;
 use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
+use raspberry\network\mcpe\protocol\ClientCacheStatusPacket;
+use raspberry\network\mcpe\protocol\ClientCacheBlobStatusPacket;
 use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
 use raspberry\network\mcpe\protocol\ResourcePacksReadyForValidationPacket;
 use raspberry\network\mcpe\protocol\SetHealthPacket;
@@ -299,6 +303,9 @@ class NetworkSession{
     private int $state = self::STATE_NETWORK_SETTINGS;
 
     private PacketCompression $compression;
+    private ChunkBlobCache $chunkBlobs;
+    private bool $clientChunkCacheSupported = false;
+    private bool $clientChunkCacheEnabled = true;
 
     /** name for log messages, the verified username once logged in */
     private ?string $displayName = null;
@@ -406,6 +413,7 @@ class NetworkSession{
         $this->id = $id;
         $this->signalingClaims = $signalingClaims;
         $this->compression = new PacketCompression();
+        $this->chunkBlobs = new ChunkBlobCache();
     }
 
     public function getLastInputTick() : int{
@@ -430,6 +438,18 @@ class NetworkSession{
 
     public function getPlayer() : ?Player{
         return $this->player;
+    }
+
+    public function supportsClientChunkCache() : bool{
+        return $this->clientChunkCacheSupported;
+    }
+
+    public function isClientChunkCacheEnabled() : bool{
+        return $this->clientChunkCacheEnabled && $this->clientChunkCacheSupported && Native::getChunkCacheEncoder() !== null;
+    }
+
+    public function setClientChunkCacheEnabled(bool $enabled) : void{
+        $this->clientChunkCacheEnabled = $enabled;
     }
 
     public function getNetworkLatency() : ?int{
@@ -573,6 +593,24 @@ class NetworkSession{
                     $this->handleLatencyResponse($this->decode($buffer, NetworkStackLatencyPacket::class));
                 }
                 return;
+
+            case ProtocolPacketIds::CLIENT_CACHE_STATUS_PACKET:
+                if($this->state === self::STATE_RESOURCE_PACKS && $reliable && $fromPrimaryClient){
+                    $this->clientChunkCacheSupported = $this->decode($buffer, ClientCacheStatusPacket::class)->enabled;
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENT_CACHE_BLOB_STATUS_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME &&
+                    $this->clientChunkCacheSupported && $reliable && $fromPrimaryClient){
+                    foreach($this->chunkBlobs->acknowledge($this->decode($buffer, ClientCacheBlobStatusPacket::class)) as $response){
+                        $this->sendDataPacket($response, true);
+                    }
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENT_CACHE_MISS_RESPONSE_PACKET:
+                throw new UnexpectedValueException("Client sent ClientCacheMissResponsePacket");
 
             case ProtocolPacketIds::RESOURCE_PACKS_READY_FOR_VALIDATION_PACKET:
                 if($reliable && $fromPrimaryClient){
@@ -1315,6 +1353,7 @@ class NetworkSession{
 
         $this->player?->close();
         $this->resourcePacks = null;
+        $this->chunkBlobs->clear();
         $this->forgetChunks();
     }
 
@@ -3296,14 +3335,14 @@ class NetworkSession{
                 return;
             }
 
-            $this->encodeLoadedChunk($world, $chunk, $x, $z, $key, $epoch);
+            $this->encodeLoadedChunk($world, $chunk, $x, $z, $key, $epoch, $this->isClientChunkCacheEnabled());
         });
     }
 
-    private function encodeLoadedChunk(World $world, Chunk $chunk, int $x, int $z, string $key, int $epoch) : void{
+    private function encodeLoadedChunk(World $world, Chunk $chunk, int $x, int $z, string $key, int $epoch, bool $cached) : void{
         $revision = $chunk->getRevision();
 
-        $chunk->encode($this->compression->isEnabled() ? $this->compression->getThreshold() : -1, $world->getDimension(), function(string $batch) use ($world, $chunk, $x, $z, $key, $epoch, $revision) : void{
+        $chunk->encode($this->compression->isEnabled() ? $this->compression->getThreshold() : -1, $world->getDimension(), function(string $batch) use ($world, $chunk, $x, $z, $key, $epoch, $revision, $cached) : void{
             if($epoch !== $this->chunkEpoch || !$this->isConnected()){
                 return;
             }
@@ -3319,6 +3358,16 @@ class NetworkSession{
                 return;
             }
 
+            if($cached){
+                $batch = $this->isClientChunkCacheEnabled() ? $this->chunkBlobs->reserve($batch) : null;
+
+                if($batch === null){
+                    $this->encodingChunks[$key] = true;
+                    $this->encodeLoadedChunk($world, $chunk, $x, $z, $key, $epoch, false);
+                    return;
+                }
+            }
+
             $this->flush();
             $this->server->getTransport()->sendReliable($this->id, $batch);
             $this->sentChunks[$key] = true;
@@ -3330,7 +3379,7 @@ class NetworkSession{
                     $blockEntity->sendPlayback($this->player);
                 }
             }
-        });
+        }, $cached);
     }
 
     private function forgetChunks() : void{

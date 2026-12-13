@@ -2,6 +2,7 @@
 //! ready for the transport. This is the heavy part of sending chunks and runs on workers.
 
 use crate::chunk::{Chunk, Storage, SIZE};
+use twox_hash::XxHash64;
 
 const SUBCHUNK_VERSION: u8 = 9;
 
@@ -116,23 +117,26 @@ pub fn dimension_subchunks(dimension: i32) -> (i32, usize) {
     }
 }
 
-pub fn chunk_payload(chunk: &Chunk, dimension: i32, extra: &[u8]) -> Vec<u8> {
-    let mut writer = Writer::with_capacity(16 * 1024 + extra.len());
+fn write_terrain(writer: &mut Writer, chunk: &Chunk, dimension: i32, mut on_blob: impl FnMut(&[u8])) {
     let (first, count) = dimension_subchunks(dimension);
     let start = (first - crate::chunk::MIN_SUBCHUNK) as usize;
     let subchunks = &chunk.subchunks[start..start + count];
 
     for (index, subchunk) in subchunks.iter().enumerate() {
+        let start = writer.data.len();
         writer.byte(SUBCHUNK_VERSION);
         writer.byte(subchunk.layers.len() as u8);
         writer.byte((index as i32 + first) as u8);
 
         for layer in &subchunk.layers {
             let (palette, offsets) = compact(layer);
-            write_storage(&mut writer, &palette, offsets.as_deref());
+            write_storage(writer, &palette, offsets.as_deref());
         }
+
+        on_blob(&writer.data[start..]);
     }
 
+    let start = writer.data.len();
     let mut previous: Option<u32> = None;
 
     for subchunk in subchunks {
@@ -142,28 +146,65 @@ pub fn chunk_payload(chunk: &Chunk, dimension: i32, extra: &[u8]) -> Vec<u8> {
         if uniform.is_some() && previous == uniform {
             writer.byte(BIOME_SAME_AS_PREVIOUS);
         } else {
-            write_storage(&mut writer, &palette, offsets.as_deref());
+            write_storage(writer, &palette, offsets.as_deref());
         }
 
         previous = uniform;
     }
 
+    on_blob(&writer.data[start..]);
+}
+
+pub fn chunk_payload(chunk: &Chunk, dimension: i32, extra: &[u8]) -> Vec<u8> {
+    let mut writer = Writer::with_capacity(16 * 1024 + extra.len());
+    write_terrain(&mut writer, chunk, dimension, |_| {});
     writer.byte(0); //border blocks
     writer.bytes(extra);
-
     writer.data
 }
 
-pub fn level_chunk_batch(chunk_x: i32, chunk_z: i32, dimension: i32, payload: &[u8], threshold: i32) -> Vec<u8> {
+pub fn cached_chunk_batch(chunk: &Chunk, chunk_x: i32, chunk_z: i32, dimension: i32, extra: &[u8], threshold: i32) -> Vec<u8> {
+    let mut terrain = Writer::with_capacity(16 * 1024);
+    let mut blobs = Writer::with_capacity(16 * 1024);
+    let mut hashes = Vec::with_capacity(dimension_subchunks(dimension).1 + 1);
+
+    write_terrain(&mut terrain, chunk, dimension, |blob| {
+        let hash = XxHash64::oneshot(0, blob);
+        hashes.push(hash);
+        blobs.bytes(&hash.to_le_bytes());
+        blobs.var_uint(blob.len() as u32);
+        blobs.bytes(blob);
+    });
+
+    let mut tail = Writer::with_capacity(1 + extra.len());
+    tail.byte(0); //border blocks
+    tail.bytes(extra);
+    let batch = level_chunk_batch(chunk_x, chunk_z, dimension, &tail.data, threshold, &hashes);
+
+    // Worker result: the transport batch, followed by the blobs the session can serve.
+    let mut result = Writer::with_capacity(batch.len() + blobs.data.len() + 10);
+    result.var_uint(batch.len() as u32);
+    result.bytes(&batch);
+    result.var_uint(hashes.len() as u32);
+    result.bytes(&blobs.data);
+    result.data
+}
+
+pub fn level_chunk_batch(chunk_x: i32, chunk_z: i32, dimension: i32, payload: &[u8], threshold: i32, hashes: &[u64]) -> Vec<u8> {
     let mut packet = Writer::with_capacity(payload.len() + 32);
     packet.var_uint(LEVEL_CHUNK_PACKET);
     packet.var_int(chunk_x);
     packet.var_int(chunk_z);
     packet.var_int(dimension);
     packet.var_uint(dimension_subchunks(dimension).1 as u32);
-    packet.byte(0); //no blob cache
-    packet.byte(0);
-    packet.var_uint(0);
+    packet.byte(0); //no subchunk request limit
+    packet.byte(u8::from(!hashes.is_empty()));
+    packet.var_uint(hashes.len() as u32);
+
+    for hash in hashes {
+        packet.bytes(&hash.to_le_bytes());
+    }
+
     packet.var_uint(payload.len() as u32);
     packet.bytes(payload);
     packet.byte(0); //keep the client's biomes
@@ -204,11 +245,11 @@ mod tests {
     #[test]
     fn compressed_batch_inflates_back() {
         let chunk = Chunk::new(1, 1);
-        let payload = chunk_payload(&chunk, b"");
-        let batch = level_chunk_batch(-3, 7, &payload, 1);
+        let payload = chunk_payload(&chunk, 0, b"");
+        let batch = level_chunk_batch(-3, 7, 0, &payload, 1, &[]);
         assert_eq!(batch[0], COMPRESSION_DEFLATE);
         let raw = miniz_oxide::inflate::decompress_to_vec(&batch[1..]).unwrap();
-        assert_eq!(raw, level_chunk_batch(-3, 7, &payload, -1));
+        assert_eq!(raw, level_chunk_batch(-3, 7, 0, &payload, -1, &[]));
     }
 
     #[test]
@@ -218,6 +259,6 @@ mod tests {
         chunk.set_block(0, -64, 0, 0, 1);
         let mut collected = chunk.clone();
         collected.collect_garbage();
-        assert_eq!(chunk_payload(&chunk, b""), chunk_payload(&collected, b""));
+        assert_eq!(chunk_payload(&chunk, 0, b""), chunk_payload(&collected, 0, b""));
     }
 }

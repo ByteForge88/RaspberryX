@@ -382,6 +382,12 @@ Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's
 
 Call `Player::sendServerStats()` to send the latest tick processing time and packet round-trip time in milliseconds. It returns `false` while a latency measurement is unavailable.
 
+## Client chunk cache
+
+Use `Player::supportsClientChunkCache()` to check whether the client advertised blob caching during login. `Player::isClientChunkCacheEnabled()` also checks the native encoder and the session setting. Use `Player::setClientChunkCacheEnabled(false)` to send full chunks for subsequent requests or pass `true` to enable caching again. Existing blob requests can finish after the setting changes.
+
+Caching is enabled by default when both sides support it. Build the updated native library with `composer make-native` to enable the cached encoder. Older native libraries continue to send full chunks.
+
 ## Armor trim registry
 
 The vanilla pattern and material registry is sent before crafting recipes on join. Use `Server::getTrimData()` to read it. Call `Player::sendTrimData($data)` to replace it for a connected player. A `TrimDataPacket` takes pattern pairs of item identifier and pattern ID, and material triples of material ID, text color and item identifier. Custom entries also need matching client assets and server recipes.

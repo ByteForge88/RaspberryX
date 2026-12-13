@@ -30,12 +30,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use chunk::{Chunk, Storage, SubChunk, MAX_LAYERS, SIZE, SUBCHUNKS};
 
-/// Bumped whenever a function below changes, PHP refuses a library it does not know.
+/// Bumped when the required PHP interface changes.
 pub const ABI_VERSION: u32 = 1;
 
 struct Entry {
     chunk: Chunk,
-    sent: Option<(u64, u64, i32, Arc<Vec<u8>>)>,
+    sent: [Option<EncodedChunk>; 2],
+}
+
+struct EncodedChunk {
+    version: u64,
+    revision: u64,
+    threshold: i32,
+    dimension: i32,
+    data: Arc<Vec<u8>>,
 }
 
 static NEXT_HANDLE: AtomicU64 = AtomicU64::new(1);
@@ -101,7 +109,7 @@ pub unsafe extern "C" fn rx_poll(id: *mut u64, out: *mut *mut u8, out_length: *m
 pub extern "C" fn rx_chunk_new(air: u32, biome: u32) -> u64 {
     catch_unwind(|| {
         let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-        chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk: Chunk::new(air, biome), sent: None });
+        chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk: Chunk::new(air, biome), sent: [None, None] });
         handle
     })
     .unwrap_or(0)
@@ -291,13 +299,20 @@ pub unsafe extern "C" fn rx_chunk_import(handle: u64, data: *const u8, length: u
 
 #[no_mangle]
 pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: *const u8, extra_length: usize, threshold: i32, dimension: i32) -> u64 {
-    let extra = slice(extra, extra_length).to_vec();
+    encode_chunk(handle, chunk_x, chunk_z, revision, slice(extra, extra_length), threshold, dimension, false)
+}
 
+#[no_mangle]
+pub unsafe extern "C" fn rx_chunk_encode_cached(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: *const u8, extra_length: usize, threshold: i32, dimension: i32) -> u64 {
+    encode_chunk(handle, chunk_x, chunk_z, revision, slice(extra, extra_length), threshold, dimension, true)
+}
+
+fn encode_chunk(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: &[u8], threshold: i32, dimension: i32, cached: bool) -> u64 {
+    let slot = usize::from(cached);
     let snapshot = with_chunk(handle, None, |entry| {
-        let version = entry.chunk.version;
-
-        match &entry.sent {
-            Some((sent_version, sent_revision, sent_threshold, batch)) if *sent_version == version && *sent_revision == revision && *sent_threshold == threshold => Some(Err(Arc::clone(batch))),
+        match &entry.sent[slot] {
+            Some(sent) if sent.version == entry.chunk.version && sent.revision == revision &&
+                sent.threshold == threshold && sent.dimension == dimension => Some(Err(Arc::clone(&sent.data))),
             _ => Some(Ok(entry.chunk.clone())),
         }
     });
@@ -311,16 +326,25 @@ pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32
             id
         }
         Some(Ok(chunk)) => {
+            let extra = extra.to_vec();
+
             pool::spawn(move || {
-                let batch = Arc::new(encode::level_chunk_batch(chunk_x, chunk_z, dimension, &encode::chunk_payload(&chunk, dimension, &extra), threshold));
+                let data = Arc::new(if cached {
+                    encode::cached_chunk_batch(&chunk, chunk_x, chunk_z, dimension, &extra, threshold)
+                } else {
+                    let payload = encode::chunk_payload(&chunk, dimension, &extra);
+                    encode::level_chunk_batch(chunk_x, chunk_z, dimension, &payload, threshold, &[])
+                });
 
                 with_chunk(handle, (), |entry| {
                     if entry.chunk.version == chunk.version {
-                        entry.sent = Some((chunk.version, revision, threshold, Arc::clone(&batch)));
+                        entry.sent[slot] = Some(EncodedChunk {
+                            version: chunk.version, revision, threshold, dimension, data: Arc::clone(&data),
+                        });
                     }
                 });
 
-                completions::complete(id, batch.as_ref().clone());
+                completions::complete(id, data.as_ref().clone());
             });
 
             id
@@ -414,7 +438,7 @@ pub unsafe extern "C" fn rx_generator_states(out: *mut *mut u8, out_length: *mut
 
 fn adopt(chunk: Chunk) -> u64 {
     let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-    chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk, sent: None });
+    chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk, sent: [None, None] });
     handle
 }
 

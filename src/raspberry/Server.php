@@ -36,6 +36,9 @@ use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\ResourcePackChunkDataPacket;
 use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
+use raspberry\network\mcpe\protocol\ClientCacheStatusPacket;
+use raspberry\network\mcpe\protocol\ClientCacheBlobStatusPacket;
+use raspberry\network\mcpe\protocol\ClientCacheMissResponsePacket;
 use raspberry\network\mcpe\protocol\ResourcePackDataInfoPacket;
 use raspberry\network\mcpe\resourcepack\ResourcePackRegistry;
 use raspberry\network\mcpe\protocol\ResourcePacksInfoPacket;
@@ -1251,6 +1254,9 @@ class Server{
             ResourcePacksInfoPacket::class,
             ResourcePackStackPacket::class,
             ResourcePackClientResponsePacket::class,
+            ClientCacheStatusPacket::class,
+            ClientCacheBlobStatusPacket::class,
+            ClientCacheMissResponsePacket::class,
             ResourcePackDataInfoPacket::class,
             ResourcePackChunkDataPacket::class,
             ResourcePackChunkRequestPacket::class,

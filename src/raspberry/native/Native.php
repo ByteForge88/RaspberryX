@@ -8,6 +8,7 @@ use raspberry\Server;
 
 use FFI;
 use FFI\CData;
+use FFI\Exception as FFIException;
 use Closure;
 use Throwable;
 
@@ -104,6 +105,7 @@ class Native{
 
     /** @var (FFI&NativeMethods)|null */
     private static ?FFI $ffi = null;
+    private static ?FFI $chunkCacheEncoder = null;
 
     private static ?string $error = "the native library was not loaded";
 
@@ -156,9 +158,26 @@ class Native{
             return false;
         }
 
+        try{
+            self::$chunkCacheEncoder = FFI::cdef(
+                "uint64_t rx_chunk_encode_cached(uint64_t chunk, int32_t chunk_x, int32_t chunk_z, uint64_t revision, const char* extra, size_t extra_length, int32_t threshold, int32_t dimension);",
+                $path
+            );
+        }catch(FFIException){
+            // Older native builds still support full chunk packets.
+        }
+
         self::$ffi = $ffi;
         self::$error = null;
         return true;
+    }
+
+    /**
+     * @return (FFI&NativeMethods)|null
+     * @internal
+     */
+    public static function getChunkCacheEncoder() : ?FFI{
+        return self::$chunkCacheEncoder;
     }
 
     public static function isLoaded() : bool{
