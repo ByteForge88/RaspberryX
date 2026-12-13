@@ -195,6 +195,8 @@ use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\ServerStatsPacket;
 use raspberry\network\mcpe\protocol\SyncWorldClocksPacket;
+use raspberry\network\mcpe\protocol\ClientboundAttributeLayerSyncPacket;
+use raspberry\network\mcpe\protocol\TrimDataPacket;
 use raspberry\network\mcpe\protocol\TickingAreasLoadStatusPacket;
 use raspberry\network\mcpe\protocol\SetDifficultyPacket;
 use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
@@ -439,6 +441,7 @@ class Server{
     private ItemTranslator $itemTranslator;
 
     private CreativeContentPacket $creativeContent;
+    private TrimDataPacket $trimData;
 
     private CraftingManager $craftingManager;
 
@@ -526,6 +529,7 @@ class Server{
         $this->craftingData = $this->itemTranslator->buildCraftingData($this->craftingManager);
         $this->biomeDefinitions = BiomeDefinitionAdapter::createDefinitionList();
         $this->entityPropertySync = EntityPropertyAdapter::createSyncPackets();
+        $this->trimData = TrimDataPacket::vanilla();
 
         $this->worldManager = new WorldManager(
             Path::join($this->dataPath, "worlds"),
@@ -755,6 +759,10 @@ class Server{
 
     public function getItemTranslator() : ItemTranslator{
         return $this->itemTranslator;
+    }
+
+    public function getTrimData() : TrimDataPacket{
+        return $this->trimData;
     }
 
     public function getCreativeContent() : CreativeContentPacket{
@@ -1410,6 +1418,8 @@ class Server{
             SetTimePacket::class,
             ServerStatsPacket::class,
             SyncWorldClocksPacket::class,
+            ClientboundAttributeLayerSyncPacket::class,
+            TrimDataPacket::class,
             TickingAreasLoadStatusPacket::class,
             SetDifficultyPacket::class,
             SetDefaultGameTypePacket::class,

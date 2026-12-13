@@ -106,6 +106,8 @@ use raspberry\network\mcpe\protocol\PlayerUpdateEntityOverridesPacket;
 use raspberry\network\mcpe\protocol\PlayerSkinPacket;
 use raspberry\network\mcpe\protocol\ServerStatsPacket;
 use raspberry\network\mcpe\protocol\SyncWorldClocksPacket;
+use raspberry\network\mcpe\protocol\ClientboundAttributeLayerSyncPacket;
+use raspberry\network\mcpe\protocol\TrimDataPacket;
 use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
@@ -158,6 +160,9 @@ use raspberry\network\mcpe\protocol\types\MovementEffectType;
 use raspberry\network\mcpe\protocol\types\PrimitiveShape;
 use raspberry\network\mcpe\protocol\types\PrimitiveShapeType;
 use raspberry\network\mcpe\protocol\types\WorldClock;
+use raspberry\network\mcpe\protocol\types\EnvironmentAttribute;
+use raspberry\network\mcpe\protocol\types\EnvironmentAttributeLayer;
+use raspberry\network\mcpe\protocol\types\EnvironmentAttributeLayerSettings;
 use raspberry\network\mcpe\protocol\types\WorldClockMarker;
 use raspberry\network\mcpe\protocol\types\WorldClockOperation;
 use raspberry\network\mcpe\protocol\types\WorldClockState;
@@ -195,6 +200,7 @@ use function cos;
 use function count;
 use function deg2rad;
 use function floor;
+use function in_array;
 use function is_bool;
 use function is_finite;
 use function is_int;
@@ -1202,6 +1208,40 @@ class Player extends Human implements CommandSender{
         }
 
         $this->session->sendDataPacket(new ServerStatsPacket($this->getServer()->getTickTime(), (float) $latency));
+        return true;
+    }
+
+    public function sendTrimData(TrimDataPacket $data) : bool{
+        if(!$this->spawned || !$this->isOnline()){
+            return false;
+        }
+
+        $this->session->sendDataPacket($data);
+        return true;
+    }
+
+    public function sendEnvironmentAttributeLayers(EnvironmentAttributeLayer ...$layers) : bool{
+        return $this->sendAttributeLayerPacket(ClientboundAttributeLayerSyncPacket::updateLayers(...$layers));
+    }
+
+    public function setEnvironmentAttributeLayerSettings(string $layerName, Dimension $dimension, EnvironmentAttributeLayerSettings $settings) : bool{
+        return $this->sendAttributeLayerPacket(ClientboundAttributeLayerSyncPacket::updateSettings($layerName, $dimension, $settings));
+    }
+
+    public function setEnvironmentAttributes(string $layerName, Dimension $dimension, EnvironmentAttribute ...$attributes) : bool{
+        return $this->sendAttributeLayerPacket(ClientboundAttributeLayerSyncPacket::updateEnvironment($layerName, $dimension, ...$attributes));
+    }
+
+    public function removeEnvironmentAttributes(string $layerName, Dimension $dimension, string ...$attributeNames) : bool{
+        return $this->sendAttributeLayerPacket(ClientboundAttributeLayerSyncPacket::removeEnvironment($layerName, $dimension, ...$attributeNames));
+    }
+
+    private function sendAttributeLayerPacket(ClientboundAttributeLayerSyncPacket $packet) : bool{
+        if(!$this->spawned || !$this->isOnline()){
+            return false;
+        }
+
+        $this->session->sendDataPacket($packet);
         return true;
     }
 

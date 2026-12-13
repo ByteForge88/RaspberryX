@@ -382,6 +382,16 @@ Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's
 
 Call `Player::sendServerStats()` to send the latest tick processing time and packet round-trip time in milliseconds. It returns `false` while a latency measurement is unavailable.
 
+## Armor trim registry
+
+The vanilla pattern and material registry is sent before crafting recipes on join. Use `Server::getTrimData()` to read it. Call `Player::sendTrimData($data)` to replace it for a connected player. A `TrimDataPacket` takes pattern pairs of item identifier and pattern ID, and material triples of material ID, text color and item identifier. Custom entries also need matching client assets and server recipes.
+
+## Environment attribute layers
+
+Call `Player::sendEnvironmentAttributeLayers($layer)` with an `EnvironmentAttributeLayer` for a dimension. Use `setEnvironmentAttributeLayerSettings($name, $dimension, $settings)` to change its priority, blend weight, enabled state or transition pause state. Use `setEnvironmentAttributes($name, $dimension, $attribute)` or `removeEnvironmentAttributes($name, $dimension, $attributeName)` to change its contents.
+
+Use an `EnvironmentAttributeValue` for a boolean, float, list of four RGBA channels or string. An `EnvironmentAttribute` can also take an `EnvironmentAttributeTransition` with a starting value, duration in ticks and world clock name. These types are in `raspberry\network\mcpe\protocol\types`. Choose attribute and noise names known to the client's content. Layers affect the recipient's client and can be sent again on reconnect.
+
 ## World clocks
 
 RaspberryX registers the Overworld clock and its standard time markers when the player joins. The clock follows world time and the daylight-cycle rule. Use `World::getWorldClockState()` to read the current state.

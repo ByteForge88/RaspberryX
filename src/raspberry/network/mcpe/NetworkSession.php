@@ -228,6 +228,7 @@ use function ceil;
 use function count;
 use function hrtime;
 use function intdiv;
+use function is_bool;
 use function is_finite;
 use function is_float;
 use function json_encode;
@@ -1036,7 +1037,11 @@ class NetworkSession{
             case ProtocolPacketIds::CLIENTBOUND_TEXTURE_SHIFT_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only texture shift packet");
 
+            case ProtocolPacketIds::TRIM_DATA_PACKET:
+                throw new UnexpectedValueException("Client sent TrimDataPacket");
+
             case ProtocolPacketIds::TICKING_AREAS_LOAD_STATUS_PACKET:
+            case ProtocolPacketIds::CLIENTBOUND_ATTRIBUTE_LAYER_SYNC_PACKET:
             case ProtocolPacketIds::SYNC_WORLD_CLOCKS_PACKET:
             case ProtocolPacketIds::SERVER_STATS_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only world status packet");
@@ -2930,6 +2935,7 @@ class NetworkSession{
             $this->sendHealth();
             $this->sendOwnMetadata();
             $this->sendSpawnPositions();
+            $this->sendDataPacket($this->server->getTrimData());
             $this->inventoryManager?->sendAll();
             $this->sendDataPackets([$status, $this->server->getCreativeContent(), $this->server->getCraftingData()]);
             $this->player?->getRecipeBook()->sendAll();

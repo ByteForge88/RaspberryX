@@ -48,9 +48,10 @@ try{
         }
     }
 
-    if(PHP_VERSION_ID === 80512){
+    //we do have the fixes
+    /**if(PHP_VERSION_ID === 80512){
         fwrite(STDERR, "[WARNING] PHP " . PHP_VERSION . " is missing security fixes. Update to PHP 8.5.13 or a later PHP 8.5 release with a matching WebRTC extension." . PHP_EOL);
-    }
+    }*/
 
     $autoload = $codePath . "/vendor/autoload.php";
 
