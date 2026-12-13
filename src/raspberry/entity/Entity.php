@@ -12,6 +12,7 @@ use raspberry\nbt\tag\CompoundTag;
 use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\AnimateEntityPacket;
+use raspberry\network\mcpe\protocol\MotionPredictionHintsPacket;
 
 use raspberry\player\Player;
 
@@ -134,6 +135,26 @@ abstract class Entity{
         $packet->controller = $controller;
         $packet->blendOutTime = $blendOutTime;
         $packet->actorRuntimeIds = [$this->id];
+
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+
+        if($this instanceof Player && $this->isSpawned()){
+            $this->getNetworkSession()->sendDataPacket($packet);
+        }
+    }
+
+    public function broadcastMotionPredictionHint(Vector3 $motion, bool $onGround) : void{
+        if(!is_finite($motion->x) || !is_finite($motion->y) || !is_finite($motion->z)){
+            throw new InvalidArgumentException("Motion prediction values must be finite");
+        }
+
+        if($this->closed){
+            return;
+        }
+
+        $packet = new MotionPredictionHintsPacket($this->id, $motion->x, $motion->y, $motion->z, $onGround);
 
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->sendDataPacket($packet);

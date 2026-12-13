@@ -15,6 +15,7 @@ use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\Egg;
 use raspberry\entity\projectile\EnderPearl;
 use raspberry\entity\projectile\ExperienceBottle;
+use raspberry\entity\projectile\FireworkRocket;
 use raspberry\entity\projectile\FishingHook;
 use raspberry\entity\projectile\Projectile;
 use raspberry\entity\projectile\Snowball;
@@ -42,6 +43,7 @@ use raspberry\network\mcpe\protocol\CompletedUsingItemPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
+use raspberry\network\mcpe\protocol\types\MovementEffectType;
 
 use raspberry\world\Chunk;
 use raspberry\world\biome\ClimateVariant;
@@ -312,7 +314,7 @@ class ItemUser{
 
         $armorSlot = ArmorInventory::getSlotFor($id);
 
-        if($simulationTick && ($armorSlot !== null || $ticks !== null || $id === ItemIds::CROSSBOW || $id === ItemIds::CARROT_ON_A_STICK || $id === ItemIds::EMPTY_MAP)){
+        if($simulationTick && ($armorSlot !== null || $ticks !== null || $id === ItemIds::CROSSBOW || $id === ItemIds::CARROT_ON_A_STICK || $id === ItemIds::EMPTY_MAP || $id === ItemIds::FIREWORK_ROCKET)){
             return;
         }
 
@@ -341,6 +343,11 @@ class ItemUser{
 
         if($id === ItemIds::SNOWBALL || Egg::getVariant($id) !== null || $id === ItemIds::ENDER_PEARL || $id === ItemIds::EXPERIENCE_BOTTLE){
             $this->throwItem($held);
+            return;
+        }
+
+        if($id === ItemIds::FIREWORK_ROCKET){
+            $this->useFirework($held);
             return;
         }
 
@@ -672,6 +679,30 @@ class ItemUser{
         }
     }
 
+    private function useFirework(Item $held) : void{
+        $player = $this->player;
+        $inventory = $player->getInventory();
+
+        if(!$player->isGliding() || !$held->equals($inventory->getItemInHand())){
+            return;
+        }
+
+        $rocket = new FireworkRocket(
+            $player->getWorld(), $player->getPosition(), $player, $held, $player->getYaw(), $player->getPitch(), spawn: false, attached: true
+        );
+
+        if(!$this->launchThrownItem($rocket)){
+            return;
+        }
+
+        if(!$player->getGameMode()->hasInstantBuild()){
+            $inventory->setItemInHand($held->getCount() > 1 ? (clone $held)->setCount($held->getCount() - 1) : Item::air());
+        }
+
+        $player->sendMovementEffect(MovementEffectType::GLIDE_BOOST, $rocket->getLifetime());
+        $this->playSound(LevelSoundEvent::LAUNCH);
+    }
+
     private function useFishingRod(Item $held) : void{
         $player = $this->player;
         $hook = $player->fishingHook;
@@ -862,7 +893,7 @@ class ItemUser{
         $this->playSound(LevelSoundEvent::ITEM_TRIDENT_THROW);
     }
 
-    private function launchThrownItem(Projectile|ThrownPotion $projectile) : bool{
+    private function launchThrownItem(Projectile|ThrownPotion|FireworkRocket $projectile) : bool{
         $player = $this->player;
         $inventory = $player->getInventory();
         $slot = $inventory->getHeldSlot();
@@ -870,6 +901,7 @@ class ItemUser{
         $mode = $player->getGameMode();
 
         if(ProjectileLaunchEvent::canLaunch($projectile) && $player->getGameMode() === $mode &&
+            (!$projectile instanceof FireworkRocket || $player->isGliding()) &&
             $slot === $inventory->getHeldSlot() && $held->equals($inventory->getItemInHand()) && $projectile->spawn()){
             return true;
         }

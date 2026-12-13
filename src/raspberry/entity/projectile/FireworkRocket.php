@@ -48,9 +48,9 @@ final class FireworkRocket extends Entity{
 
     private int $stars;
 
-    public function __construct(World $world, Vector3 $position, private Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true){
+    public function __construct(World $world, Vector3 $position, private Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true, private bool $attached = false){
         $this->direction = Projectile::aimFromRotation($yaw, $pitch, 1.0, 0.0);
-        $this->motion = Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
+        $this->motion = $attached ? Vector3::zero() : Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
 
         try{
             $tag = $item->getExtraTags()->getCompoundTag("Fireworks");
@@ -80,6 +80,10 @@ final class FireworkRocket extends Entity{
         return $this->shooter;
     }
 
+    public function getLifetime() : int{
+        return $this->lifetime;
+    }
+
     public function getWidth() : float{
         return 0.25;
     }
@@ -97,13 +101,28 @@ final class FireworkRocket extends Entity{
         $metadata->setFloat(EntityMetadata::KEY_WIDTH, $this->getWidth());
         $metadata->setFloat(EntityMetadata::KEY_HEIGHT, $this->getHeight());
         $metadata->setCompoundTag(EntityMetadata::KEY_DISPLAY_FIREWORK, $this->fireworks);
-        $metadata->setVector3(EntityMetadata::KEY_FIREWORK_DIRECTION, $this->direction->x, $this->direction->y, $this->direction->z);
+        if($this->attached){
+            $metadata->setLong(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->shooter->getId());
+        }else{
+            $metadata->setVector3(EntityMetadata::KEY_FIREWORK_DIRECTION, $this->direction->x, $this->direction->y, $this->direction->z);
+        }
         return $metadata;
     }
 
     public function tick(int $currentTick) : void{
         if($this->closed){
             return;
+        }
+
+        if($this->attached){
+            $owner = $this->shooter;
+
+            if($owner->isClosed() || $owner->isDead() || $owner->getWorld() !== $this->world){
+                $this->close();
+                return;
+            }
+
+            $this->move($owner->getPosition(), -$owner->getYaw(), -$owner->getPitch());
         }
 
         if(++$this->age > $this->lifetime){
@@ -117,6 +136,10 @@ final class FireworkRocket extends Entity{
 
         if($this->age === 1 || $currentTick % 20 === 0){
             $this->updateViewers();
+        }
+
+        if($this->attached){
+            return;
         }
 
         $direction = $this->direction;

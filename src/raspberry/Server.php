@@ -144,6 +144,8 @@ use raspberry\network\mcpe\protocol\UpdateBlockSyncedPacket;
 use raspberry\network\mcpe\protocol\UpdateSubChunkBlocksPacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\AddActorPacket;
+use raspberry\network\mcpe\protocol\MotionPredictionHintsPacket;
+use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
@@ -1348,6 +1350,8 @@ class Server{
             MobEffectPacket::class,
             AddActorPacket::class,
             SetActorMotionPacket::class,
+            MotionPredictionHintsPacket::class,
+            MovementEffectPacket::class,
             SetTimePacket::class,
             SetDifficultyPacket::class,
             SetDefaultGameTypePacket::class,

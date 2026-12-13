@@ -369,6 +369,10 @@ class NetworkSession{
         return $this->lastInputTick;
     }
 
+    public function isGliding() : bool{
+        return $this->gliding;
+    }
+
     public function getServer() : Server{
         return $this->server;
     }
@@ -1819,6 +1823,7 @@ class NetworkSession{
 
         $this->sendDataPacket(RespawnPacket::create($eyes->x, $eyes->y, $eyes->z, RespawnPacket::STATE_READY_TO_SPAWN, $player->getId()));
         $this->lastMovementSpeed = null;
+        $this->gliding = false;
         $this->sendAttributes();
         $this->sendAbilities();
         $this->sendHealth();

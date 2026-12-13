@@ -486,6 +486,14 @@ Call `Player::setCommandsEnabled(false)` to disable slash commands for that clie
 
 Use `Player::getGraphicsMode()` and `getFilterProfanity()` to read client preferences. The graphics modes are in `raspberry\player\GraphicsMode`. A missing preference is `null`. `PlayerClientOptionsChangeEvent` exposes the previous and current values when the client reports a change. The profanity preference describes the client's settings.
 
+## Movement effects
+
+Use `Player::isGliding()` to check whether a player is gliding with a usable elytra. Use `Player::sendMovementEffect(MovementEffectType::GLIDE_BOOST, $ticks)` to send a client movement effect for the given number of game ticks. The effect cases are in `raspberry\network\mcpe\protocol\types\MovementEffectType`.
+
+Using a firework while gliding sends a boost for the rocket's lifetime. Plugins can cancel the launch through `ProjectileLaunchEvent`.
+
+Use `Entity::broadcastMotionPredictionHint($motion, $onGround)` to send velocity and ground contact to the entity's viewers and its own client for player entities. This only sends a client prediction hint. Use `setMotion()` to change the entity's velocity.
+
 ## Achievements and emotes
 
 Use `raspberry\player\Achievements` for RaspberryX achievement IDs. `Player::awardAchievement(Achievements::MINE_WOOD)` checks prerequisites and records the unlock. `Player::hasAchievement($id)` and `Player::getAchievements()` read saved progress.

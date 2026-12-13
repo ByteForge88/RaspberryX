@@ -97,6 +97,7 @@ use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\MobEffectPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
+use raspberry\network\mcpe\protocol\MovementEffectPacket;
 use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\TextPacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
@@ -135,6 +136,7 @@ use raspberry\network\mcpe\protocol\types\CameraSpline;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
+use raspberry\network\mcpe\protocol\types\MovementEffectType;
 use raspberry\network\mcpe\protocol\types\PrimitiveShape;
 use raspberry\network\mcpe\protocol\types\PrimitiveShapeType;
 
@@ -2233,6 +2235,26 @@ class Player extends Human implements CommandSender{
 
         if($this->spawned){
             $this->session->sendDataPacket(SetActorMotionPacket::create($this->id, $motion->x, $motion->y, $motion->z, $this->session->getLastInputTick()));
+        }
+    }
+
+    public function isGliding() : bool{
+        if(!$this->spawned || $this->dead || !$this->session->isGliding()){
+            return false;
+        }
+
+        $elytra = $this->armorInventory->getChestplate();
+
+        return $elytra->getId() === ItemIds::ELYTRA && $elytra->getDamage() < $elytra->getMaxDurability() - 1;
+    }
+
+    public function sendMovementEffect(MovementEffectType $effect, int $duration) : void{
+        if($duration < 0 || $duration > 0x7fffffff){
+            throw new InvalidArgumentException("Movement effect duration is outside the range for ticks");
+        }
+
+        if($this->spawned){
+            $this->session->sendDataPacket(new MovementEffectPacket($this->id, $effect, $duration, $this->session->getLastInputTick()));
         }
     }
 
