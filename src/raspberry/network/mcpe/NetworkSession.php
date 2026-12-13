@@ -97,6 +97,7 @@ use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\AnvilDamagePacket;
 use raspberry\network\mcpe\protocol\BossEventPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
+use raspberry\network\mcpe\protocol\ServerboundDataDrivenScreenClosedPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\DeathInfoPacket;
 use raspberry\network\mcpe\protocol\MovePlayerPacket;
@@ -700,6 +701,17 @@ class NetworkSession{
                     $this->player->getForms()->handleResponse($this->decode($buffer, ModalFormResponsePacket::class));
                 }
                 return;
+
+            case ProtocolPacketIds::SERVERBOUND_DATA_DRIVEN_SCREEN_CLOSED_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $this->player->getForms()->handleDataDrivenScreenClosed($this->decode($buffer, ServerboundDataDrivenScreenClosedPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::CLIENTBOUND_DATA_DRIVEN_UI_SHOW_SCREEN_PACKET:
+            case ProtocolPacketIds::CLIENTBOUND_DATA_DRIVEN_UI_CLOSE_SCREEN_PACKET:
+            case ProtocolPacketIds::CLIENTBOUND_DATA_DRIVEN_UI_RELOAD_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only data-driven UI packet");
 
             case ProtocolPacketIds::SERVER_SETTINGS_REQUEST_PACKET:
                 if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){

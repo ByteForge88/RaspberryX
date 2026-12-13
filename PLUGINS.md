@@ -436,6 +436,10 @@ Call `Player::closeForms()` to return the player to the HUD from server forms. E
 
 Call `Player::setServerSettingsForm($customForm, $callback)` to supply a settings tab for that player. Pass `null` to clear it. Call `sendForm()` once the player has joined.
 
+Use `Player::showDataDrivenScreen($screenId)` after the player joins to queue a screen already defined on the client. Keep the returned form ID to close that instance with `closeDataDrivenScreen($formId)`. Call `closeDataDrivenScreen()` to close all data-driven screens, or `reloadDataDrivenUI()` to request a client-side reload. To bind data already registered on the client, pass its instance ID as the second argument to `showDataDrivenScreen()`.
+
+Listen for `raspberry\event\player\PlayerDataDrivenScreenClosedEvent` for a tracked screen's result. Match `getFormId()` to your request and inspect `getReason()` for reasons such as `USER_BUSY` or `INVALID_FORM`. The event also fires for tracked screens closed through the plugin API. The DDUI scripting framework's reactive fields and callbacks require data-store support. [Microsoft's DDUI guide](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/intro-to-ddui?view=minecraft-bedrock-stable)
+
 | Task | API |
 | --- | --- |
 | Hide or reset HUD elements | `Player::setHudVisible(false, SetHudPacket::HOTBAR)`. Pass `true` to reset to client defaults. Omit the elements to affect the full HUD. |

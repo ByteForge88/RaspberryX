@@ -2972,6 +2972,24 @@ class Player extends Human implements CommandSender{
     }
 
     /**
+     * Queues a screen defined on the client and returns its session form ID.
+     */
+    public function showDataDrivenScreen(string $screenId, ?int $dataInstanceId = null) : ?int{
+        return $this->forms->showDataDrivenScreen($screenId, $dataInstanceId);
+    }
+
+    /**
+     * Closes one data-driven screen by form ID. Pass null to close all data-driven screens.
+     */
+    public function closeDataDrivenScreen(?int $formId = null) : bool{
+        return $this->forms->closeDataDrivenScreen($formId);
+    }
+
+    public function reloadDataDrivenUI() : bool{
+        return $this->forms->reloadDataDrivenUI();
+    }
+
+    /**
      * Opens dialogue for an NPC in a chunk the player can see.
      */
     public function showNpcDialogue(Npc $npc) : bool{

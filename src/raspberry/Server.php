@@ -64,6 +64,10 @@ use raspberry\network\mcpe\protocol\NpcDialoguePacket;
 use raspberry\network\mcpe\protocol\NpcRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIShowScreenPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataDrivenUICloseScreenPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIReloadPacket;
+use raspberry\network\mcpe\protocol\ServerboundDataDrivenScreenClosedPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
@@ -1267,6 +1271,10 @@ class Server{
             NpcRequestPacket::class,
             ModalFormResponsePacket::class,
             ClientboundCloseFormPacket::class,
+            ClientboundDataDrivenUIShowScreenPacket::class,
+            ClientboundDataDrivenUICloseScreenPacket::class,
+            ClientboundDataDrivenUIReloadPacket::class,
+            ServerboundDataDrivenScreenClosedPacket::class,
             ServerSettingsRequestPacket::class,
             ServerSettingsResponsePacket::class,
             SetHudPacket::class,

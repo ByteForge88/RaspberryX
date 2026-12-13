@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace raspberry\form;
 
+use raspberry\event\player\PlayerDataDrivenScreenClosedEvent;
+
 use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataDrivenUICloseScreenPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIReloadPacket;
+use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIShowScreenPacket;
 use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
+use raspberry\network\mcpe\protocol\ServerboundDataDrivenScreenClosedPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsResponsePacket;
+use raspberry\network\mcpe\protocol\types\DataDrivenScreenClosedReason;
 
 use raspberry\player\Player;
 
@@ -18,11 +25,17 @@ use LogicException;
 use Throwable;
 
 use function json_decode;
+use function strlen;
 
 class FormSession{
 
     /** @var array<int, array{Form, Closure}> */
     private array $pending = [];
+
+    /**
+     * @var array<int, string>
+     */
+    private array $dataDrivenScreens = [];
 
     private int $nextFormId = 0;
 
@@ -55,6 +68,75 @@ class FormSession{
         $this->pending[$id] = [$form, $onResponse];
         $this->player->getNetworkSession()->sendDataPacket(ModalFormRequestPacket::create($id, $json));
         return $id;
+    }
+
+    public function showDataDrivenScreen(string $screenId, ?int $dataInstanceId) : ?int{
+        if(!$this->player->isSpawned() || !$this->player->isOnline()){
+            return null;
+        }
+
+        if($screenId === "" || strlen($screenId) > ClientboundDataDrivenUIShowScreenPacket::MAX_SCREEN_ID_LENGTH){
+            throw new InvalidArgumentException("Invalid data-driven screen ID");
+        }
+
+        if($dataInstanceId !== null && ($dataInstanceId < 0 || $dataInstanceId > 0xffffffff)){
+            throw new InvalidArgumentException("Data-driven screen data instance ID must be an unsigned 32-bit integer");
+        }
+
+        $formId = $this->allocateId();
+        $this->dataDrivenScreens[$formId] = $screenId;
+        $this->player->getNetworkSession()->sendDataPacket(new ClientboundDataDrivenUIShowScreenPacket($screenId, $formId, $dataInstanceId));
+        return $formId;
+    }
+
+    public function closeDataDrivenScreen(?int $formId) : bool{
+        if(!$this->player->isSpawned() || !$this->player->isOnline()){
+            return false;
+        }
+
+        if($formId === null){
+            $closed = $this->dataDrivenScreens;
+            $this->dataDrivenScreens = [];
+            $reason = DataDrivenScreenClosedReason::PROGRAMMATIC_CLOSE_ALL;
+        }elseif(isset($this->dataDrivenScreens[$formId])){
+            $closed = [$formId => $this->dataDrivenScreens[$formId]];
+            unset($this->dataDrivenScreens[$formId]);
+            $reason = DataDrivenScreenClosedReason::PROGRAMMATIC_CLOSE;
+        }else{
+            return false;
+        }
+
+        $this->player->getNetworkSession()->sendDataPacket(new ClientboundDataDrivenUICloseScreenPacket($formId));
+
+        foreach($closed as $id => $screenId){
+            new PlayerDataDrivenScreenClosedEvent($this->player, $id, $screenId, $reason)->call();
+        }
+
+        return true;
+    }
+
+    public function reloadDataDrivenUI() : bool{
+        if(!$this->player->isSpawned() || !$this->player->isOnline()){
+            return false;
+        }
+
+        $this->player->getNetworkSession()->sendDataPacket(new ClientboundDataDrivenUIReloadPacket());
+        return true;
+    }
+
+    /**
+     * @internal
+     */
+    public function handleDataDrivenScreenClosed(ServerboundDataDrivenScreenClosedPacket $packet) : void{
+        $screenId = $this->dataDrivenScreens[$packet->formId] ?? null;
+        $reason = DataDrivenScreenClosedReason::tryFrom($packet->closeReason);
+
+        if($screenId === null || $reason === null){
+            return;
+        }
+
+        unset($this->dataDrivenScreens[$packet->formId]);
+        new PlayerDataDrivenScreenClosedEvent($this->player, $packet->formId, $screenId, $reason)->call();
     }
 
     /**
@@ -157,6 +239,7 @@ class FormSession{
      */
     public function clear() : void{
         $this->pending = [];
+        $this->dataDrivenScreens = [];
         $this->settings = null;
         $this->settingsId = null;
         $this->settingsRequested = false;
@@ -176,7 +259,7 @@ class FormSession{
     private function allocateId() : int{
         do{
             $this->nextFormId = ($this->nextFormId + 1) & 0xffffffff;
-        }while($this->nextFormId === $this->settingsId || isset($this->pending[$this->nextFormId]));
+        }while($this->nextFormId === $this->settingsId || isset($this->pending[$this->nextFormId]) || isset($this->dataDrivenScreens[$this->nextFormId]));
 
         return $this->nextFormId;
     }
