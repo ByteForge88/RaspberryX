@@ -17,7 +17,7 @@ use function count;
 use function is_string;
 use function trim;
 
-class Npc extends Entity{
+class NPC extends Entity{
 
     private string $nameTag;
 

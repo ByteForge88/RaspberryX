@@ -16,7 +16,7 @@ use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\LeashKnot;
-use raspberry\entity\object\Npc;
+use raspberry\entity\object\NPC;
 use raspberry\entity\object\Minecart;
 use raspberry\entity\object\Painting;
 use raspberry\entity\effect\Effect;
@@ -1197,6 +1197,18 @@ class Player extends Human implements CommandSender{
      */
     public function getAppliedResourcePacks() : array{
         return $this->session->getAppliedResourcePacks();
+    }
+
+    public function getCurrentStructureFeature() : ?string{
+        return $this->session->getCurrentStructureFeature();
+    }
+
+    public function setCurrentStructureFeature(?string $featureId) : bool{
+        return $this->session->setCurrentStructureFeature($featureId);
+    }
+
+    public function sendTickingAreasLoadStatus(bool $waitingForPreload) : bool{
+        return $this->session->sendTickingAreasLoadStatus($waitingForPreload);
     }
 
     public function setSkin(Skin $skin) : void{
@@ -3029,12 +3041,12 @@ class Player extends Human implements CommandSender{
     /**
      * Opens dialogue for an NPC in a chunk the player can see.
      */
-    public function showNpcDialogue(Npc $npc) : bool{
-        return $this->session->showNpcDialogue($npc);
+    public function showNPCDialogue(NPC $npc) : bool{
+        return $this->session->showNPCDialogue($npc);
     }
 
-    public function closeNpcDialogue() : void{
-        $this->session->closeNpcDialogue();
+    public function closeNPCDialogue() : void{
+        $this->session->closeNPCDialogue();
     }
 
     /**

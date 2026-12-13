@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace raspberry\event\player;
 
-use raspberry\entity\object\Npc;
+use raspberry\entity\object\NPC;
 use raspberry\player\Player;
 
-class PlayerNpcDialogueResponseEvent extends PlayerEvent{
+class PlayerNPCDialogueResponseEvent extends PlayerEvent{
 
-    private Npc $npc;
+    private NPC $npc;
 
     private ?int $buttonIndex;
 
-    public function __construct(Player $player, Npc $npc, ?int $buttonIndex){
+    public function __construct(Player $player, NPC $npc, ?int $buttonIndex){
         $this->npc = $npc;
         $this->buttonIndex = $buttonIndex;
 
         $this->player = $player;
     }
 
-    public function getNpc() : Npc{
+    public function getNPC() : NPC{
         return $this->npc;
     }
 

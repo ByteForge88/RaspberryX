@@ -30,8 +30,8 @@ use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\ItemStackRequestPacket;
 use raspberry\network\mcpe\protocol\InventoryTransactionPacket;
-use raspberry\network\mcpe\protocol\NpcDialoguePacket;
-use raspberry\network\mcpe\protocol\NpcRequestPacket;
+use raspberry\network\mcpe\protocol\NPCDialoguePacket;
+use raspberry\network\mcpe\protocol\NPCRequestPacket;
 use raspberry\network\mcpe\protocol\PositionTrackingDBClientRequestPacket;
 use raspberry\network\mcpe\protocol\AddActorPacket;
 use raspberry\network\mcpe\protocol\AnimatePacket;
@@ -75,6 +75,8 @@ use raspberry\network\mcpe\protocol\ServerboundLoadingScreenPacket;
 use raspberry\network\mcpe\protocol\ServerboundStonecutterSetRecipePacket;
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
+use raspberry\network\mcpe\protocol\CurrentStructureFeaturePacket;
+use raspberry\network\mcpe\protocol\TickingAreasLoadStatusPacket;
 use raspberry\network\mcpe\protocol\VoxelShapesPacket;
 use raspberry\network\mcpe\protocol\AddPlayerPacket;
 use raspberry\network\mcpe\protocol\MoveActorAbsolutePacket;
@@ -153,7 +155,7 @@ use raspberry\entity\object\AreaEffectCloud;
 use raspberry\entity\object\Boat;
 use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\LeashKnot;
-use raspberry\entity\object\Npc;
+use raspberry\entity\object\NPC;
 use raspberry\entity\object\Minecart;
 use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\object\FallingBlock;
@@ -182,7 +184,7 @@ use raspberry\event\player\PlayerInteractEntityEvent;
 use raspberry\event\player\PlayerItemHeldEvent;
 use raspberry\event\player\PlayerLoginEvent;
 use raspberry\event\player\PlayerMoveEvent;
-use raspberry\event\player\PlayerNpcDialogueResponseEvent;
+use raspberry\event\player\PlayerNPCDialogueResponseEvent;
 use raspberry\event\player\PlayerPreLoginEvent;
 use raspberry\event\player\PlayerScriptMessageEvent;
 use raspberry\event\player\PlayerToggleGlideEvent;
@@ -225,6 +227,7 @@ use function count;
 use function hrtime;
 use function intdiv;
 use function is_finite;
+use function is_float;
 use function json_encode;
 use function ltrim;
 use function is_string;
@@ -329,7 +332,7 @@ class NetworkSession{
     /** whether the client has its inventory screen open */
     private bool $inventoryOpen = false;
 
-    private ?Npc $npcDialogue = null;
+    private ?NPC $npcDialogue = null;
 
     private int $npcDialogueId = 0;
 
@@ -358,6 +361,8 @@ class NetworkSession{
 
     /** the dimension the client is in */
     private Dimension $dimension = Dimension::OVERWORLD;
+
+    private ?string $currentStructureFeature = null;
 
     /** goes up with every dimension change, the client names it when its loading screen ends */
     private int $loadingScreenId = 0;
@@ -641,7 +646,7 @@ class NetworkSession{
 
             case ProtocolPacketIds::NPC_REQUEST_PACKET:
                 if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME && $this->npcDialogue !== null){
-                    $this->handleNpcRequest($this->decode($buffer, NpcRequestPacket::class));
+                    $this->handleNPCRequest($this->decode($buffer, NPCRequestPacket::class));
                 }
                 return;
 
@@ -1030,6 +1035,10 @@ class NetworkSession{
 
             case ProtocolPacketIds::CLIENTBOUND_TEXTURE_SHIFT_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only texture shift packet");
+
+            case ProtocolPacketIds::CURRENT_STRUCTURE_FEATURE_PACKET:
+            case ProtocolPacketIds::TICKING_AREAS_LOAD_STATUS_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only world status packet");
 
             case ProtocolPacketIds::SET_HEALTH_PACKET:
                 throw new UnexpectedValueException("Client sent SetHealthPacket");
@@ -1586,7 +1595,7 @@ class NetworkSession{
         }
 
         if($entity instanceof LightningBolt || $entity instanceof FallingBlock || $entity instanceof PrimedTNT || $entity instanceof Projectile ||
-            $entity instanceof FireworkRocket || $entity instanceof ExperienceOrb || $entity instanceof Npc){
+            $entity instanceof FireworkRocket || $entity instanceof ExperienceOrb || $entity instanceof NPC){
             $this->spawnBlockActor($entity);
             return;
         }
@@ -1710,9 +1719,9 @@ class NetworkSession{
     /**
      * Actors that carry their own metadata.
      */
-    private function spawnBlockActor(LightningBolt|FallingBlock|PrimedTNT|Projectile|FireworkRocket|ExperienceOrb|Npc $entity) : void{
+    private function spawnBlockActor(LightningBolt|FallingBlock|PrimedTNT|Projectile|FireworkRocket|ExperienceOrb|NPC $entity) : void{
         $position = $entity->getPosition();
-        $motion = $entity instanceof Npc ? Vector3::zero() : $entity->getMotion();
+        $motion = $entity instanceof NPC ? Vector3::zero() : $entity->getMotion();
 
         $packet = new AddActorPacket();
         $packet->actorRuntimeId = $entity->getId();
@@ -1817,7 +1826,7 @@ class NetworkSession{
 
     public function despawnEntity(Entity $entity) : void{
         if($this->npcDialogue === $entity){
-            $this->closeNpcDialogue();
+            $this->closeNPCDialogue();
         }
 
         $this->sendDataPacket(RemoveActorPacket::create($entity->getId()));
@@ -1847,8 +1856,35 @@ class NetworkSession{
         $this->sendDataPacket(ActorEventPacket::create($entity->getId(), $event, $data));
     }
 
+    public function getCurrentStructureFeature() : ?string{
+        return $this->currentStructureFeature;
+    }
+
+    public function setCurrentStructureFeature(?string $featureId) : bool{
+        if($featureId === ""){
+            $featureId = null;
+        }
+
+        if($this->state !== self::STATE_IN_GAME || $this->currentStructureFeature === $featureId){
+            return false;
+        }
+
+        $this->currentStructureFeature = $featureId;
+        $this->sendDataPacket(new CurrentStructureFeaturePacket($featureId ?? ""));
+        return true;
+    }
+
+    public function sendTickingAreasLoadStatus(bool $waitingForPreload) : bool{
+        if($this->state < self::STATE_SPAWNING || $this->state > self::STATE_IN_GAME || $this->player === null){
+            return false;
+        }
+
+        $this->sendDataPacket(new TickingAreasLoadStatusPacket($waitingForPreload));
+        return true;
+    }
+
     public function onTeleport(bool $worldChanged) : void{
-        $this->closeNpcDialogue();
+        $this->closeNPCDialogue();
 
         if($worldChanged){
             $this->inventoryManager?->closeVirtualContainer();
@@ -1861,6 +1897,7 @@ class NetworkSession{
                 $this->sendDataPacket(SetTimePacket::create($this->player->getWorld()->getTime()));
             }
 
+            $this->setCurrentStructureFeature(null);
             $this->sendSpawnPositions();
             $this->sendOwnMetadata();
 
@@ -1994,7 +2031,7 @@ class NetworkSession{
             return;
         }
 
-        $this->closeNpcDialogue();
+        $this->closeNPCDialogue();
         $this->inventoryManager?->closeVirtualContainer();
         [, $spawn] = $player->getSpawnLocation();
 
@@ -2164,7 +2201,7 @@ class NetworkSession{
         $offhand->setItem(0, $held);
     }
 
-    public function showNpcDialogue(Npc $npc) : bool{
+    public function showNPCDialogue(NPC $npc) : bool{
         $player = $this->player;
         $position = $npc->getPosition();
 
@@ -2186,23 +2223,23 @@ class NetworkSession{
         }
 
         $actions = json_encode($buttons, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
-        $this->closeNpcDialogue();
+        $this->closeNPCDialogue();
         $this->npcDialogue = $npc;
         $sceneName = "raspberryx_" . ++$this->npcDialogueId;
-        $this->sendDataPacket(new NpcDialoguePacket($npc->getId(), NpcDialoguePacket::OPEN, $npc->getDialogue(), $sceneName, $npc->getNameTag(), $actions));
+        $this->sendDataPacket(new NPCDialoguePacket($npc->getId(), NPCDialoguePacket::OPEN, $npc->getDialogue(), $sceneName, $npc->getNameTag(), $actions));
         return true;
     }
 
-    public function closeNpcDialogue() : void{
+    public function closeNPCDialogue() : void{
         $npc = $this->npcDialogue;
         $this->npcDialogue = null;
 
         if($npc !== null){
-            $this->sendDataPacket(new NpcDialoguePacket($npc->getId(), NpcDialoguePacket::CLOSE));
+            $this->sendDataPacket(new NPCDialoguePacket($npc->getId(), NPCDialoguePacket::CLOSE));
         }
     }
 
-    private function handleNpcRequest(NpcRequestPacket $packet) : void{
+    private function handleNPCRequest(NPCRequestPacket $packet) : void{
         $player = $this->player;
         $npc = $this->npcDialogue;
 
@@ -2212,17 +2249,17 @@ class NetworkSession{
             return;
         }
 
-        if($packet->requestType === NpcRequestPacket::EXECUTE_CLOSING_COMMANDS){
+        if($packet->requestType === NPCRequestPacket::EXECUTE_CLOSING_COMMANDS){
             $this->npcDialogue = null;
             $button = null;
-        }elseif($packet->requestType === NpcRequestPacket::EXECUTE_ACTION && isset($npc->getButtons()[$packet->actionIndex])){
+        }elseif($packet->requestType === NPCRequestPacket::EXECUTE_ACTION && isset($npc->getButtons()[$packet->actionIndex])){
             $button = $packet->actionIndex;
-            $this->closeNpcDialogue();
+            $this->closeNPCDialogue();
         }else{
             return;
         }
 
-        new PlayerNpcDialogueResponseEvent($player, $npc, $button)->call();
+        new PlayerNPCDialogueResponseEvent($player, $npc, $button)->call();
     }
 
     private function handleInteract(InteractPacket $packet) : void{
@@ -2235,8 +2272,8 @@ class NetworkSession{
         if($packet->action === InteractPacket::ACTION_OPEN_NPC){
             $target = $player->getWorld()->getEntity($packet->targetActorRuntimeId);
 
-            if($target instanceof Npc){
-                $this->interactWithNpc($player, $target);
+            if($target instanceof NPC){
+                $this->interactWithNPC($player, $target);
             }
 
             return;
@@ -2247,7 +2284,7 @@ class NetworkSession{
             $player->setInteractText(match(true){
                 $target instanceof Mob && $this->canInteractWith($player, $target) => $target->getLeashInteractText($player) ?? $target->getInteractText($player),
                 $target instanceof LeashKnot && $this->canInteractWith($player, $target) => "action.interact.unleash",
-                $target instanceof Npc && $this->canInteractWith($player, $target) => "action.interact.talk",
+                $target instanceof NPC && $this->canInteractWith($player, $target) => "action.interact.talk",
                 $target instanceof Vehicle => $target->getInteractText($player),
                 default => ""
             });
@@ -2396,8 +2433,8 @@ class NetworkSession{
 
         if($data->action === UseItemOnEntityData::ACTION_ATTACK){
             $player->attackEntity($target);
-        }elseif($data->action === UseItemOnEntityData::ACTION_INTERACT && $target instanceof Npc){
-            $this->interactWithNpc($player, $target);
+        }elseif($data->action === UseItemOnEntityData::ACTION_INTERACT && $target instanceof NPC){
+            $this->interactWithNPC($player, $target);
         }elseif($data->action === UseItemOnEntityData::ACTION_INTERACT && $target instanceof Vehicle){
             if($player->isDead() || !$player->getGameMode()->allowsInteraction() || $target->distanceToBox($player->getEyePosition()) > Mob::INTERACT_REACH){
                 return;
@@ -2426,7 +2463,7 @@ class NetworkSession{
         }
     }
 
-    private function interactWithNpc(Player $player, Npc $npc) : void{
+    private function interactWithNPC(Player $player, NPC $npc) : void{
         if($this->npcDialogue === $npc || !$this->canInteractWith($player, $npc) || !isset($npc->getViewers()[$player->getId()])){
             return;
         }
@@ -2435,11 +2472,11 @@ class NetworkSession{
         $event->call();
 
         if(!$event->isCancelled() && $this->npcDialogue !== $npc){
-            $this->showNpcDialogue($npc);
+            $this->showNPCDialogue($npc);
         }
     }
 
-    private function canInteractWith(Player $player, Mob|LeashKnot|Npc $target) : bool{
+    private function canInteractWith(Player $player, Mob|LeashKnot|NPC $target) : bool{
         return !$player->isDead() && !$target->isClosed() && (!$target instanceof Mob || $target->isAlive()) &&
             $player->getGameMode()->allowsInteraction() && $target->distanceToBox($player->getEyePosition()) <= Mob::INTERACT_REACH;
     }

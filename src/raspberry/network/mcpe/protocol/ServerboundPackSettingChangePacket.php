@@ -13,7 +13,9 @@ use LogicException;
 use UnexpectedValueException;
 
 use function count;
+use function is_bool;
 use function is_float;
+use function is_string;
 
 class ServerboundPackSettingChangePacket implements Packet{
 

@@ -376,6 +376,10 @@ Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's
 
 ## Player connection status
 
+`Player::setCurrentStructureFeature($featureId)` tells one client which structure the player is in. Call it when your plugin detects entry or exit. Pass `null` on exit and use `getCurrentStructureFeature()` to read the last value. Changing worlds clears the feature.
+
+`Player::sendTickingAreasLoadStatus(true)` tells the client that your plugin is waiting for a ticking-area preload. Send `false` when it finishes. Your plugin controls the preload operation.
+
 `Player::getNetworkLatency()` gives the latest measured Bedrock packet round-trip time in milliseconds. It returns `null` until a client replies or when a probe goes unanswered. The server sends the current health snapshot on spawn and respawn. Plugins can resend it with `$player->getNetworkSession()->sendHealth()`.
 
 ## Debug drawings
@@ -526,15 +530,15 @@ Use `$viewer->sendMobPropertyChange($mob, $property, $value)` to send a named mo
 ## NPC dialogue
 
 ```php
-use raspberry\entity\object\Npc;
+use raspberry\entity\object\NPC;
 
-$npc = new Npc($player->getWorld(), $player->getPosition()->add(2, 0, 0), "Trail Guide", "Which path?", ["North", "South"]);
-$player->showNpcDialogue($npc);
+$npc = new NPC($player->getWorld(), $player->getPosition()->add(2, 0, 0), "Trail Guide", "Which path?", ["North", "South"]);
+$player->showNPCDialogue($npc);
 ```
 
-NPCs can also be opened by interacting with them. Listen for `PlayerNpcDialogueResponseEvent` to handle a button press or dismissal. `getNpc()` identifies the NPC, and `getButtonIndex()` and `getButton()` return the button's index and label. Both return `null` on dismissal.
+NPCs can also be opened by interacting with them. Listen for `PlayerNPCDialogueResponseEvent` to handle a button press or dismissal. `getNPC()` identifies the NPC, and `getButtonIndex()` and `getButton()` return the button's index and label. Both return `null` on dismissal.
 
-Use `Player::closeNpcDialogue()` to close the screen from a plugin. NPCs created this way live in memory. Recreate them when the world loads if they should survive a restart.
+Use `Player::closeNPCDialogue()` to close the screen from a plugin. NPCs created this way live in memory. Recreate them when the world loads if they should survive a restart.
 
 ## Player session settings
 

@@ -7,7 +7,7 @@ namespace raspberry\network\mcpe\protocol;
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\encoding\BinaryWriter;
 
-class NpcRequestPacket implements Packet{
+class NPCRequestPacket implements Packet{
 
     public const int EXECUTE_ACTION = 1;
     public const int EXECUTE_CLOSING_COMMANDS = 2;

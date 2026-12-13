@@ -62,8 +62,8 @@ use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\AwardAchievementPacket;
 use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
-use raspberry\network\mcpe\protocol\NpcDialoguePacket;
-use raspberry\network\mcpe\protocol\NpcRequestPacket;
+use raspberry\network\mcpe\protocol\NPCDialoguePacket;
+use raspberry\network\mcpe\protocol\NPCRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
 use raspberry\network\mcpe\protocol\ClientboundDataDrivenUIShowScreenPacket;
@@ -193,6 +193,8 @@ use raspberry\network\mcpe\protocol\GuiDataPickItemPacket;
 use raspberry\network\mcpe\protocol\ActorPickRequestPacket;
 use raspberry\network\mcpe\protocol\PlayerToggleCrafterSlotRequestPacket;
 use raspberry\network\mcpe\protocol\SetTimePacket;
+use raspberry\network\mcpe\protocol\CurrentStructureFeaturePacket;
+use raspberry\network\mcpe\protocol\TickingAreasLoadStatusPacket;
 use raspberry\network\mcpe\protocol\SetDifficultyPacket;
 use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
 use raspberry\network\mcpe\protocol\TransferPacket;
@@ -1273,8 +1275,8 @@ class Server{
             ToastRequestPacket::class,
             AwardAchievementPacket::class,
             ModalFormRequestPacket::class,
-            NpcDialoguePacket::class,
-            NpcRequestPacket::class,
+            NPCDialoguePacket::class,
+            NPCRequestPacket::class,
             ModalFormResponsePacket::class,
             ClientboundCloseFormPacket::class,
             ClientboundDataDrivenUIShowScreenPacket::class,
@@ -1405,6 +1407,8 @@ class Server{
             MotionPredictionHintsPacket::class,
             MovementEffectPacket::class,
             SetTimePacket::class,
+            CurrentStructureFeaturePacket::class,
+            TickingAreasLoadStatusPacket::class,
             SetDifficultyPacket::class,
             SetDefaultGameTypePacket::class,
             TransferPacket::class,
