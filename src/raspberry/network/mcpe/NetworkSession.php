@@ -965,8 +965,12 @@ class NetworkSession{
 
             case ProtocolPacketIds::CAMERA_AIM_ASSIST_PACKET:
             case ProtocolPacketIds::CAMERA_AIM_ASSIST_PRESETS_PACKET:
+            case ProtocolPacketIds::CAMERA_AIM_ASSIST_ACTOR_PRIORITY_PACKET:
             case ProtocolPacketIds::CAMERA_SPLINE_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only camera packet");
+
+            case ProtocolPacketIds::CLIENTBOUND_TEXTURE_SHIFT_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only texture shift packet");
 
             case ProtocolPacketIds::SET_HEALTH_PACKET:
                 throw new UnexpectedValueException("Client sent SetHealthPacket");

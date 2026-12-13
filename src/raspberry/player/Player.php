@@ -111,11 +111,13 @@ use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPresetsPacket;
+use raspberry\network\mcpe\protocol\CameraAimAssistActorPriorityPacket;
 use raspberry\network\mcpe\protocol\CameraSplinePacket;
 use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\GraphicsOverrideParameterPacket;
 use raspberry\network\mcpe\protocol\OnScreenTextureAnimationPacket;
+use raspberry\network\mcpe\protocol\ClientboundTextureShiftPacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
 use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
@@ -138,11 +140,13 @@ use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\types\AudioContentRegistration;
 use raspberry\network\mcpe\protocol\types\CameraPreset;
 use raspberry\network\mcpe\protocol\types\CameraAimAssist;
+use raspberry\network\mcpe\protocol\types\CameraAimAssistActorPriority;
 use raspberry\network\mcpe\protocol\types\CameraAimAssistCategory;
 use raspberry\network\mcpe\protocol\types\CameraAimAssistPreset;
 use raspberry\network\mcpe\protocol\types\CameraSpline;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\GraphicsOverrideParameterType;
+use raspberry\network\mcpe\protocol\types\TextureShiftAction;
 use raspberry\network\mcpe\protocol\types\EntityPropertyOverrideAction;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleEffect;
@@ -171,6 +175,7 @@ use JsonException;
 
 use function abs;
 use function array_any;
+use function array_is_list;
 use function array_keys;
 use function array_map;
 use function array_search;
@@ -3248,6 +3253,18 @@ class Player extends Human implements CommandSender{
     }
 
     /**
+     * Updates actor targeting priorities using indices from the client's aim-assist registry.
+     */
+    public function setCameraAimAssistActorPriorities(CameraAimAssistActorPriority ...$priorities) : bool{
+        if($priorities === [] || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new CameraAimAssistActorPriorityPacket(...$priorities));
+        return true;
+    }
+
+    /**
      * @internal
      */
     public function handleClientCameraAimAssist(ClientCameraAimAssistPacket $packet) : void{
@@ -3381,6 +3398,56 @@ class Player extends Human implements CommandSender{
         if($this->spawned){
             $this->session->sendDataPacket(new OnScreenTextureAnimationPacket($effectId));
         }
+    }
+
+    /**
+     * @param list<string> $steps Texture shift step names from the player's resource pack.
+     */
+    public function initializeTextureShift(string $collection, array $steps) : bool{
+        if($steps === [] || !array_is_list($steps)){
+            throw new InvalidArgumentException("Texture shift steps must be a non-empty list");
+        }
+
+        foreach($steps as $step){
+            if(!is_string($step) || $step === ""){
+                throw new InvalidArgumentException("Texture shift step names must be non-empty strings");
+            }
+        }
+
+        return $this->sendTextureShift(new ClientboundTextureShiftPacket(TextureShiftAction::INITIALIZE, $collection, allSteps: $steps));
+    }
+
+    public function startTextureShift(string $collection, string $fromStep, string $toStep, int $ticks) : bool{
+        if($fromStep === "" || $toStep === "" || $ticks < 0){
+            throw new InvalidArgumentException("Texture shifts need source and destination steps and a non-negative duration");
+        }
+
+        return $this->sendTextureShift(new ClientboundTextureShiftPacket(TextureShiftAction::START, $collection, $fromStep, $toStep, totalTicks: $ticks));
+    }
+
+    public function setTextureShiftEnabled(string $collection, bool $enabled) : bool{
+        return $this->sendTextureShift(new ClientboundTextureShiftPacket(TextureShiftAction::SET_ENABLED, $collection, enabled: $enabled));
+    }
+
+    public function syncTextureShift(string $collection, string $fromStep, string $toStep, int $currentTicks, int $totalTicks, bool $enabled = true) : bool{
+        if($fromStep === "" || $toStep === "" || $currentTicks < 0 || $currentTicks > $totalTicks){
+            throw new InvalidArgumentException("Texture shift progress must be within the duration and include both steps");
+        }
+
+        return $this->sendTextureShift(new ClientboundTextureShiftPacket(TextureShiftAction::SYNC, $collection, $fromStep, $toStep, currentTicks: $currentTicks, totalTicks: $totalTicks, enabled: $enabled));
+    }
+
+    private function sendTextureShift(ClientboundTextureShiftPacket $packet) : bool{
+        if($packet->collectionName === ""){
+            throw new InvalidArgumentException("Texture shift collection name cannot be empty");
+        }
+
+        if($this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket($packet);
+        return true;
     }
 
     /**

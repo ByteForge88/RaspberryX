@@ -464,9 +464,13 @@ To let the client opt into aim assist for a custom camera preset, pass `aimAssis
 
 To define custom targeting, pass a `CameraAimAssistPreset` and its `CameraAimAssistCategory` objects to `Player::registerCameraAimAssistPreset()`. Both types are in `raspberry\network\mcpe\protocol\types`. Use the registered preset's name as `CameraAimAssist::presetId`. Categories define targeting priorities from 0 to 100, and the preset chooses categories for held items and the empty hand. The server adds plugin presets to the client's existing registry. Once registered, a category can be referenced by another preset without passing it again.
 
+Use `Player::setCameraAimAssistActorPriorities(new CameraAimAssistActorPriority($presetIndex, $categoryIndex, $actorIndex, $priority))` to update actor priorities on that player's client. The type is in `raspberry\network\mcpe\protocol\types`. Use indices from the client's registered targeting data. Pass multiple entries to send them together after the client has received the referenced presets and categories.
+
 Register a reusable camera path with `Player::registerCameraSpline(new CameraSpline("myplugin:flyover", 4.0, [$start, $end]))`. Control points are `Vector3` values in world coordinates. Pass `CameraSplineType::LINEAR` for linear interpolation or use the default Catmull-Rom interpolation. Optional keyframes are lists of `[progress, seconds, easing]` or `[rotationVector, seconds, easing]`. Progress ranges from 0 to 1, and `null` uses the default easing. Call `Player::playCameraSpline("myplugin:flyover")` to switch to the free camera and start playback. Call `clearCamera()` to restore the normal view.
 
 HUD constants are in `raspberry\network\mcpe\protocol\SetHudPacket`.
+
+Texture shifts use collection and step names from a compatible resource pack on the player's client. After the player joins, call `initializeTextureShift($collection, [$fromStep, $toStep])`, then `startTextureShift($collection, $fromStep, $toStep, $ticks)`. Use `syncTextureShift($collection, $fromStep, $toStep, $currentTicks, $totalTicks)` to send progress in ticks and `setTextureShiftEnabled($collection, $enabled)` to toggle the collection. Each method returns whether the update was queued for the player.
 
 Use `Player::playTrackedSound("random.orb")` to get a handle for a single sound on that player. Pass the handle and a `ClientboundUpdateSoundDataPacket` constant to `Player::updateTrackedSound()`. `SET_VOLUME`, `SET_PITCH` and `SEEK` take one value, with seek in seconds. `FADE` takes a duration in seconds followed by the target volume. `PAUSE`, `RESUME` and `STOP` just take the handle and update type.
 

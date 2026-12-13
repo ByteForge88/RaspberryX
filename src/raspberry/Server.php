@@ -75,11 +75,13 @@ use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPresetsPacket;
+use raspberry\network\mcpe\protocol\CameraAimAssistActorPriorityPacket;
 use raspberry\network\mcpe\protocol\CameraSplinePacket;
 use raspberry\network\mcpe\protocol\ClientCameraAimAssistPacket;
 use raspberry\network\mcpe\protocol\CameraShakePacket;
 use raspberry\network\mcpe\protocol\GraphicsOverrideParameterPacket;
 use raspberry\network\mcpe\protocol\OnScreenTextureAnimationPacket;
+use raspberry\network\mcpe\protocol\ClientboundTextureShiftPacket;
 use raspberry\network\mcpe\protocol\ClientboundDebugRendererPacket;
 use raspberry\network\mcpe\protocol\PrimitiveShapesPacket;
 use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
@@ -1276,11 +1278,13 @@ class Server{
             CameraPresetsPacket::class,
             CameraAimAssistPacket::class,
             CameraAimAssistPresetsPacket::class,
+            CameraAimAssistActorPriorityPacket::class,
             CameraSplinePacket::class,
             ClientCameraAimAssistPacket::class,
             CameraShakePacket::class,
             GraphicsOverrideParameterPacket::class,
             OnScreenTextureAnimationPacket::class,
+            ClientboundTextureShiftPacket::class,
             ClientboundDebugRendererPacket::class,
             PrimitiveShapesPacket::class,
             ClientboundControlSchemeSetPacket::class,
