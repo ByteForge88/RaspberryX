@@ -38,6 +38,7 @@ class EntityMetadata{
     public const int KEY_AUX_VALUE_DATA = 36;
     public const int KEY_LEASH_HOLDER = 37;
     public const int KEY_SCALE = 38;
+    public const int KEY_NPC_DATA = 40;
     public const int KEY_AIR_SUPPLY_MAX = 42;
     public const int KEY_CONTAINER_TYPE = 44;
     public const int KEY_CONTAINER_SIZE = 45;

@@ -56,6 +56,8 @@ use raspberry\network\mcpe\protocol\SetTitlePacket;
 use raspberry\network\mcpe\protocol\ToastRequestPacket;
 use raspberry\network\mcpe\protocol\AwardAchievementPacket;
 use raspberry\network\mcpe\protocol\ModalFormRequestPacket;
+use raspberry\network\mcpe\protocol\NpcDialoguePacket;
+use raspberry\network\mcpe\protocol\NpcRequestPacket;
 use raspberry\network\mcpe\protocol\ModalFormResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundCloseFormPacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
@@ -1243,6 +1245,8 @@ class Server{
             ToastRequestPacket::class,
             AwardAchievementPacket::class,
             ModalFormRequestPacket::class,
+            NpcDialoguePacket::class,
+            NpcRequestPacket::class,
             ModalFormResponsePacket::class,
             ClientboundCloseFormPacket::class,
             ServerSettingsRequestPacket::class,

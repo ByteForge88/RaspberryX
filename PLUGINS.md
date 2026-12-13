@@ -480,6 +480,19 @@ Use `Player::showCredits()` to open the Bedrock credits. `Player::isShowingCredi
 
 Use `$viewer->showProfile($target->getXuid())` to open another player's Xbox profile on the viewer's client. It requires a valid XUID and a client that can display Xbox profiles.
 
+## NPC dialogue
+
+```php
+use raspberry\entity\object\Npc;
+
+$npc = new Npc($player->getWorld(), $player->getPosition()->add(2, 0, 0), "Trail Guide", "Which path?", ["North", "South"]);
+$player->showNpcDialogue($npc);
+```
+
+NPCs can also be opened by interacting with them. Listen for `PlayerNpcDialogueResponseEvent` to handle a button press or dismissal. `getNpc()` identifies the NPC, and `getButtonIndex()` and `getButton()` return the button's index and label. Both return `null` on dismissal.
+
+Use `Player::closeNpcDialogue()` to close the screen from a plugin. NPCs created this way live in memory. Recreate them when the world loads if they should survive a restart.
+
 ## Player session settings
 
 Call `Player::setCommandsEnabled(false)` to disable slash commands for that client's session. Call it with `true` to restore the player's permission-filtered suggestions. `areCommandsEnabled()` reads the session flag. A plugin can set it in `PlayerLoginEvent` for the initial join.

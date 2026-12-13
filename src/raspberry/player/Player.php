@@ -15,6 +15,7 @@ use raspberry\entity\damage\DamageSource;
 use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\LeashKnot;
+use raspberry\entity\object\Npc;
 use raspberry\entity\object\Minecart;
 use raspberry\entity\object\Painting;
 use raspberry\entity\effect\Effect;
@@ -2919,6 +2920,17 @@ class Player extends Human implements CommandSender{
      */
     public function sendForm(Form $form, Closure $onResponse) : int{
         return $this->forms->send($form, $onResponse);
+    }
+
+    /**
+     * Opens dialogue for an NPC in a chunk the player can see.
+     */
+    public function showNpcDialogue(Npc $npc) : bool{
+        return $this->session->showNpcDialogue($npc);
+    }
+
+    public function closeNpcDialogue() : void{
+        $this->session->closeNpcDialogue();
     }
 
     /**
