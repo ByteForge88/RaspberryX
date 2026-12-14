@@ -131,6 +131,8 @@ use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\SpawnExperienceOrbPacket;
+use raspberry\network\mcpe\protocol\StructureTemplateDataResponsePacket;
+use raspberry\network\mcpe\protocol\types\StructureTemplateResponseType;
 use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
 use raspberry\network\mcpe\protocol\ClientboundPlayAudioContentPacket;
@@ -179,6 +181,7 @@ use raspberry\utils\UUID;
 use raspberry\world\Chunk;
 use raspberry\world\Dimension;
 use raspberry\world\World;
+use raspberry\world\structure\StructureTemplate;
 
 use raspberry\Server;
 use raspberry\world\Difficulty;
@@ -3853,6 +3856,15 @@ class Player extends Human implements CommandSender{
         $packet = StopSoundPacket::create($sound ?? "");
         $packet->stopAll = $sound === null;
         $this->session->sendDataPacket($packet);
+    }
+
+    public function sendStructureTemplate(string $name, StructureTemplateResponseType $type, ?StructureTemplate $template = null) : bool{
+        if(!$this->spawned || !$this->isOnline()){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new StructureTemplateDataResponsePacket($name, $type, $template), true);
+        return true;
     }
 
     public function sendExperienceOrbVisual(Vector3 $position, int $amount = 1) : bool{

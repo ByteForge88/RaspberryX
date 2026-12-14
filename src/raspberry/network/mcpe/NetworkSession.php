@@ -48,6 +48,9 @@ use raspberry\network\mcpe\protocol\EmotePacket;
 use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
+use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
+use raspberry\network\mcpe\protocol\types\StructureTemplateRequestOperation;
+use raspberry\network\mcpe\protocol\types\StructureTemplateResponseType;
 use raspberry\network\mcpe\protocol\LoginPacket;
 use raspberry\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
 use raspberry\network\mcpe\protocol\NetworkSettingsPacket;
@@ -1116,6 +1119,16 @@ class NetworkSession{
             case ProtocolPacketIds::AVAILABLE_ACTOR_IDENTIFIERS_PACKET:
             case ProtocolPacketIds::SPAWN_EXPERIENCE_ORB_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only actor packet");
+
+            case ProtocolPacketIds::STRUCTURE_TEMPLATE_DATA_REQUEST_PACKET:
+                if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME &&
+                    $this->player?->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){
+                    $this->handleStructureTemplateRequest($this->decode($buffer, StructureTemplateDataRequestPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::STRUCTURE_TEMPLATE_DATA_RESPONSE_PACKET:
+                throw new UnexpectedValueException("Client sent StructureTemplateDataResponsePacket");
 
             case ProtocolPacketIds::TRIM_DATA_PACKET:
                 throw new UnexpectedValueException("Client sent TrimDataPacket");
@@ -2996,6 +3009,22 @@ class NetworkSession{
         ]);
 
         $this->state = self::STATE_SPAWNING;
+    }
+
+    private function handleStructureTemplateRequest(StructureTemplateDataRequestPacket $packet) : void{
+        $type = match($packet->operation){
+            StructureTemplateRequestOperation::QUERY => StructureTemplateResponseType::QUERY,
+            StructureTemplateRequestOperation::EXPORT_FROM_SAVE, StructureTemplateRequestOperation::EXPORT_FROM_LOAD => StructureTemplateResponseType::EXPORT,
+            StructureTemplateRequestOperation::NONE => StructureTemplateResponseType::NONE
+        };
+
+        if($type === StructureTemplateResponseType::NONE){
+            return;
+        }
+
+        $template = $packet->operation === StructureTemplateRequestOperation::EXPORT_FROM_SAVE ?
+            null : $this->server->getStructureTemplates()->get($packet->name);
+        $this->player?->sendStructureTemplate($packet->name, $type, $template);
     }
 
     private function handleRequestChunkRadius(RequestChunkRadiusPacket $packet) : void{

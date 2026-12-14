@@ -394,6 +394,14 @@ Call `Player::setSubChunkRequestsEnabled(true)` to advertise new chunks as biome
 
 Full column delivery is the default. The on-demand mode uses the updated native library from `composer make-native` and sends section payloads directly. Full column delivery can use the client blob cache.
 
+## Structure templates
+
+Use `Server::getStructureTemplates()` to register templates for creative operators to query and export from Load mode. Construct a `StructureTemplate` from a compound tag or call `StructureTemplate::fromFileData($bytes)` with the bytes of a `.mcstructure` file. Both classes are in `raspberry\world\structure`.
+
+Call `$templates->register($name, $template)` with the exact name used in the structure block. Use `get($name)` or `unregister($name)` to look up or remove an entry. Registered names are looked up in memory.
+
+Plugins handling `StructureTemplateDataRequestPacket` through `DataPacketReceiveEvent` can cancel the default reply and use `Player::sendStructureTemplate($name, $type, $template)`. For an unavailable template, pass `null`. A plugin can use this path to provide its own export from Save mode.
+
 ## Actor identifiers and XP visuals
 
 Use `Server::getActorIdentifierRegistry()` to look up actor identifiers by name with `get($id)` or list them with `getAll()`. Plugins with matching resource packs can call `register(new ActorIdentifier($id, $runtimeId, $baseId))` before players join. Each identifier and type runtime ID must be unique. The registry is sent at join and describes actor types the client can recognize. The vanilla entries come from the BDS 1.26.70.3 join packet.

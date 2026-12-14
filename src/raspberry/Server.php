@@ -25,6 +25,8 @@ use raspberry\network\mcpe\protocol\SpawnExperienceOrbPacket;
 use raspberry\network\mcpe\protocol\DisconnectPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
+use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
+use raspberry\network\mcpe\protocol\StructureTemplateDataResponsePacket;
 use raspberry\network\mcpe\protocol\LevelChunkPacket;
 use raspberry\network\mcpe\protocol\SubChunkPacket;
 use raspberry\network\mcpe\protocol\SubChunkRequestPacket;
@@ -298,6 +300,7 @@ use raspberry\inventory\CreativeInventory;
 
 use raspberry\item\Item;
 
+use raspberry\world\structure\StructureTemplates;
 use raspberry\world\Difficulty;
 use raspberry\world\WorldManager;
 use raspberry\world\map\MapManager;
@@ -460,6 +463,8 @@ class Server{
 
     private ActorIdentifierRegistry $actorIdentifiers;
 
+    private StructureTemplates $structureTemplates;
+
     /** @var list<SyncActorPropertyPacket> */
     private array $entityPropertySync;
 
@@ -540,6 +545,7 @@ class Server{
         $this->craftingData = $this->itemTranslator->buildCraftingData($this->craftingManager);
         $this->biomeDefinitions = BiomeDefinitionAdapter::createDefinitionList();
         $this->actorIdentifiers = ActorIdentifierRegistry::loadVanilla();
+        $this->structureTemplates = new StructureTemplates();
         $this->entityPropertySync = EntityPropertyAdapter::createSyncPackets();
         $this->trimData = TrimDataPacket::vanilla();
 
@@ -787,6 +793,10 @@ class Server{
 
     public function getCraftingData() : CraftingDataPacket{
         return $this->craftingData;
+    }
+
+    public function getStructureTemplates() : StructureTemplates{
+        return $this->structureTemplates;
     }
 
     public function getActorIdentifierRegistry() : ActorIdentifierRegistry{
@@ -1276,6 +1286,8 @@ class Server{
             ResourcePacksReadyForValidationPacket::class,
             ServerboundPackSettingChangePacket::class,
             JigsawStructureDataPacket::class,
+            StructureTemplateDataRequestPacket::class,
+            StructureTemplateDataResponsePacket::class,
             VoxelShapesPacket::class,
             StartGamePacket::class,
             BiomeDefinitionListPacket::class,
