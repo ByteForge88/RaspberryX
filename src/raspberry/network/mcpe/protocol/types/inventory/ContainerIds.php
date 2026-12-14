@@ -25,6 +25,7 @@ class ContainerIds{
     public const int FURNACE_FUEL = 24;
     public const int FURNACE_INGREDIENT = 25;
     public const int FURNACE_RESULT = 26;
+    public const int HORSE_EQUIP = 27;
     public const int HOTBAR = 28;
     public const int INVENTORY = 29;
     public const int SHULKER_BOX = 30;

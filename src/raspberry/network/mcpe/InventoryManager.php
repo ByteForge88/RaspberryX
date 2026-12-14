@@ -7,9 +7,12 @@ namespace raspberry\network\mcpe;
 use raspberry\block\entity\BlockEntity;
 
 use raspberry\entity\Entity;
+use raspberry\entity\Living;
+use raspberry\entity\Rideable;
 
 use raspberry\inventory\Inventory;
 use raspberry\inventory\InventoryListener;
+use raspberry\inventory\MountInventory;
 
 use raspberry\event\inventory\InventoryCloseEvent;
 
@@ -22,13 +25,17 @@ use raspberry\network\mcpe\protocol\InventoryContentPacket;
 use raspberry\network\mcpe\protocol\MobEquipmentPacket;
 use raspberry\network\mcpe\protocol\InventorySlotPacket;
 use raspberry\network\mcpe\protocol\PlayerHotbarPacket;
+use raspberry\network\mcpe\protocol\UpdateEquipPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\VirtualContainerOpenPacket;
 use raspberry\network\mcpe\protocol\types\ItemInstance;
+use raspberry\network\mcpe\protocol\types\inventory\ContainerIds;
 use raspberry\network\mcpe\protocol\types\inventory\VirtualContainerCloseCause;
 use raspberry\network\mcpe\protocol\types\inventory\VirtualContainerCloseKind;
 
 use raspberry\player\Player;
+use raspberry\player\ContainerOpener;
+use raspberry\player\GameMode;
 
 use Closure;
 
@@ -183,9 +190,39 @@ class InventoryManager implements InventoryListener{
     }
 
     public function tick(int $currentTick) : void{
+        if($this->window?->getType() === ContainerWindow::TYPE_HORSE){
+            $mount = $this->window->getActor();
+
+            if(!$mount instanceof Rideable || !$this->canUseMountInventory($mount)){
+                $this->closeWindow(true);
+            }
+        }
+
         if($this->closingVirtualWindow !== null && $currentTick >= $this->virtualCloseDeadline){
             $this->finishVirtualClose($this->closingVirtualWindow, VirtualContainerCloseCause::SERVER_REQUESTED, false);
         }
+    }
+
+    public function canUseMountInventory(Entity&Rideable $mount) : bool{
+        return $this->session->getState() === NetworkSession::STATE_IN_GAME && $this->player->isAlive() &&
+            $this->player->getGameMode() !== GameMode::SPECTATOR && !$mount->isClosed() &&
+            (!$mount instanceof Living || $mount->isAlive()) && $mount->getWorld() === $this->player->getWorld() &&
+            isset($mount->getViewers()[$this->player->getId()]) &&
+            $this->player->getEyePosition()->distanceSquared($mount->getPosition()) <= ContainerOpener::MAX_DISTANCE ** 2;
+    }
+
+    public function openMountInventory(Entity&Rideable $mount, MountInventory $inventory) : bool{
+        if($this->window !== null || $this->closingVirtualWindow !== null || $this->replacingWindow ||
+            isset($this->windows[spl_object_id($inventory)]) || !$this->session->canOpenVirtualContainer() || !$this->canUseMountInventory($mount)){
+            return false;
+        }
+
+        $position = $mount->getPosition();
+        $windowId = $this->lastWindowId % self::MAX_WINDOW_ID + 1;
+        $this->session->sendDataPacket(new UpdateEquipPacket($windowId, ContainerWindow::TYPE_HORSE, 0, $mount->getId(), $inventory->getSlotData()));
+        $this->openWindow(ContainerWindow::TYPE_HORSE, [[$position->getFloorX(), $position->getFloorY(), $position->getFloorZ()]],
+            [ContainerIds::HORSE_EQUIP], [$inventory], actor: $mount);
+        return true;
     }
 
     public function getStonecutterRecipeIndex() : ?int{

@@ -159,6 +159,7 @@ use raspberry\network\mcpe\protocol\MobArmorEquipmentPacket;
 use raspberry\network\mcpe\protocol\PlayerArmorDamagePacket;
 use raspberry\network\mcpe\protocol\PlayerToggleArmorVisibilityRequestPacket;
 use raspberry\network\mcpe\protocol\ContainerOpenPacket;
+use raspberry\network\mcpe\protocol\UpdateEquipPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
 use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
@@ -1426,6 +1427,7 @@ class Server{
             PlayerToggleArmorVisibilityRequestPacket::class,
             PlayerHotbarPacket::class,
             ContainerOpenPacket::class,
+            UpdateEquipPacket::class,
             ContainerClosePacket::class,
             ServerboundCursorItemDragPacket::class,
             ClientboundMatchmakingStatePacket::class,

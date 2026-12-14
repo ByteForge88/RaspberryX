@@ -424,6 +424,12 @@ Creative operators can edit nearby impulse, repeating, and chain command blocks.
 
 Listen for `PlayerCommandBlockUpdateEvent` to inspect, replace, or cancel a proposed edit. Use `getPosition()` for the block and `getSettings()` or `setSettings($settings)` for the proposed settings. Command execution and command block minecart editing are pending.
 
+## Mount equipment
+
+Use `Player::openMountInventory($mount, $inventory)` to show two equipment slots for a nearby, spawned mount with a horse-compatible client actor type. The call takes a rideable entity and a `raspberry\inventory\MountInventory`. The inventory defaults to a saddle slot and a horse armor slot. Pass lists of accepted item IDs to its constructor to change what each slot accepts. An empty list disables new items in that slot. Use `Player::closeMountInventory()` to close the equipment screen.
+
+Listen for `PlayerMountInventoryRequestEvent` when a player presses the inventory key while riding. Use `getMount()` to identify the mount and `setInventory($inventory)` to supply its inventory. Reuse the same inventory for each viewing player. The plugin owns the mount and is responsible for persisting its equipment and applying equipment effects.
+
 ## Actor identifiers and XP visuals
 
 Use `Server::getActorIdentifierRegistry()` to look up actor identifiers by name with `get($id)` or list them with `getAll()`. Plugins with matching resource packs can call `register(new ActorIdentifier($id, $runtimeId, $baseId))` before players join. Each identifier and type runtime ID must be unique. The registry is sent at join and describes actor types the client can recognize. The vanilla entries come from the BDS 1.26.70.3 join packet.

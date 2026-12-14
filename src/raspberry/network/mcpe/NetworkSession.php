@@ -206,6 +206,7 @@ use raspberry\lang\Translation;
 
 use raspberry\event\player\PlayerCommandEvent;
 use raspberry\event\player\PlayerCommandBlockUpdateEvent;
+use raspberry\event\player\PlayerMountInventoryRequestEvent;
 use raspberry\event\player\PlayerStructureBlockUpdateEvent;
 use raspberry\event\player\PlayerStructureTemplateRequestEvent;
 use raspberry\event\player\PlayerCommandToggleRequestEvent;
@@ -771,7 +772,7 @@ class NetworkSession{
                 return;
 
             case ProtocolPacketIds::INTERACT_PACKET:
-                $this->handleInteract($this->decode($buffer, InteractPacket::class));
+                $this->handleInteract($this->decode($buffer, InteractPacket::class), $reliable && $fromPrimaryClient);
                 return;
 
             case ProtocolPacketIds::NPC_REQUEST_PACKET:
@@ -1233,6 +1234,9 @@ class NetworkSession{
                     $this->handleStructureTemplateRequest($this->decode($buffer, StructureTemplateDataRequestPacket::class));
                 }
                 return;
+
+            case ProtocolPacketIds::UPDATE_EQUIP_PACKET:
+                throw new UnexpectedValueException("Client sent UpdateEquipPacket");
 
             case ProtocolPacketIds::STRUCTURE_TEMPLATE_DATA_RESPONSE_PACKET:
                 throw new UnexpectedValueException("Client sent StructureTemplateDataResponsePacket");
@@ -2467,7 +2471,7 @@ class NetworkSession{
         new PlayerNpcDialogueResponseEvent($player, $npc, $button)->call();
     }
 
-    private function handleInteract(InteractPacket $packet) : void{
+    private function handleInteract(InteractPacket $packet, bool $primaryReliable) : void{
         $player = $this->player;
 
         if($player === null || $this->state !== self::STATE_IN_GAME){
@@ -2511,6 +2515,31 @@ class NetworkSession{
         if($packet->action === InteractPacket::ACTION_OPEN_INVENTORY && $vehicle instanceof CargoCarrier && $packet->targetActorRuntimeId === $vehicle->getId()){
             $vehicle->rummage($player);
             return;
+        }
+
+        if($packet->action === InteractPacket::ACTION_OPEN_INVENTORY && $this->inventoryManager?->getWindow()?->getType() === ContainerWindow::TYPE_HORSE){
+            return;
+        }
+
+        if($primaryReliable && $packet->action === InteractPacket::ACTION_OPEN_INVENTORY && $vehicle instanceof Entity &&
+            ($packet->targetActorRuntimeId === 0 || $packet->targetActorRuntimeId === $vehicle->getId() ||
+                $packet->targetActorRuntimeId === $player->getId()) &&
+            $this->inventoryManager?->canUseMountInventory($vehicle) && PlayerMountInventoryRequestEvent::hasHandlers()){
+            $event = new PlayerMountInventoryRequestEvent($player, $vehicle);
+            $event->call();
+            $inventory = $event->getInventory();
+
+            if($event->isCancelled()){
+                return;
+            }
+
+            if($inventory !== null){
+                if($player->getVehicle() === $vehicle){
+                    $player->openMountInventory($vehicle, $inventory);
+                }
+
+                return;
+            }
         }
 
         if($packet->action !== InteractPacket::ACTION_OPEN_INVENTORY || $packet->targetActorRuntimeId !== $player->getId()){

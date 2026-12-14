@@ -18,6 +18,7 @@ use raspberry\crafting\RecipeIngredient;
 use raspberry\crafting\ShulkerBoxDyeRecipe;
 
 use raspberry\entity\object\ExperienceOrb;
+use raspberry\entity\Rideable;
 
 use raspberry\event\inventory\SlotChange;
 use raspberry\event\inventory\CraftItemEvent;
@@ -25,6 +26,7 @@ use raspberry\event\inventory\InventoryTransactionEvent;
 use raspberry\event\player\PlayerDropItemEvent;
 
 use raspberry\inventory\Inventory;
+use raspberry\inventory\MountInventory;
 use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\PlayerInventory;
 
@@ -844,7 +846,11 @@ class ItemStackRequestHandler{
             return;
         }
 
-        $index = $resolved[1];
+        [$inventory, $index] = $resolved;
+
+        if($inventory instanceof MountInventory && !$inventory->accepts($index, $item)){
+            throw new UnexpectedValueException($item->getId() . " cannot go in mount equipment slot {$index}");
+        }
 
         $fits = match(true){
             $entity instanceof Furnace => match($index){
@@ -913,6 +919,7 @@ class ItemStackRequestHandler{
             ContainerIds::CRAFTING_INPUT => $this->isCraftingSlot($slot->slot) ? [$player->getUIInventory(), $slot->slot] : null,
             ContainerIds::VIRTUAL_CONTAINER => $slot->dynamicContainerId === null ?
                 $this->inventoryManager->getWindow()?->resolve($slot->containerId, $slot->slot) : null,
+            ContainerIds::HORSE_EQUIP => $this->resolveMountSlot($slot),
             ContainerIds::LEVEL_ENTITY,
             ContainerIds::CRAFTER,
             ContainerIds::SHULKER_BOX,
@@ -938,6 +945,21 @@ class ItemStackRequestHandler{
         $uiSlot = $this->workBlocks->resolveSlot($slot->containerId, $slot->slot);
 
         return $uiSlot === null ? null : [$this->player->getUIInventory(), $uiSlot];
+    }
+
+    /**
+     * @return array{Inventory, int}|null
+     */
+    private function resolveMountSlot(StackRequestSlot $slot) : ?array{
+        $window = $this->inventoryManager->getWindow();
+        $mount = $window?->getActor();
+
+        if($window?->getType() !== ContainerWindow::TYPE_HORSE || !$mount instanceof Rideable ||
+            $slot->dynamicContainerId !== null || !$this->inventoryManager->canUseMountInventory($mount)){
+            return null;
+        }
+
+        return $window->resolve($slot->containerId, $slot->slot);
     }
 
     private function isCraftingSlot(int $slot) : bool{

@@ -55,6 +55,7 @@ use raspberry\form\FormSession;
 use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\FurnaceOptions;
 use raspberry\inventory\Inventory;
+use raspberry\inventory\MountInventory;
 use raspberry\inventory\InventoryOptions;
 use raspberry\inventory\PlayerInventory;
 
@@ -91,6 +92,7 @@ use raspberry\lang\Translation;
 use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\auth\AuthenticatedLogin;
+use raspberry\network\mcpe\ContainerWindow;
 use raspberry\network\mcpe\NetworkSession;
 use raspberry\network\mcpe\protocol\Packet;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
@@ -959,6 +961,22 @@ class Player extends Human implements CommandSender{
     public function openVirtualContainer(Inventory $inventory, string $title = "") : bool{
         return !$this->portalTravel->isInPortal() &&
             ($this->session->getInventoryManager()?->openVirtualContainer($inventory, $title) ?? false);
+    }
+
+    public function openMountInventory(Entity&Rideable $mount, MountInventory $inventory) : bool{
+        return !$this->portalTravel->isInPortal() &&
+            ($this->session->getInventoryManager()?->openMountInventory($mount, $inventory) ?? false);
+    }
+
+    public function closeMountInventory() : bool{
+        $manager = $this->session->getInventoryManager();
+
+        if($manager?->getWindow()?->getType() !== ContainerWindow::TYPE_HORSE){
+            return false;
+        }
+
+        $manager->closeWindow(true);
+        return true;
     }
 
     public function getVirtualContainer() : ?Inventory{
