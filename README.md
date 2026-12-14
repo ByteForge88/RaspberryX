@@ -6,7 +6,9 @@
 
 RaspberryX is a vanilla-first server for Minecraft Bedrock Edition with its own PHP plugin API. PHP handles gameplay, networking, and plugins. Rust runs chunk generation, lighting, mob simulation, and other work on native workers. Python tools generate the checked-in Bedrock data.
 
-**1.0.0-alpha1** is the first testing release. It targets **Minecraft Bedrock 1.26.70 (protocol 2259)** on 64-bit Windows and Linux. World data and plugin APIs can change between alpha builds. Use a test world or back up your server data before upgrading.
+**1.0.0-alpha2** is the second alpha release. It targets **Minecraft Bedrock 1.26.70 (protocol 2259)** on 64-bit Windows and Linux. World data and plugin APIs can change between alpha builds. Use a test world or back up your server data before upgrading.
+
+Alpha 2 adds automatic crash dumps, client chunk caching, and plugin APIs for reactive forms, NPC dialogue, structure templates, and GameTests. [Alpha 2 changelog](changelogs/1.0.0-alpha2.md) · [Alpha 1 changelog](changelogs/1.0.0-alpha1.md)
 
 ## Getting started
 
@@ -19,7 +21,7 @@ The Linux bundle requires **glibc 2.43 or newer**. The install commands use `cur
 ```bash
 (
     set -e
-    version=1.0.0-alpha1
+    version=1.0.0-alpha2
     mkdir "RaspberryX-$version"
     cd "RaspberryX-$version"
     curl -fL -o RaspberryX.phar "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar"
@@ -31,7 +33,7 @@ The Linux bundle requires **glibc 2.43 or newer**. The install commands use `cur
 )
 ```
 
-Start the server with `./RaspberryX-1.0.0-alpha1/start.sh`.
+Start the server with `./RaspberryX-1.0.0-alpha2/start.sh`.
 
 ### Install on Windows (x64)
 
@@ -42,7 +44,7 @@ Run this in PowerShell from the folder where you want to install RaspberryX.
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '1.0.0-alpha1'
+    $version = '1.0.0-alpha2'
     $folder = "RaspberryX-$version"
     New-Item -ItemType Directory -Path $folder | Out-Null
     Invoke-WebRequest -UseBasicParsing "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar" -OutFile "$folder\RaspberryX.phar"
@@ -53,11 +55,11 @@ Run this in PowerShell from the folder where you want to install RaspberryX.
 }
 ```
 
-Start the server with `.\RaspberryX-1.0.0-alpha1\start.cmd`.
+Start the server with `.\RaspberryX-1.0.0-alpha2\start.cmd`.
 
 ### First start
 
-Both install commands create a fresh `RaspberryX-1.0.0-alpha1` folder. To install manually, put `RaspberryX.phar` and your platform's launcher from the source archive in the same folder, then extract the matching ZIP there. On Linux, make both the launcher and PHP executable with `chmod +x start.sh bin/php/php`. [RaspberryX Alpha 1](https://github.com/ByteForge88/RaspberryX/releases/tag/1.0.0-alpha1) · [Alpha 1 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.0.0-alpha1)
+Both install commands create a fresh `RaspberryX-1.0.0-alpha2` folder. To install manually, put `RaspberryX.phar` and your platform's launcher from the source archive in the same folder, then extract the matching ZIP there. On Linux, make both the launcher and PHP executable with `chmod +x start.sh bin/php/php`. [RaspberryX Alpha 2](https://github.com/ByteForge88/RaspberryX/releases/tag/1.0.0-alpha2) · [Alpha 2 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.0.0-alpha2)
 
 1. Choose a language, review the license, and complete the setup wizard. Enter `2` or `skip` to use the defaults. The wizard writes `server.properties`.
 2. Once the console says `Done`, use **Add Server** in Bedrock 1.26.70 with your Xbox account signed in. Enter the server's address and port. Use `127.0.0.1` when the game and server are on the same machine.
@@ -67,7 +69,7 @@ By default, the server is named `RaspberryX` and listens on port `19132` with 20
 Keep the PHAR, launcher, and platform binaries in this layout.
 
 ```text
-RaspberryX-1.0.0-alpha1/
+RaspberryX-1.0.0-alpha2/
   RaspberryX.phar
   start.cmd                      Windows launcher
   start.sh                       Linux launcher
@@ -80,16 +82,16 @@ RaspberryX-1.0.0-alpha1/
 
 The server creates `server.properties`, `worlds/`, `players/`, `plugins/`, `plugin_data/`, and `data/`. Use `help` in the console to list commands and `stop` to shut down cleanly.
 
-## What's in Alpha 1
+## What's in Alpha 2
 
 | Area | Available in this build |
 | --- | --- |
 | Worlds and dimensions | `pre-normal`, `old`, `flat`, and `void` Overworld generators. The Nether and End have terrain and working portal entry. Weather, lighting, random block ticks, and ticking areas run in worlds. |
-| Survival | Block breaking and drops, crafting and furnace recipes, enchanting, anvil use, hunger, combat, effects, XP, totems, fishing, beds, boats, and minecarts. |
+| Survival | Block breaking and drops, crafting and furnace recipes, enchanting, anvil use, hunger, combat, effects, XP, totems, fishing, beds, boats, minecarts, and firework boosts while gliding. |
 | Blocks and items | Waterlogging, falling blocks, crops, item frames, jukeboxes, cartography, and container and workstation interactions. Redstone includes wire, repeaters, comparators, pistons, and connected components. |
 | Mobs | Natural spawning and a Rust mob engine with pathfinding and combat. Supported mobs include common farm animals, zombies, skeletons, spiders, creepers, and Endermen. Behavior varies by mob. |
-| Server tools | Xbox authentication, resource packs, server transfers, operators, bans, allowlists, and administration commands. Player saves follow a stable UUID across name changes. |
-| Plugins | PHAR loading, events, commands, permissions, scheduled tasks, config and resource files, virtual containers, forms, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
+| Server tools | Xbox authentication, resource packs, server transfers, operators, bans, allowlists, and administration commands. Player saves follow a stable UUID across name changes. PHP crash reports are saved to `crashdumps/`. |
+| Plugins | PHAR loading, events, commands, permissions, scheduled tasks, config and resource files, virtual containers, reactive forms, NPC dialogue, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
 
 RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
 
@@ -98,11 +100,11 @@ RaspberryX also has server-side achievements with saved progress and chat announ
 - Worlds use RaspberryX's own format. Existing Bedrock LevelDB worlds are unsupported.
 - Modern Overworld generation, vanilla structure parity, boss fights, and full Nether and End progression are still in development.
 - Mob behavior, block interactions, and command coverage are still being expanded.
-- PHP plugins use the RaspberryX API. Bedrock behavior packs, the Bedrock Script API, and PocketMine-MP plugin compatibility are outside Alpha 1.
+- PHP plugins use the RaspberryX API. Bedrock behavior packs, the Bedrock Script API, and PocketMine-MP plugin compatibility are outside the scope of this release.
 
 ## Plugins
 
-Put RaspberryX plugin PHARs in `plugins/`. Enabled plugins get a directory under `plugin_data/` for configuration and resources. For Alpha 1, set `api: 1.0.0-alpha1` in `plugin.yml`. [Plugin guide and API examples](https://github.com/ByteForge88/RaspberryX/blob/stable/PLUGINS.md)
+Put RaspberryX plugin PHARs in `plugins/`. Enabled plugins get a directory under `plugin_data/` for configuration and resources. For Alpha 2, set `api: 1.0.0-alpha2` in `plugin.yml`. [Plugin guide and API examples](https://github.com/ByteForge88/RaspberryX/blob/stable/PLUGINS.md)
 
 ## Building from source
 
@@ -123,9 +125,9 @@ composer make-server
 
 `composer make-server` produces `RaspberryX.phar` with its dependencies and Bedrock data. The launchers also support a source checkout with dependencies installed and the native library built.
 
-### Publishing Alpha 1
+### Publishing Alpha 2
 
-Create the `1.0.0-alpha1` tag on `stable` at the commit you built and attach `RaspberryX.phar` to the GitHub prerelease. Publish `bin_windows.zip` and `bin_linux.zip` separately with the PHP runtime, its matching WebRTC extension, and the native library built from that same revision. [Alpha 1 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.0.0-alpha1)
+Create the `1.0.0-alpha2` tag on `stable` at the commit you built and attach `RaspberryX.phar` to the GitHub prerelease. Publish `bin_windows.zip` and `bin_linux.zip` separately with the PHP runtime, its matching WebRTC extension, and the native library built from that same revision. [Alpha 2 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.0.0-alpha2)
 
 ### Regenerating Bedrock data
 
@@ -141,7 +143,7 @@ python tools/generate-spawn-rules.py --version 1.26.70.3
 
 Include your OS, PHP version, Bedrock client version, and the steps to reproduce the issue. Attach the relevant console output, and note the generator and any active plugins if they matter to the issue. [RaspberryX issue tracker](https://github.com/ByteForge88/RaspberryX/issues)
 
-If RaspberryX crashes, look for the `Crash dump saved to` line in the console. Dumps are text files in `crashdumps/` beside `RaspberryX.phar` or in the source checkout. They include the exception or PHP fatal error, its location, available stack frames, and the runtime version. Review the error message before sharing the dump.
+When an uncaught exception or a PHP fatal error stops RaspberryX, look for `Crash dump saved to` in the console. The server saves a local text report in `crashdumps/` beside `RaspberryX.phar` or at the root of the source checkout. The report includes the error location, server, protocol, PHP and OS details, and a stack trace when available. Review the report for private information before attaching it to an issue.
 
 Ask for help and follow development in the community server. [Join the RaspberryX Discord](https://discord.gg/JgKRvXKUFb)
 
