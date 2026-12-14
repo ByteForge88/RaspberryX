@@ -29,6 +29,7 @@ class ContainerWindow{
     public const int TYPE_MINECART_HOPPER = 11;
     public const int TYPE_HORSE = 12;
     public const int TYPE_BEACON = 13;
+    public const int TYPE_TRADE = 15;
     public const int TYPE_LOOM = 24;
     public const int TYPE_LECTERN = 25;
     public const int TYPE_GRINDSTONE = 26;

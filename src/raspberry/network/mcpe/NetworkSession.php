@@ -1235,6 +1235,9 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::UPDATE_TRADE_PACKET:
+                throw new UnexpectedValueException("Client sent UpdateTradePacket");
+
             case ProtocolPacketIds::UPDATE_EQUIP_PACKET:
                 throw new UnexpectedValueException("Client sent UpdateEquipPacket");
 
@@ -2546,7 +2549,8 @@ class NetworkSession{
             return;
         }
 
-        if($this->inventoryOpen || $this->inventoryManager?->hasVirtualContainerScreen()){
+        if($this->inventoryOpen || $this->inventoryManager?->hasVirtualContainerScreen() ||
+            $this->inventoryManager?->getWindow() instanceof TradeWindow){
             return;
         }
 
@@ -2569,6 +2573,10 @@ class NetworkSession{
 
         if($this->inventoryManager?->hasVirtualContainerScreen() &&
             ($window instanceof VirtualContainerWindow || $window?->getWindowId() !== $packet->windowId)){
+            return;
+        }
+
+        if($window instanceof TradeWindow && $window->getWindowId() !== $packet->windowId){
             return;
         }
 

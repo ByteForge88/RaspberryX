@@ -56,6 +56,7 @@ use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\FurnaceOptions;
 use raspberry\inventory\Inventory;
 use raspberry\inventory\MountInventory;
+use raspberry\inventory\TradeOffer;
 use raspberry\inventory\InventoryOptions;
 use raspberry\inventory\PlayerInventory;
 
@@ -94,6 +95,7 @@ use raspberry\math\Vector3;
 use raspberry\network\mcpe\auth\AuthenticatedLogin;
 use raspberry\network\mcpe\ContainerWindow;
 use raspberry\network\mcpe\NetworkSession;
+use raspberry\network\mcpe\TradeWindow;
 use raspberry\network\mcpe\protocol\Packet;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
 use raspberry\network\mcpe\protocol\AnimatePacket;
@@ -300,6 +302,10 @@ class Player extends Human implements CommandSender{
     public const int UI_ANVIL_INPUT = 1;
     public const int UI_ANVIL_MATERIAL = 2;
     public const int UI_STONECUTTER_INPUT = 3;
+    public const int UI_TRADE_INPUT_ONE = 4;
+    public const int UI_TRADE_INPUT_TWO = 5;
+    public const int UI_LEGACY_TRADE_INPUT_ONE = 6;
+    public const int UI_LEGACY_TRADE_INPUT_TWO = 7;
     public const int UI_LOOM_INPUT = 9;
     public const int UI_LOOM_DYE = 10;
     public const int UI_LOOM_PATTERN = 11;
@@ -972,6 +978,29 @@ class Player extends Human implements CommandSender{
         $manager = $this->session->getInventoryManager();
 
         if($manager?->getWindow()?->getType() !== ContainerWindow::TYPE_HORSE){
+            return false;
+        }
+
+        $manager->closeWindow(true);
+        return true;
+    }
+
+    /**
+     * @param list<TradeOffer> $offers
+     */
+    public function openTrade(Entity $merchant, array $offers, string $title = "Trading") : bool{
+        return !$this->portalTravel->isInPortal() &&
+            ($this->session->getInventoryManager()?->openTrade($merchant, $offers, $title) ?? false);
+    }
+
+    public function refreshTradeOffers() : bool{
+        return $this->session->getInventoryManager()?->sendTradeOffers() ?? false;
+    }
+
+    public function closeTrade() : bool{
+        $manager = $this->session->getInventoryManager();
+
+        if(!$manager?->getWindow() instanceof TradeWindow){
             return false;
         }
 

@@ -7,12 +7,14 @@ namespace raspberry\network\mcpe;
 use raspberry\block\entity\BlockEntity;
 
 use raspberry\entity\Entity;
+use raspberry\entity\EntityIds;
 use raspberry\entity\Living;
 use raspberry\entity\Rideable;
 
 use raspberry\inventory\Inventory;
 use raspberry\inventory\InventoryListener;
 use raspberry\inventory\MountInventory;
+use raspberry\inventory\TradeOffer;
 
 use raspberry\event\inventory\InventoryCloseEvent;
 
@@ -38,12 +40,14 @@ use raspberry\player\ContainerOpener;
 use raspberry\player\GameMode;
 
 use Closure;
+use UnexpectedValueException;
 
 use function array_any;
 use function array_fill;
 use function array_unique;
 use function array_values;
 use function count;
+use function in_array;
 use function ksort;
 use function spl_object_id;
 use function strlen;
@@ -88,6 +92,8 @@ class InventoryManager implements InventoryListener{
     private int $nextStackId = 1;
 
     private bool $quiet = false;
+
+    private ?bool $pendingTradeClose = null;
 
     public function __construct(NetworkSession $session, Player $player){
         $this->session = $session;
@@ -190,6 +196,10 @@ class InventoryManager implements InventoryListener{
     }
 
     public function tick(int $currentTick) : void{
+        if($this->window instanceof TradeWindow && ($this->pendingTradeClose !== null || !$this->canUseTrade($this->window->getActor()))){
+            $this->closeWindow($this->pendingTradeClose ?? true);
+        }
+
         if($this->window?->getType() === ContainerWindow::TYPE_HORSE){
             $mount = $this->window->getActor();
 
@@ -223,6 +233,56 @@ class InventoryManager implements InventoryListener{
         $this->openWindow(ContainerWindow::TYPE_HORSE, [[$position->getFloorX(), $position->getFloorY(), $position->getFloorZ()]],
             [ContainerIds::HORSE_EQUIP], [$inventory], actor: $mount);
         return true;
+    }
+
+    public function canUseTrade(?Entity $merchant) : bool{
+        return $merchant !== null && $this->session->getState() === NetworkSession::STATE_IN_GAME &&
+            $this->player->isAlive() && $this->player->getGameMode()->allowsInteraction() && !$merchant->isClosed() &&
+            (!$merchant instanceof Living || $merchant->isAlive()) && $merchant->getWorld() === $this->player->getWorld() &&
+            isset($merchant->getViewers()[$this->player->getId()]) &&
+            $merchant->distanceToBox($this->player->getEyePosition()) <= ContainerOpener::MAX_DISTANCE;
+    }
+
+    /**
+     * @param list<TradeOffer> $offers
+     */
+    public function openTrade(Entity $merchant, array $offers, string $title) : bool{
+        if($this->quiet || $this->window !== null || $this->closingVirtualWindow !== null || $this->replacingWindow ||
+            !$this->session->canOpenVirtualContainer() || !$this->canUseTrade($merchant) ||
+            !in_array($merchant->getNetworkTypeId(), [EntityIds::VILLAGER, EntityIds::VILLAGER_V2, EntityIds::WANDERING_TRADER], true) ||
+            $offers === [] || count($offers) > TradeWindow::MAX_OFFERS || strlen($title) > 256){
+            return false;
+        }
+
+        $items = $this->session->getServer()->getItemTypeDictionary();
+        foreach($offers as $offer){
+            if(!$offer instanceof TradeOffer){
+                return false;
+            }
+
+            foreach([$offer->getFirstCost(), $offer->getSecondCost(), $offer->getResult()] as $item){
+                if($item !== null && $items->getRuntimeId($item->getId()) === null){
+                    return false;
+                }
+            }
+        }
+
+        $this->lastWindowId = $this->lastWindowId % self::MAX_WINDOW_ID + 1;
+        $this->window = new TradeWindow($this->lastWindowId, $merchant, $this->player, $title, $offers);
+        return $this->sendTradeOffers();
+    }
+
+    public function sendTradeOffers() : bool{
+        if(!$this->window instanceof TradeWindow || $this->pendingTradeClose !== null || !$this->canUseTrade($this->window->getActor())){
+            return false;
+        }
+
+        $this->session->sendDataPacket($this->window->createOffersPacket());
+        return true;
+    }
+
+    public function isTradeClosing() : bool{
+        return $this->pendingTradeClose !== null;
     }
 
     public function getStonecutterRecipeIndex() : ?int{
@@ -265,6 +325,10 @@ class InventoryManager implements InventoryListener{
      * @return ContainerWindow
      */
     public function openWindow(int $type, array $positions, array $slotContainerIds, array $inventories, ?Closure $onClose = null, ?BlockEntity $entity = null, ?Entity $actor = null) : ContainerWindow{
+        if($this->quiet && $this->window instanceof TradeWindow){
+            throw new UnexpectedValueException("A trade request is still being processed");
+        }
+
         $this->closeWindowForReplacement();
 
         $this->lastWindowId = $this->lastWindowId % self::MAX_WINDOW_ID + 1;
@@ -290,7 +354,7 @@ class InventoryManager implements InventoryListener{
      * say when it closes.
      */
     public function openScreen(int $type, int $x, int $y, int $z) : void{
-        if($this->hasVirtualContainerScreen()){
+        if($this->hasVirtualContainerScreen() || ($this->quiet && $this->window instanceof TradeWindow)){
             return;
         }
 
@@ -312,6 +376,15 @@ class InventoryManager implements InventoryListener{
 
     public function closeWindow(bool $tellClient) : void{
         $window = $this->window;
+
+        if($window instanceof TradeWindow){
+            if($this->quiet){
+                $this->pendingTradeClose = ($this->pendingTradeClose ?? false) || $tellClient;
+                return;
+            }
+
+            $this->pendingTradeClose = null;
+        }
 
         if($window instanceof VirtualContainerWindow){
             if($tellClient){

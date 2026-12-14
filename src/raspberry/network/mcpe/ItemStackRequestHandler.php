@@ -27,6 +27,7 @@ use raspberry\event\player\PlayerDropItemEvent;
 
 use raspberry\inventory\Inventory;
 use raspberry\inventory\MountInventory;
+use raspberry\inventory\TradeOffer;
 use raspberry\inventory\ArmorInventory;
 use raspberry\inventory\PlayerInventory;
 
@@ -130,6 +131,11 @@ class ItemStackRequestHandler{
 
     private WorkBlockRequests $workBlocks;
 
+    /** @var array{TradeWindow, TradeOffer, int}|null */
+    private ?array $pendingTrade = null;
+
+    private bool $refreshTradeOffers = false;
+
     private ?MapData $newMap = null;
 
     /** @var array{MapData, bool}|null */
@@ -179,6 +185,12 @@ class ItemStackRequestHandler{
         }
 
         $this->cartographyUpdates = [];
+
+        if($this->refreshTradeOffers){
+            $this->inventoryManager->sendTradeOffers();
+            $this->refreshTradeOffers = false;
+        }
+
         $this->workBlocks->updateEnchantOffers();
     }
 
@@ -234,6 +246,15 @@ class ItemStackRequestHandler{
 
             $this->callTransactionEvent();
 
+            if($this->pendingTrade !== null){
+                [$window, $offer, $times] = $this->pendingTrade;
+
+                if($this->inventoryManager->getWindow() !== $window || $this->inventoryManager->isTradeClosing() ||
+                    !$this->inventoryManager->canUseTrade($window->getActor()) || !$offer->recordTrade($times)){
+                    throw new UnexpectedValueException("The trade is no longer available");
+                }
+            }
+
             if($this->newMap !== null){
                 try{
                     $this->session->getServer()->getMapManager()->storeNewMap($this->newMap);
@@ -275,6 +296,7 @@ class ItemStackRequestHandler{
         }finally{
             $this->created = null;
             $this->newMap = null;
+            $this->pendingTrade = null;
             $this->cartographyResult = null;
             $this->pendingResults = [];
             $this->mustTakeResult = false;
@@ -465,6 +487,13 @@ class ItemStackRequestHandler{
 
     private function craftRecipe(int $networkId, int $times, bool $auto) : void{
         $this->checkCraftResult();
+        $window = $this->inventoryManager->getWindow();
+
+        if($window instanceof TradeWindow){
+            $this->trade($window, $networkId, $times);
+            return;
+        }
+
         $recipe = Server::getInstance()->getCraftingManager()->getCraftingRecipe($networkId) ?? throw new UnexpectedValueException("There is no crafting recipe {$networkId}");
 
         if($recipe->getBlock() !== $this->workBlocks->getRecipeBlock()){
@@ -531,6 +560,49 @@ class ItemStackRequestHandler{
         if(count($this->pendingResults) === 1){
             $this->create(0);
         }
+    }
+
+    private function trade(TradeWindow $window, int $networkId, int $times) : void{
+        $this->refreshTradeOffers = true;
+        $offer = $window->getOffer($networkId);
+
+        if($this->pendingTrade !== null || $this->createdCount !== 0 || $this->pendingResults !== [] || $offer === null ||
+            !$offer->canTrade($times) || $this->inventoryManager->isTradeClosing() ||
+            !$this->inventoryManager->canUseTrade($window->getActor())){
+            throw new UnexpectedValueException("The trade is unavailable");
+        }
+
+        $ui = $this->player->getUIInventory();
+        $slots = $ui->isSlotEmpty(Player::UI_TRADE_INPUT_ONE) && !$ui->isSlotEmpty(Player::UI_LEGACY_TRADE_INPUT_ONE) ?
+            [[ContainerIds::TRADE_INPUT_ONE, Player::UI_LEGACY_TRADE_INPUT_ONE], [ContainerIds::TRADE_INPUT_TWO, Player::UI_LEGACY_TRADE_INPUT_TWO]] :
+            [[ContainerIds::TRADE_TWO_INPUT_ONE, Player::UI_TRADE_INPUT_ONE], [ContainerIds::TRADE_TWO_INPUT_TWO, Player::UI_TRADE_INPUT_TWO]];
+        $costs = [$offer->getFirstCost(), $offer->getSecondCost()];
+
+        foreach($slots as $index => [$container, $slot]){
+            $cost = $costs[$index];
+            $input = $ui->getItem($slot);
+
+            if($cost === null){
+                if(!$input->isNull()){
+                    throw new UnexpectedValueException("This trade uses one payment slot");
+                }
+
+                continue;
+            }
+
+            $count = $cost->getCount() * $times;
+            if(!$cost->canStackWith($input) || $input->getCount() < $count){
+                throw new UnexpectedValueException("The merchant is missing its payment");
+            }
+
+            $this->setUIItem($container, $slot, $input->setCount($input->getCount() - $count));
+        }
+
+        $result = $offer->getResult();
+        $this->createResult($result);
+        $this->createdCount = $result->getCount() * $times;
+        $this->mustTakeResult = true;
+        $this->pendingTrade = [$window, $offer, $times];
     }
 
     private function cartograph(CartographyRecipe $recipe) : void{
@@ -919,6 +991,8 @@ class ItemStackRequestHandler{
             ContainerIds::CRAFTING_INPUT => $this->isCraftingSlot($slot->slot) ? [$player->getUIInventory(), $slot->slot] : null,
             ContainerIds::VIRTUAL_CONTAINER => $slot->dynamicContainerId === null ?
                 $this->inventoryManager->getWindow()?->resolve($slot->containerId, $slot->slot) : null,
+            ContainerIds::TRADE_INPUT_ONE, ContainerIds::TRADE_INPUT_TWO,
+            ContainerIds::TRADE_TWO_INPUT_ONE, ContainerIds::TRADE_TWO_INPUT_TWO => $this->resolveTradeSlot($slot),
             ContainerIds::HORSE_EQUIP => $this->resolveMountSlot($slot),
             ContainerIds::LEVEL_ENTITY,
             ContainerIds::CRAFTER,
@@ -962,6 +1036,26 @@ class ItemStackRequestHandler{
         return $window->resolve($slot->containerId, $slot->slot);
     }
 
+    /**
+     * @return array{Inventory, int}|null
+     */
+    private function resolveTradeSlot(StackRequestSlot $slot) : ?array{
+        $window = $this->inventoryManager->getWindow();
+        if(!$window instanceof TradeWindow || $slot->dynamicContainerId !== null || $this->inventoryManager->isTradeClosing() ||
+            !$this->inventoryManager->canUseTrade($window->getActor())){
+            return null;
+        }
+
+        $expected = match($slot->containerId){
+            ContainerIds::TRADE_INPUT_ONE => Player::UI_LEGACY_TRADE_INPUT_ONE,
+            ContainerIds::TRADE_INPUT_TWO => Player::UI_LEGACY_TRADE_INPUT_TWO,
+            ContainerIds::TRADE_TWO_INPUT_ONE => Player::UI_TRADE_INPUT_ONE,
+            ContainerIds::TRADE_TWO_INPUT_TWO => Player::UI_TRADE_INPUT_TWO
+        };
+
+        return $slot->slot === $expected ? [$this->player->getUIInventory(), $expected] : null;
+    }
+
     private function isCraftingSlot(int $slot) : bool{
         [$offset, $size] = $this->getCraftingGrid();
 
@@ -978,6 +1072,11 @@ class ItemStackRequestHandler{
         }
 
         if($slot->containerId === ContainerIds::CARTOGRAPHY_RESULT_PREVIEW && $slot->slot === Player::UI_CREATED_OUTPUT && $this->cartographyResult !== null){
+            return new StackRequestSlot(ContainerIds::CREATED_OUTPUT, null, $slot->slot, $slot->stackNetworkId);
+        }
+
+        if($this->pendingTrade !== null && $slot->dynamicContainerId === null && $slot->slot === Player::UI_CREATED_OUTPUT &&
+            in_array($slot->containerId, [ContainerIds::TRADE_RESULT_PREVIEW, ContainerIds::TRADE_TWO_RESULT_PREVIEW], true)){
             return new StackRequestSlot(ContainerIds::CREATED_OUTPUT, null, $slot->slot, $slot->stackNetworkId);
         }
 

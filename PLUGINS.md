@@ -430,6 +430,12 @@ Use `Player::openMountInventory($mount, $inventory)` to show two equipment slots
 
 Listen for `PlayerMountInventoryRequestEvent` when a player presses the inventory key while riding. Use `getMount()` to identify the mount and `setInventory($inventory)` to supply its inventory. Reuse the same inventory for each viewing player. The plugin owns the mount and is responsible for persisting its equipment and applying equipment effects.
 
+## Merchant trading
+
+Use `Player::openTrade($merchant, $offers, $title)` with a nearby villager or wandering trader that the player can see. A plugin can open the screen from `PlayerInteractEntityEvent` and cancel the usual interaction once it opens. Create offers with `new TradeOffer($firstCost, $result, $secondCost, $maxUses)` from `raspberry\inventory`. Pass `null` for a single payment and omit the use limit for unlimited stock.
+
+Reuse the same offer objects to share stock. Read `getUses()` for persistence, pass the saved count to the constructor, or call `restock()` to reset it. Use `Player::refreshTradeOffers()` to send refreshed stock to an open screen and `closeTrade()` to close the screen and return unused items. Trades use the standard cancellable `InventoryTransactionEvent`.
+
 ## Actor identifiers and XP visuals
 
 Use `Server::getActorIdentifierRegistry()` to look up actor identifiers by name with `get($id)` or list them with `getAll()`. Plugins with matching resource packs can call `register(new ActorIdentifier($id, $runtimeId, $baseId))` before players join. Each identifier and type runtime ID must be unique. The registry is sent at join and describes actor types the client can recognize. The vanilla entries come from the BDS 1.26.70.3 join packet.
