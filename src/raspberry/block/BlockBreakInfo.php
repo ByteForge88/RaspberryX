@@ -12,6 +12,7 @@ use JsonException;
 use RuntimeException;
 use UnexpectedValueException;
 
+use function array_map;
 use function ceil;
 use function decbin;
 use function dirname;
@@ -42,14 +43,22 @@ class BlockBreakInfo{
     /** @var list<array{item: string, min: int, max: int, chance?: float, states?: array<string, string|int|bool>, binomial?: float, fortune_rolls?: int, fortune_bonus?: bool}> */
     private array $drops;
 
+    /** @var list<Item>|null */
+    private ?array $customDrops;
+
+    private ?int $customXp;
+
     /**
      * @param list<array{item: string, min: int, max: int, chance?: float, states?: array<string, string|int|bool>, binomial?: float, fortune_rolls?: int, fortune_bonus?: bool}> $drops
+     * @param list<Item>|null $customDrops
      */
-    public function __construct(float $hardness, ?string $tool, ?string $tier, array $drops){
+    public function __construct(float $hardness, ?string $tool, ?string $tier, array $drops, ?array $customDrops = null, ?int $customXp = null){
         $this->hardness = $hardness;
         $this->tool = $tool;
         $this->tier = $tier;
         $this->drops = $drops;
+        $this->customDrops = $customDrops;
+        $this->customXp = $customXp;
     }
 
     /**
@@ -131,6 +140,17 @@ class BlockBreakInfo{
     }
 
     /**
+     * @return list<Item>|null
+     */
+    public function getCustomDrops() : ?array{
+        return $this->customDrops === null ? null : array_map(static fn(Item $item) : Item => clone $item, $this->customDrops);
+    }
+
+    public function getCustomXp() : ?int{
+        return $this->customXp;
+    }
+
+    /**
      * What breaking $block with $item drops, nothing when the tool cannot harvest it. An
      * explosion breaks blocks with $anyTool: stone still drops cobblestone.
      *
@@ -139,6 +159,12 @@ class BlockBreakInfo{
     public function getDrops(BlockState $block, Item $item, bool $anyTool = false) : array{
         if(!$anyTool && !$this->canHarvest($item)){
             return [];
+        }
+
+        $customDrops = $this->getCustomDrops();
+
+        if($customDrops !== null){
+            return $customDrops;
         }
 
         $name = $block->getName();

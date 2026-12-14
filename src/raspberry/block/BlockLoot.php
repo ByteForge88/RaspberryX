@@ -84,6 +84,12 @@ class BlockLoot{
             return [];
         }
 
+        $customDrops = $info->getCustomDrops();
+
+        if($customDrops !== null){
+            return $customDrops;
+        }
+
         $toolType = ToolInfo::getType($tool->getId());
         $silkTouch = $tool->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0;
         $fortune = $tool->getEnchantmentLevel(Enchantment::FORTUNE);

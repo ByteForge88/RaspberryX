@@ -50,6 +50,12 @@ class BlockExperience{
             return 0;
         }
 
+        $customXp = BlockBreakInfo::get($name)->getCustomXp();
+
+        if($customXp !== null){
+            return $customXp;
+        }
+
         if(isset(self::SCULK[$name])){
             return self::SCULK[$name];
         }

@@ -24,6 +24,7 @@ use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\entity\EntityShootBowEvent;
 use raspberry\event\entity\ProjectileLaunchEvent;
+use raspberry\event\player\PlayerInteractEvent;
 use raspberry\event\player\PlayerItemUseEvent;
 use raspberry\event\player\PlayerItemConsumeEvent;
 
@@ -326,10 +327,22 @@ class ItemUser{
             return;
         }
 
-        $onUse = $player->getNetworkSession()->getServer()->getCustomContent()->getItemUseHandler($id);
+        $content = $player->getNetworkSession()->getServer()->getCustomContent();
+        $onUse = $content->getItemUseHandler($id);
 
         if($onUse !== null){
             if(!$simulationTick){
+                $cooldownTicks = $content->getItemCooldownTicks($id);
+
+                if($cooldownTicks > 0){
+                    if($this->isCoolingDown($id, 0)){
+                        $player->getNetworkSession()->resendHeldItem();
+                        return;
+                    }
+
+                    $this->startCooldown($id, $cooldownTicks);
+                }
+
                 $onUse($event);
             }
 
@@ -426,6 +439,36 @@ class ItemUser{
             $player->getNetworkSession()->resendHeldItem();
             $player->getNetworkSession()->sendAttributes();
         }
+    }
+
+    /**
+     * @internal
+     * True if the custom item handled the click, false during cooldown, null to continue.
+     */
+    public function useOnBlock(PlayerInteractEvent $event) : ?bool{
+        $id = $event->getItem()->getId();
+        $content = $this->player->getNetworkSession()->getServer()->getCustomContent();
+        $onUseOn = $content->getItemUseOnHandler($id);
+
+        if($onUseOn === null){
+            return null;
+        }
+
+        $cooldownTicks = $content->getItemCooldownTicks($id);
+
+        if($cooldownTicks > 0 && $this->isCoolingDown($id, 0)){
+            return false;
+        }
+
+        if(!$onUseOn($event)){
+            return null;
+        }
+
+        if($cooldownTicks > 0){
+            $this->startCooldown($id, $cooldownTicks);
+        }
+
+        return true;
     }
 
     /**

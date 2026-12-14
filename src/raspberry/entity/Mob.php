@@ -48,6 +48,7 @@ use raspberry\event\entity\EntityDeathEvent;
 
 use JsonException;
 
+use function array_map;
 use function atan2;
 use function ceil;
 use function crc32;
@@ -159,6 +160,11 @@ abstract class Mob extends Living{
 
     private bool $paidLead = false;
 
+    /** @var list<Item>|null */
+    private ?array $registeredDrops = null;
+
+    private ?int $registeredXp = null;
+
     public function __construct(World $world, Vector3 $position, float $yaw = 0.0){
         parent::__construct($world, $position);
 
@@ -195,6 +201,15 @@ abstract class Mob extends Living{
 
     public function getXpReward() : int{
         return 0;
+    }
+
+    /**
+     * @internal
+     * @param list<Item>|null $drops
+     */
+    public function setRegisteredDeathRewards(?array $drops, ?int $xp) : void{
+        $this->registeredDrops = $drops;
+        $this->registeredXp = $xp;
     }
 
     protected function getAiFlags() : int{
@@ -870,7 +885,12 @@ abstract class Mob extends Living{
         $looting = $killer?->getInventory()->getItemInHand()->getEnchantmentLevel(Enchantment::LOOTING) ?? 0;
 
         $loot = $this->world->getGameRules()->getBool(GameRules::DO_MOB_LOOT);
-        $drops = $loot ? $this->getDrops($looting) : [];
+        $drops = [];
+
+        if($loot){
+            $drops = $this->registeredDrops === null ? $this->getDrops($looting) :
+                array_map(static fn(Item $item) : Item => clone $item, $this->registeredDrops);
+        }
 
         if($loot && $this->lastDamageSource?->getCause() === DamageSource::CAUSE_ENTITY_EXPLOSION){
             $source = $this->lastDamageSource->getAttacker();
@@ -889,7 +909,7 @@ abstract class Mob extends Living{
             }
         }
 
-        $event = new EntityDeathEvent($this, $drops, $loot && $killer !== null ? $this->getXpReward() : 0, $killer);
+        $event = new EntityDeathEvent($this, $drops, $loot && $killer !== null ? ($this->registeredXp ?? $this->getXpReward()) : 0, $killer);
         $event->call();
 
         foreach($event->getDrops() as $item){

@@ -88,6 +88,9 @@ final class CustomContent{
     /** @var array<string, Closure(PlayerInteractEvent) : bool> */
     private array $itemUseOnHandlers = [];
 
+    /** @var array<string, int> */
+    private array $itemCooldowns = [];
+
     /** @var array<string, Closure(PlayerInteractEvent) : bool> */
     private array $blockInteractHandlers = [];
 
@@ -180,9 +183,18 @@ final class CustomContent{
      * @param (Closure(PlayerInteractEvent) : bool)|null $onUseOn
      */
     public function registerItem(string $id, string $name, string $icon, int $stackSize = 64, int $durability = 0, ?int $attackDamage = null, bool $handheld = false,
-        ?Closure $onUse = null, ?Closure $onUseOn = null) : void{
+        ?Closure $onUse = null, ?Closure $onUseOn = null, int $cooldownTicks = 0) : void{
         $this->checkId($id);
-        $this->addItem($id, $name, $stackSize, $icon, $durability, $attackDamage, $handheld);
+
+        if($cooldownTicks < 0 || $cooldownTicks > 0x7fffffff || ($cooldownTicks > 0 && $onUse === null && $onUseOn === null)){
+            throw new InvalidArgumentException("Invalid custom item cooldown for {$id}");
+        }
+
+        $this->addItem($id, $name, $stackSize, $icon, $durability, $attackDamage, $handheld, cooldownTicks: $cooldownTicks);
+
+        if($cooldownTicks > 0){
+            $this->itemCooldowns[$id] = $cooldownTicks;
+        }
 
         if($onUse !== null){
             $this->itemUseHandlers[$id] = $onUse;
@@ -198,18 +210,22 @@ final class CustomContent{
      *
      * @param string|array<string, string> $texture one texture or a map of faces and the "*" fallback
      * @param (Closure(PlayerInteractEvent) : bool)|null $onInteract
+     * @param list<Item>|null $drops custom drops, or null to drop the block itself
      */
-    public function registerBlock(string $id, string $name, string|array $texture, float $hardness = 1.5, ?float $blastResistance = null, int $lightLevel = 0, ?Closure $onInteract = null) : void{
+    public function registerBlock(string $id, string $name, string|array $texture, float $hardness = 1.5, ?float $blastResistance = null, int $lightLevel = 0, ?Closure $onInteract = null,
+        ?array $drops = null, int $xp = 0) : void{
         $this->checkId($id);
         $registry = $this->server->getBlockStateRegistry();
 
-        if($registry->isRegistered($id) || !is_finite($hardness) || $hardness < 0.0 || $lightLevel < 0 || $lightLevel > 15 ||
+        if($registry->isRegistered($id) || !is_finite($hardness) || $hardness < 0.0 || $lightLevel < 0 || $lightLevel > 15 || $xp < 0 ||
             ($blastResistance !== null && (!is_finite($blastResistance) || $blastResistance < 0.0 || $blastResistance > 3.402823466e38))){
             throw new InvalidArgumentException("Invalid custom block definition for {$id}");
         }
 
         $state = new BlockState($id);
         $materials = $this->createBlockMaterials(is_string($texture) ? ["*" => $texture] : $texture);
+        $defaultDrops = $drops === null ? [["item" => $id, "min" => 1, "max" => 1]] : [];
+        $drops = $drops === null ? null : $this->copyDrops($drops, $id);
 
         $components = new CompoundTag()
             ->setTag("minecraft:geometry", new CompoundTag()->setString("identifier", "minecraft:geometry.full_block"))
@@ -225,7 +241,7 @@ final class CustomContent{
         $this->addItem($id, $name, 64, null);
         $registry->registerBlock($state);
         BlockStateIds::get($state);
-        BlockBreakInfo::register($id, new BlockBreakInfo($hardness, null, null, [["item" => $id, "min" => 1, "max" => 1]]));
+        BlockBreakInfo::register($id, new BlockBreakInfo($hardness, null, null, $defaultDrops, $drops, $xp));
         $this->blocks[$id] = [$components, $blastResistance];
 
         if($lightLevel > 0){
@@ -272,9 +288,10 @@ final class CustomContent{
      *
      * @param Closure(World, Vector3, float) : Mob $factory
      * @param (Closure(PlayerInteractEntityEvent) : bool)|null $onInteract
+     * @param list<Item>|null $drops custom drops, or null to use the mob's drops
      */
     public function registerEntity(string $id, Closure $factory, string $baseId = "", ?string $spawnEggIcon = null, ?string $spawnEggName = null,
-        ?Closure $onInteract = null, string $interactText = "action.interact.talk") : void{
+        ?Closure $onInteract = null, string $interactText = "action.interact.talk", ?array $drops = null, ?int $xp = null) : void{
         $this->checkId($id);
         $actors = $this->server->getActorIdentifierRegistry();
 
@@ -282,6 +299,11 @@ final class CustomContent{
             throw new InvalidArgumentException("Entity {$id} is already registered");
         }
 
+        if($xp !== null && $xp < 0){
+            throw new InvalidArgumentException("Invalid custom entity experience for {$id}");
+        }
+
+        $drops = $drops === null ? null : $this->copyDrops($drops, $spawnEggIcon === null ? null : $id . "_spawn_egg");
         $used = array_column($actors->getAll(), "runtimeId");
         $runtimeId = 10000;
 
@@ -298,7 +320,7 @@ final class CustomContent{
         }
 
         $actors->register($actor);
-        EntityFactory::register($id, static function(World $world, Vector3 $position, float $yaw) use($id, $factory) : Mob{
+        EntityFactory::register($id, static function(World $world, Vector3 $position, float $yaw) use($id, $factory, $drops, $xp) : Mob{
             $mob = $factory($world, $position, $yaw);
 
             if(!$mob instanceof Mob){
@@ -310,6 +332,7 @@ final class CustomContent{
                 throw new LogicException("Entity factory for {$id} returned a different network type");
             }
 
+            $mob->setRegisteredDeathRewards($drops, $xp);
             return $mob;
         });
 
@@ -328,10 +351,17 @@ final class CustomContent{
 
     /**
      * @internal
+     * @return (Closure(PlayerInteractEvent) : bool)|null
      */
-    public function useItemOnBlock(PlayerInteractEvent $event) : bool{
-        $handler = $this->itemUseOnHandlers[$event->getItem()->getId()] ?? null;
-        return $handler !== null && $handler($event);
+    public function getItemUseOnHandler(string $id) : ?Closure{
+        return $this->itemUseOnHandlers[$id] ?? null;
+    }
+
+    /**
+     * @internal
+     */
+    public function getItemCooldownTicks(string $id) : int{
+        return $this->itemCooldowns[$id] ?? 0;
     }
 
     /**
@@ -409,7 +439,28 @@ final class CustomContent{
         return $this->creativeItems;
     }
 
-    private function addItem(string $id, string $name, int $stackSize, ?string $icon, int $durability = 0, ?int $attackDamage = null, bool $handheld = false, ?string $entity = null) : void{
+    /**
+     * @param list<Item> $drops
+     * @return list<Item>
+     */
+    private function copyDrops(array $drops, ?string $pendingItem) : array{
+        $dictionary = $this->server->getItemTypeDictionary();
+        $items = [];
+
+        foreach($drops as $item){
+            if(!$item instanceof Item || $item->isNull() || $item->getCount() > $item->getMaxStackSize() ||
+                ($item->getId() !== $pendingItem && $dictionary->getRuntimeId($item->getId()) === null)){
+                throw new InvalidArgumentException("Custom drops need registered, non-empty item stacks");
+            }
+
+            $items[] = clone $item;
+        }
+
+        return $items;
+    }
+
+    private function addItem(string $id, string $name, int $stackSize, ?string $icon, int $durability = 0, ?int $attackDamage = null, bool $handheld = false,
+        ?string $entity = null, int $cooldownTicks = 0) : void{
         $dictionary = $this->server->getItemTypeDictionary();
 
         if($dictionary->getRuntimeId($id) !== null || $name === "" || strlen($name) > Item::MAX_TEXT_LENGTH ||
@@ -452,6 +503,10 @@ final class CustomContent{
         if($attackDamage !== null){
             $properties->setInt("damage", $attackDamage);
             $components->setTag("minecraft:damage", new CompoundTag()->setByte("value", $attackDamage));
+        }
+
+        if($cooldownTicks > 0){
+            $components->setTag("minecraft:cooldown", new CompoundTag()->setString("category", $id)->setFloat("duration", $cooldownTicks / 20));
         }
 
         if($entity !== null){

@@ -260,8 +260,13 @@ class BlockPlacer{
             return;
         }
 
-        if($content->useItemOnBlock($event)){
-            $player->swingArm(AnimatePacket::SWING_INTERACT);
+        $customUse = $player->getItemUser()->useOnBlock($event);
+
+        if($customUse !== null){
+            if($customUse){
+                $player->swingArm(AnimatePacket::SWING_INTERACT);
+            }
+
             $this->resend($x, $y, $z, $face, $lilyPad);
             return;
         }

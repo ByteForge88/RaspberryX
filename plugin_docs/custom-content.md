@@ -36,7 +36,7 @@ protected function onEnable() : void{
 }
 ```
 
-Use your plugin's own identifier namespace. The `stackSize` argument to `registerItem()` sets the max stack size. The `hardness` argument to `registerBlock()` sets mining hardness. A registered block is a solid cube with a single state. A single texture key applies to every face. It places using its matching item and drops that item when mined.
+Use your plugin's own identifier namespace. The `stackSize` argument to `registerItem()` sets the max stack size. The `hardness` argument to `registerBlock()` sets mining hardness. A registered block is a solid cube with a single state. A single texture key applies to every face. By default, mining the block drops its matching item.
 
 Both registrations appear in Creative and can be given with `/give`. Plugins can use `new Item("arena:token")` or `$world->getBlockAt($x, $y, $z)->setType("arena:tile")`. Item data and block states save by identifier.
 
@@ -66,7 +66,8 @@ $content->registerItem("arena:wand", "Arena Wand", "arena_wand",
 
         $event->getPlayer()->sendMessage("The lamp answers.");
         return true;
-    }
+    },
+    cooldownTicks: 20
 );
 
 $content->registerBlock("arena:lamp", "Arena Lamp", "arena_lamp", lightLevel: 12,
@@ -84,6 +85,21 @@ $content->registerBlock("arena:lamp", "Arena Lamp", "arena_lamp", lightLevel: 12
 `onUse` handles an initial use-in-air action. `onUseOn` handles use on a block when the block leaves the click available to the item. The event exposes the clicked block state, coordinates, face, and held item. `onInteract` on a block runs before the held item's callback. Sneaking while holding an item bypasses the block callback. Return `true` to handle the click or `false` to allow the usual interaction to continue.
 
 RaspberryX runs these callbacks after the corresponding cancellable player event. Callbacks can update the held slot through the player's inventory when they need to consume or replace an item. `lightLevel` accepts 0 through 15 and emits world light as soon as the block is placed.
+
+`cooldownTicks` applies per player and item ID. Both item callbacks share it. An air use starts the cooldown immediately. Use on a block starts it when the callback returns `true`. Twenty ticks is one second at normal server speed.
+
+### Block drops and XP
+
+```php
+use raspberry\item\Item;
+
+$content->registerBlock("arena:ore", "Arena Ore", "arena_ore",
+    drops: [new Item("arena:token", 2)],
+    xp: 4
+);
+```
+
+Register drop items before referring to them. Each drop is an item stack and can carry a custom name or other item data. Leave `drops` unset to drop the block itself, or use `[]` for no items. Custom drops go through the normal block loot rules. Mining XP follows `doTileDrops` and is skipped in Creative or with Silk Touch. Plugins can still edit rewards through `BlockBreakEvent`.
 
 ## Entities
 
@@ -115,3 +131,5 @@ interactText: "Talk to mascot"
 ```
 
 The callback receives the player, the targeted entity, and the held item. Return `false` to continue to the mob's normal interaction. `interactText` sets the touch prompt and defaults to the client's Talk label.
+
+Use the optional `drops` and `xp` arguments to set the mob's death rewards. Each argument defaults to the value provided by the mob class. Use `drops: []` for no items or `xp: 0` for no XP. Rewards follow `doMobLoot`, and XP requires a credited player kill. `EntityDeathEvent` can still change both rewards.
