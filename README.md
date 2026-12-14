@@ -82,6 +82,86 @@ RaspberryX-1.0.0-alpha2/
 
 The server creates `server.properties`, `worlds/`, `players/`, `plugins/`, `plugin_data/`, and `data/`. Use `help` in the console to list commands and `stop` to shut down cleanly.
 
+### Update an existing installation
+
+Run `version` in the server console to check the installed version. If it is older than the release you want, run `stop` and paste the command for your platform into a terminal inside the folder containing `RaspberryX.phar`. The commands target `1.0.0-alpha2`. For a newer release, use its tag once both the server PHAR and the matching runtime bundle are available.
+
+The update keeps your worlds, players, plugins, and `server.properties` in place. It saves the previous PHAR, launcher, and `bin/` directory in a `raspberryx-backup.*` folder, including any custom PHP configuration.
+
+#### Linux (x86-64)
+
+```bash
+(
+    set -e
+    version=1.0.0-alpha2
+
+    if [ ! -f RaspberryX.phar ] || [ ! -f start.sh ] || [ ! -d bin ]; then
+        echo 'Run this from your RaspberryX installation folder.' >&2
+        exit 1
+    fi
+
+    stage=$(mktemp -d ./.raspberryx-update.XXXXXX)
+    trap 'rm -rf -- "$stage"' EXIT
+    curl -fL -o "$stage/RaspberryX.phar" "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar"
+    curl -fL -o "$stage/start.sh" "https://raw.githubusercontent.com/ByteForge88/RaspberryX/$version/start.sh"
+    curl -fL -o "$stage/bin_linux.zip" "https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/download/$version/bin_linux.zip"
+    unzip -q "$stage/bin_linux.zip" -d "$stage"
+
+    if [ ! -f "$stage/bin/php/php" ] || [ ! -f "$stage/bin/native/libraspberry_native.so" ]; then
+        echo 'The runtime archive is missing PHP or the native library.' >&2
+        exit 1
+    fi
+
+    chmod +x "$stage/start.sh" "$stage/bin/php/php"
+    backup=$(mktemp -d ./raspberryx-backup.XXXXXX)
+    cp -p RaspberryX.phar start.sh "$backup/"
+    mv bin "$backup/"
+    mv "$stage/bin" "$stage/RaspberryX.phar" "$stage/start.sh" .
+    printf 'Updated to %s. Previous files are in %s.\n' "$version" "$backup"
+)
+```
+
+#### Windows (x64)
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $version = '1.0.0-alpha2'
+
+    if (!(Test-Path -LiteralPath 'RaspberryX.phar' -PathType Leaf) -or
+        !(Test-Path -LiteralPath 'start.cmd' -PathType Leaf) -or
+        !(Test-Path -LiteralPath 'bin' -PathType Container)) {
+        throw 'Run this from your RaspberryX installation folder.'
+    }
+
+    $suffix = [guid]::NewGuid().ToString('N')
+    $stage = ".raspberryx-update.$suffix"
+    $backup = "raspberryx-backup.$suffix"
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    try {
+        Invoke-WebRequest -UseBasicParsing "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar" -OutFile "$stage\RaspberryX.phar"
+        Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/ByteForge88/RaspberryX/$version/start.cmd" -OutFile "$stage\start.cmd"
+        Invoke-WebRequest -UseBasicParsing "https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/download/$version/bin_windows.zip" -OutFile "$stage\bin_windows.zip"
+        Expand-Archive -LiteralPath "$stage\bin_windows.zip" -DestinationPath $stage
+
+        if (!(Test-Path -LiteralPath "$stage\bin\php\php.exe" -PathType Leaf) -or
+            !(Test-Path -LiteralPath "$stage\bin\native\raspberry_native.dll" -PathType Leaf)) {
+            throw 'The runtime archive is missing PHP or the native library.'
+        }
+
+        New-Item -ItemType Directory -Path $backup | Out-Null
+        Copy-Item -LiteralPath 'RaspberryX.phar', 'start.cmd' -Destination $backup
+        Move-Item -LiteralPath 'bin' -Destination $backup
+        Move-Item -LiteralPath "$stage\bin", "$stage\RaspberryX.phar", "$stage\start.cmd" -Destination '.' -Force
+        Write-Host "Updated to $version. Previous files are in $backup."
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
+}
+```
+
+Start the server with `./start.sh` on Linux or `.\start.cmd` on Windows.
+
 ## What's in Alpha 2
 
 | Area | Available in this build |
