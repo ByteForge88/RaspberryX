@@ -14,6 +14,8 @@ use raspberry\native\Native;
 use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
+use raspberry\block\BlockIds;
+use raspberry\block\entity\StructureBlock;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
 use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
@@ -53,6 +55,7 @@ use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
+use raspberry\network\mcpe\protocol\StructureBlockUpdatePacket;
 use raspberry\network\mcpe\protocol\GameTestRequestPacket;
 use raspberry\network\mcpe\protocol\types\StructureTemplateRequestOperation;
 use raspberry\network\mcpe\protocol\types\StructureTemplateResponseType;
@@ -199,6 +202,8 @@ use raspberry\item\Potion;
 use raspberry\lang\Translation;
 
 use raspberry\event\player\PlayerCommandEvent;
+use raspberry\event\player\PlayerStructureBlockUpdateEvent;
+use raspberry\event\player\PlayerStructureTemplateRequestEvent;
 use raspberry\event\player\PlayerCommandToggleRequestEvent;
 use raspberry\event\player\PlayerPermissionChangeRequestEvent;
 use raspberry\event\player\PlayerArmorVisibilityChangeEvent;
@@ -225,6 +230,7 @@ use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\player\GameMode;
+use raspberry\player\BlockBreaker;
 use raspberry\player\GraphicsMode;
 use raspberry\player\LocatorBar;
 use raspberry\player\Achievements;
@@ -239,6 +245,7 @@ use raspberry\world\Chunk;
 use raspberry\world\Difficulty;
 use raspberry\world\Dimension;
 use raspberry\world\World;
+use raspberry\world\Position;
 use raspberry\world\generator\GeneratorFactory;
 
 use SplQueue;
@@ -1201,6 +1208,13 @@ class NetworkSession{
 
             case ProtocolPacketIds::GAME_TEST_RESULTS_PACKET:
                 throw new UnexpectedValueException("Client sent GameTestResultsPacket");
+
+            case ProtocolPacketIds::STRUCTURE_BLOCK_UPDATE_PACKET:
+                if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME &&
+                    $this->player?->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){
+                    $this->handleStructureBlockUpdate($this->player, $this->decode($buffer, StructureBlockUpdatePacket::class));
+                }
+                return;
 
             case ProtocolPacketIds::STRUCTURE_TEMPLATE_DATA_REQUEST_PACKET:
                 if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME &&
@@ -3188,6 +3202,46 @@ class NetworkSession{
         }
     }
 
+    private function handleStructureBlockUpdate(Player $player, StructureBlockUpdatePacket $packet) : void{
+        $x = $packet->x;
+        $y = $packet->y;
+        $z = $packet->z;
+        $world = $player->getWorld();
+        $reach = BlockBreaker::CREATIVE_REACH;
+
+        if($player->isDead() || !$world->isChunkLoaded($x >> 4, $z >> 4) ||
+            $player->getEyePosition()->distanceSquared(new Vector3($x + 0.5, $y + 0.5, $z + 0.5)) > $reach * $reach ||
+            $world->getBlock($x, $y, $z)->getName() !== BlockIds::STRUCTURE_BLOCK){
+            return;
+        }
+
+        $block = $world->getBlockEntity($x, $y, $z) ?? new StructureBlock($x, $y, $z);
+
+        if(!$block instanceof StructureBlock){
+            return;
+        }
+
+        $event = new PlayerStructureBlockUpdateEvent($player, new Position($x, $y, $z, $world), $packet);
+        $event->call();
+
+        if($this->state !== self::STATE_IN_GAME || $player->getWorld() !== $world){
+            return;
+        }
+
+        if($event->isCancelled() || !$player->isOp() || $player->isDead() || $player->getGameMode() !== GameMode::CREATIVE ||
+            !$block->setEditorData($world, $packet->data, $packet->keepStructureVoid, $player->getId())){
+            if($world->isChunkLoaded($x >> 4, $z >> 4)){
+                $state = $world->getBlock($x, $y, $z);
+                $this->sendBlock($x, $y, $z, $state);
+                $current = $world->getBlockEntity($x, $y, $z);
+
+                if($state->getName() === BlockIds::STRUCTURE_BLOCK && $current instanceof StructureBlock){
+                    $this->sendDataPacket(BlockActorDataPacket::create($x, $y, $z, $current->getSpawnData()));
+                }
+            }
+        }
+    }
+
     private function handleStructureTemplateRequest(StructureTemplateDataRequestPacket $packet) : void{
         $type = match($packet->operation){
             StructureTemplateRequestOperation::QUERY => StructureTemplateResponseType::QUERY,
@@ -3201,7 +3255,13 @@ class NetworkSession{
 
         $template = $packet->operation === StructureTemplateRequestOperation::EXPORT_FROM_SAVE ?
             null : $this->server->getStructureTemplates()->get($packet->name);
-        $this->player?->sendStructureTemplate($packet->name, $type, $template);
+        $player = $this->player;
+
+        if($player !== null){
+            $event = new PlayerStructureTemplateRequestEvent($player, $packet, $template);
+            $event->call();
+            $player->sendStructureTemplate($packet->name, $type, $event->getTemplate());
+        }
     }
 
     private function handleRequestChunkRadius(RequestChunkRadiusPacket $packet) : void{

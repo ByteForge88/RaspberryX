@@ -28,6 +28,7 @@ use raspberry\network\mcpe\protocol\DisconnectPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
+use raspberry\network\mcpe\protocol\StructureBlockUpdatePacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataResponsePacket;
 use raspberry\network\mcpe\protocol\GameTestRequestPacket;
 use raspberry\network\mcpe\protocol\GameTestResultsPacket;
@@ -1307,6 +1308,7 @@ class Server{
             ServerboundPackSettingChangePacket::class,
             JigsawStructureDataPacket::class,
             StructureTemplateDataRequestPacket::class,
+            StructureBlockUpdatePacket::class,
             StructureTemplateDataResponsePacket::class,
             GameTestRequestPacket::class,
             GameTestResultsPacket::class,

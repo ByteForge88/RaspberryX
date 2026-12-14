@@ -40,6 +40,7 @@ use raspberry\block\entity\Campfire;
 use raspberry\block\entity\Spawner;
 use raspberry\block\entity\BlockEntity;
 use raspberry\block\entity\BlockEntityFactory;
+use raspberry\block\entity\StructureBlock;
 
 use raspberry\entity\Human;
 use raspberry\entity\EntityFactory;
@@ -439,6 +440,14 @@ class BlockPlacer{
             $world->setBlock($x, $y, $z, $cake);
             $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), new Item($candle));
             return $this->eatCake($x, $y, $z, $cake);
+        }
+
+        if($name === BlockIds::STRUCTURE_BLOCK && $this->player->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){
+            if($entity === null){
+                $this->player->getWorld()->addBlockEntity(new StructureBlock($x, $y, $z));
+            }
+
+            return true;
         }
 
         if($entity instanceof Sign){

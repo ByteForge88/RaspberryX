@@ -410,6 +410,14 @@ Call `$templates->register($name, $template)` with the exact name used in the st
 
 Plugins handling `StructureTemplateDataRequestPacket` through `DataPacketReceiveEvent` can cancel the default reply and use `Player::sendStructureTemplate($name, $type, $template)`. For an unavailable template, pass `null`. A plugin can use this path to provide its own export from Save mode.
 
+## Structure block editor
+
+Creative operators can edit nearby structure blocks. RaspberryX saves the editor mode, name, offsets, dimensions, rotation, mirror, and other Bedrock block entity settings with the chunk. Use `StructureBlock::getEditorData()` to read the settings and `setEditorData($world, $data, $keepStructureVoid, $editorId)` to apply changes and refresh the block for viewers.
+
+Listen for `PlayerStructureBlockUpdateEvent` to inspect or cancel an edit. `getPosition()` identifies the block and `getRequest()` exposes the settings and `shouldTrigger` flag. Plugins can use the flag to run Save or Load actions.
+
+Listen for `PlayerStructureTemplateRequestEvent` to supply a template with `setTemplate($template)` for a query or export, including an export from Save mode. Use `getRequest()` to read the name, position, settings, and operation. Pass `null` to reply that the template is unavailable.
+
 ## Actor identifiers and XP visuals
 
 Use `Server::getActorIdentifierRegistry()` to look up actor identifiers by name with `get($id)` or list them with `getAll()`. Plugins with matching resource packs can call `register(new ActorIdentifier($id, $runtimeId, $baseId))` before players join. Each identifier and type runtime ID must be unique. The registry is sent at join and describes actor types the client can recognize. The vanilla entries come from the BDS 1.26.70.3 join packet.

@@ -121,6 +121,10 @@ class BlockStateRegistry{
             $properties[$property] = $values[array_key_first($values)];
         }
 
+        if($name === BlockIds::STRUCTURE_BLOCK){
+            $properties[BlockProperties::STRUCTURE_BLOCK_TYPE] = "save";
+        }
+
         return $this->defaults[$name] = new BlockState($name, $properties);
     }
 
