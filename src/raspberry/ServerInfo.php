@@ -8,7 +8,7 @@ class ServerInfo{
 
     public const string NAME = "RaspberryX";
 
-    public const string VERSION = "1.1.0-ALPHA2";
+    public const string VERSION = "1.1.0-alpha2";
 
     public const string PLUGIN_API = self::VERSION;
 

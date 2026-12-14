@@ -13,6 +13,7 @@ use raspberry\entity\EntityFactory;
 use raspberry\entity\Mob;
 
 use raspberry\item\Item;
+use raspberry\item\ItemNames;
 use raspberry\item\ItemProperties;
 
 use raspberry\math\Vector3;
@@ -46,6 +47,7 @@ use function in_array;
 use function is_dir;
 use function is_file;
 use function is_finite;
+use function is_string;
 use function ksort;
 use function mkdir;
 use function preg_match;
@@ -61,11 +63,13 @@ use function unlink;
 
 final class CustomContent{
 
+    private const array BLOCK_FACES = ["up", "down", "north", "south", "east", "west"];
+
     private Server $server;
 
     private bool $closed = false;
 
-    /** @var array<string, CompoundTag> */
+    /** @var array<string, array{CompoundTag, ?float}> */
     private array $blocks = [];
 
     /** @var list<array{string, string}> */
@@ -153,41 +157,70 @@ final class CustomContent{
     /**
      * Registers an item whose icon is an item_texture.json key from a resource pack.
      */
-    public function registerItem(string $id, string $name, string $icon, int $stackSize = 64) : void{
+    public function registerItem(string $id, string $name, string $icon, int $stackSize = 64, int $durability = 0, ?int $attackDamage = null, bool $handheld = false) : void{
         $this->checkId($id);
-        $this->addItem($id, $name, $stackSize, $icon);
+        $this->addItem($id, $name, $stackSize, $icon, $durability, $attackDamage, $handheld);
     }
 
     /**
-     * Registers a solid cube and its placeable item. The texture is a terrain_texture.json key.
+     * Registers a solid cube and its placeable item. Textures are terrain_texture.json keys.
+     *
+     * @param string|array<string, string> $texture one texture or a map of faces and the "*" fallback
      */
-    public function registerBlock(string $id, string $name, string $texture, float $hardness = 1.5) : void{
+    public function registerBlock(string $id, string $name, string|array $texture, float $hardness = 1.5, ?float $blastResistance = null) : void{
         $this->checkId($id);
         $registry = $this->server->getBlockStateRegistry();
 
-        if($registry->isRegistered($id) || $texture === "" || strlen($texture) > Item::MAX_TEXT_LENGTH || !is_finite($hardness) || $hardness < 0.0){
+        if($registry->isRegistered($id) || !is_finite($hardness) || $hardness < 0.0 ||
+            ($blastResistance !== null && (!is_finite($blastResistance) || $blastResistance < 0.0 || $blastResistance > 3.402823466e38))){
             throw new InvalidArgumentException("Invalid custom block definition for {$id}");
         }
 
         $state = new BlockState($id);
-        $material = new CompoundTag()
-            ->setString("texture", $texture)
-            ->setString("render_method", "opaque")
-            ->setFloat("ambient_occlusion", 1.0)
-            ->setByte("packed_bools", 1);
+        $materials = $this->createBlockMaterials(is_string($texture) ? ["*" => $texture] : $texture);
 
         $components = new CompoundTag()
             ->setTag("minecraft:geometry", new CompoundTag()->setString("identifier", "minecraft:geometry.full_block"))
             ->setTag("minecraft:material_instances", new CompoundTag()
                 ->setTag("mappings", new CompoundTag())
-                ->setTag("materials", new CompoundTag()->setTag("*", $material)))
+                ->setTag("materials", $materials))
             ->setTag("minecraft:destructible_by_mining", new CompoundTag()->setFloat("value", $hardness));
 
         $this->addItem($id, $name, 64, null);
         $registry->registerBlock($state);
         BlockStateIds::get($state);
         BlockBreakInfo::register($id, new BlockBreakInfo($hardness, null, null, [["item" => $id, "min" => 1, "max" => 1]]));
-        $this->blocks[$id] = $components;
+        $this->blocks[$id] = [$components, $blastResistance];
+    }
+
+    public function getBlastResistance(string $id) : ?float{
+        return $this->blocks[$id][1] ?? null;
+    }
+
+    /**
+     * @param array<string, string> $textures
+     */
+    private function createBlockMaterials(array $textures) : CompoundTag{
+        $materials = new CompoundTag();
+
+        foreach($textures as $face => $texture){
+            if(($face !== "*" && !in_array($face, self::BLOCK_FACES, true)) || !is_string($texture) ||
+                $texture === "" || strlen($texture) > Item::MAX_TEXT_LENGTH){
+                throw new InvalidArgumentException("Invalid custom block face or texture");
+            }
+
+            $materials->setTag($face, new CompoundTag()
+                ->setString("texture", $texture)
+                ->setString("render_method", "opaque")
+                ->setFloat("ambient_occlusion", 1.0)
+                ->setByte("packed_bools", 1));
+        }
+
+        if(!isset($textures["*"]) && count($textures) !== count(self::BLOCK_FACES)){
+            throw new InvalidArgumentException("Custom blocks need a fallback texture or textures for all six faces");
+        }
+
+        return $materials;
     }
 
     /**
@@ -195,7 +228,7 @@ final class CustomContent{
      *
      * @param Closure(World, Vector3, float) : Mob $factory
      */
-    public function registerEntity(string $id, Closure $factory, string $baseId = "") : void{
+    public function registerEntity(string $id, Closure $factory, string $baseId = "", ?string $spawnEggIcon = null, ?string $spawnEggName = null) : void{
         $this->checkId($id);
         $actors = $this->server->getActorIdentifierRegistry();
 
@@ -210,7 +243,15 @@ final class CustomContent{
             ++$runtimeId;
         }
 
-        $actors->register(new ActorIdentifier($id, $runtimeId, $baseId, false, true));
+        $actor = new ActorIdentifier($id, $runtimeId, $baseId, $spawnEggIcon !== null, true);
+
+        if($spawnEggIcon !== null){
+            $eggId = $id . "_spawn_egg";
+            $this->checkId($eggId);
+            $this->addItem($eggId, $spawnEggName ?? ItemNames::fromId($id) . " Spawn Egg", 64, $spawnEggIcon, entity: $id);
+        }
+
+        $actors->register($actor);
         EntityFactory::register($id, static function(World $world, Vector3 $position, float $yaw) use($id, $factory) : Mob{
             $mob = $factory($world, $position, $yaw);
 
@@ -239,7 +280,7 @@ final class CustomContent{
         uksort($this->blocks, static fn(string $a, string $b) : int => strcmp(hash("fnv164", $a), hash("fnv164", $b)));
         $serializer = NbtSerializer::network();
 
-        foreach($this->blocks as $id => $components){
+        foreach($this->blocks as $id => [$components]){
             $tag = new CompoundTag()
                 ->setTag("components", $components)
                 ->setTag("menu_category", new CompoundTag()
@@ -271,15 +312,25 @@ final class CustomContent{
         return $this->creativeItems;
     }
 
-    private function addItem(string $id, string $name, int $stackSize, ?string $icon) : void{
+    private function addItem(string $id, string $name, int $stackSize, ?string $icon, int $durability = 0, ?int $attackDamage = null, bool $handheld = false, ?string $entity = null) : void{
         $dictionary = $this->server->getItemTypeDictionary();
 
         if($dictionary->getRuntimeId($id) !== null || $name === "" || strlen($name) > Item::MAX_TEXT_LENGTH ||
-            $stackSize < 1 || $stackSize > 64 || ($icon !== null && ($icon === "" || strlen($icon) > Item::MAX_TEXT_LENGTH))){
+            $stackSize < 1 || $stackSize > 64 || $durability < 0 || $durability > 0x7fffffff ||
+            ($attackDamage !== null && ($attackDamage < 0 || $attackDamage > 127)) ||
+            ($icon !== null && ($icon === "" || strlen($icon) > Item::MAX_TEXT_LENGTH))){
             throw new InvalidArgumentException("Invalid custom item definition for {$id}");
         }
 
+        if($durability > 0){
+            $stackSize = 1;
+        }
+
         $properties = new CompoundTag()->setInt("max_stack_size", $stackSize);
+
+        if($handheld){
+            $properties->setByte("hand_equipped", 1);
+        }
         $components = new CompoundTag()
             ->setTag("item_properties", $properties)
             ->setTag("minecraft:display_name", new CompoundTag()->setString("value", $name))
@@ -295,8 +346,26 @@ final class CustomContent{
                 ->setTag("textures", new CompoundTag()->setString("default", $icon)));
         }
 
+        if($durability > 0){
+            $components->setTag("minecraft:durability", new CompoundTag()
+                ->setInt("max_durability", $durability)
+                ->setTag("damage_chance", new CompoundTag()->setInt("min", 1)->setInt("max", 1)));
+        }
+
+        if($attackDamage !== null){
+            $properties->setInt("damage", $attackDamage);
+            $components->setTag("minecraft:damage", new CompoundTag()->setByte("value", $attackDamage));
+        }
+
+        if($entity !== null){
+            $components->setTag("minecraft:entity_placer", new CompoundTag()
+                ->setString("entity", $entity)
+                ->setTag("use_on", new ListTag([], Tag::TAG_STRING))
+                ->setTag("dispense_on", new ListTag([], Tag::TAG_STRING)));
+        }
+
         $dictionary->register($id, $components);
-        ItemProperties::register($id, $name, $stackSize);
+        ItemProperties::register($id, $name, $stackSize, $durability, $attackDamage);
         $this->creativeItems[] = new Item($id);
     }
 

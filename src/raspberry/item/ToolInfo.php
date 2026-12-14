@@ -50,6 +50,12 @@ class ToolInfo{
      * 1, a diamond sword 8.
      */
     public static function getAttackDamage(string $id) : float{
+        $damage = ItemProperties::getCustomAttackDamage($id);
+
+        if($damage !== null){
+            return (float) $damage;
+        }
+
         if($id === ItemIds::TRIDENT){
             return 9.0;
         }
@@ -91,6 +97,10 @@ class ToolInfo{
      * Durability a hit costs: weapons wear by 1, tools that are not made for it by 2.
      */
     public static function getAttackWear(string $id) : int{
+        if(ItemProperties::getCustomAttackDamage($id) !== null && ItemProperties::getMaxDurability($id) > 0){
+            return 1;
+        }
+
         return match(self::getType($id)){
             "pickaxe", "axe", "shovel", "hoe" => 2,
             "sword" => 1,

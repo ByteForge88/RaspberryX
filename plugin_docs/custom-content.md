@@ -36,9 +36,18 @@ protected function onEnable() : void{
 }
 ```
 
-Use your plugin's own identifier namespace. The last argument to `registerItem()` sets the max stack size. The last argument to `registerBlock()` sets mining hardness. A registered block is a solid cube with a single state and one texture across all faces. It places using its matching item and drops that item when mined.
+Use your plugin's own identifier namespace. The `stackSize` argument to `registerItem()` sets the max stack size. The `hardness` argument to `registerBlock()` sets mining hardness. A registered block is a solid cube with a single state. A single texture key applies to every face. It places using its matching item and drops that item when mined.
 
 Both registrations appear in Creative and can be given with `/give`. Plugins can use `new Item("arena:token")` or `$world->getBlockAt($x, $y, $z)->setType("arena:tile")`. Item data and block states save by identifier.
+
+Use `durability` to make an item damageable. Durable items stack to one. `attackDamage` sets the base melee damage before armor and effects. A successful melee hit costs one use when both settings are present. `handheld: true` uses the handheld display pose.
+
+```php
+$content->registerItem("arena:blade", "Arena Blade", "arena_blade", durability: 320, attackDamage: 7, handheld: true);
+$content->registerBlock("arena:pillar", "Arena Pillar", ["*" => "arena_pillar", "up" => "arena_cap", "down" => "arena_cap"], blastResistance: 12.0);
+```
+
+A texture map accepts `up`, `down`, `north`, `south`, `east`, and `west`. Use `*` for the remaining faces or supply all six. `blastResistance` controls how the block responds to server explosions. The default uses the usual fallback resistance for custom blocks.
 
 ## Entities
 
@@ -50,9 +59,11 @@ use raspberry\math\Vector3;
 use raspberry\world\World;
 
 $content->registerEntity("arena:mascot", static fn(World $world, Vector3 $position, float $yaw) : Mascot =>
-    new Mascot($world, $position, $yaw));
+    new Mascot($world, $position, $yaw), spawnEggIcon: "arena_mascot_egg", spawnEggName: "Mascot Egg");
 
 $mob = EntityFactory::spawn("arena:mascot", $position);
 ```
 
 `Mascot` is your plugin's `Mob` subclass. In the client entity JSON, reference its texture as `textures/entity/arena_mascot` and its geometry identifier from the model JSON. Define any custom animations or render controllers in the same resource pack. The PHP mob and existing Rust worker handle the entity's server behavior. Keep the plugin installed when loading worlds with its custom content.
+
+Pass `spawnEggIcon` to register a spawn egg using an item atlas key. The egg above is `arena:mascot_spawn_egg` in Creative and `/give`. You can also summon the mob with `/summon arena:mascot`.

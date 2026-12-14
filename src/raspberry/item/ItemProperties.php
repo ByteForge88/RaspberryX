@@ -116,7 +116,7 @@ class ItemProperties{
         ItemIds::WHITE_CUSHION => true
     ];
 
-    /** @var array<string, array{string, int}> */
+    /** @var array<string, array{name: string, stackSize: int, durability: int, attackDamage: ?int}> */
     private static array $custom = [];
 
     private function __construct(){
@@ -135,8 +135,8 @@ class ItemProperties{
     /**
      * @internal
      */
-    public static function register(string $id, string $name, int $stackSize) : void{
-        self::$custom[$id] = [$name, $stackSize];
+    public static function register(string $id, string $name, int $stackSize, int $durability = 0, ?int $attackDamage = null) : void{
+        self::$custom[$id] = ["name" => $name, "stackSize" => $stackSize, "durability" => $durability, "attackDamage" => $attackDamage];
     }
 
     /** @return list<string> */
@@ -145,12 +145,16 @@ class ItemProperties{
     }
 
     public static function getCustomName(string $id) : ?string{
-        return self::$custom[$id][0] ?? null;
+        return self::$custom[$id]["name"] ?? null;
+    }
+
+    public static function getCustomAttackDamage(string $id) : ?int{
+        return self::$custom[$id]["attackDamage"] ?? null;
     }
 
     public static function getMaxStackSize(string $name) : int{
         if(isset(self::$custom[$name])){
-            return self::$custom[$name][1];
+            return self::$custom[$name]["stackSize"];
         }
 
         if(self::getMaxDurability($name) > 0 || isset(self::UNSTACKABLE[$name]) || self::isUnstackableFamily($name)){
@@ -165,6 +169,10 @@ class ItemProperties{
     }
 
     public static function getMaxDurability(string $name) : int{
+        if(isset(self::$custom[$name])){
+            return self::$custom[$name]["durability"];
+        }
+
         if(isset(self::DURABILITY[$name])){
             return self::DURABILITY[$name];
         }

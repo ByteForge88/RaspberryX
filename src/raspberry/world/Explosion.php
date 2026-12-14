@@ -108,11 +108,13 @@ class Explosion{
             throw new UnexpectedValueException("Block blast resistance has an invalid layout: {$path}");
         }
 
-        $registry = Server::getInstance()->getBlockStateRegistry();
+        $server = Server::getInstance();
+        $registry = $server->getBlockStateRegistry();
+        $custom = $server->getCustomContent();
         $entries = [];
 
         foreach($registry->getBlockNames() as $name){
-            $resistance = (float) ($data["blocks"][$name] ?? self::DEFAULT_RESISTANCE);
+            $resistance = $custom->getBlastResistance($name) ?? (float) ($data["blocks"][$name] ?? self::DEFAULT_RESISTANCE);
 
             foreach($registry->getAllStates($name) as $state){
                 $entries[] = [BlockStateIds::get($state), $resistance, BlockCollision::isSolid($state) ? 1 : 0];

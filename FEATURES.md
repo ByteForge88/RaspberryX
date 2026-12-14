@@ -11,7 +11,7 @@ This list follows the `stable` branch. Downloadable releases can lag behind the 
 | Blocks and items | Waterlogging, falling blocks, crops, item frames, jukeboxes, cartography, and container and workstation interactions. Redstone includes wire, repeaters, comparators, pistons, and connected components. |
 | Mobs | Natural spawning and a Rust mob engine with pathfinding and combat. Supported mobs include common farm animals, zombies, skeletons, spiders, creepers, and Endermen. Behavior varies by mob. |
 | Server tools | Xbox authentication, resource packs, server transfers, operators, bans, allowlists, and administration commands. Player saves follow a stable UUID across name changes. PHP crash reports are saved to `crashdumps/`. |
-| Plugins | PHAR loading, events, commands, permissions, editable block placement, mining rewards, custom items, blocks and entities with plugin resource packs, interactive lobby mobs, scheduled tasks, config and resource files, virtual containers, reactive forms, NPC dialogue, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
+| Plugins | PHAR loading, events, commands, permissions, editable block placement, mining rewards, custom items, per-face block textures and entity spawn eggs with plugin resource packs, interactive lobby mobs, scheduled tasks, config and resource files, virtual containers, reactive forms, NPC dialogue, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
 
 RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
 

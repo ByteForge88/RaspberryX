@@ -34,10 +34,10 @@ class EnumArgument extends Argument{
     }
 
     public function accepts(string $text, CommandSender $sender) : bool{
-        return $this->enum->match(CommandWords::unquote($text)) !== null;
+        return $this->getEnum()->match(CommandWords::unquote($text)) !== null;
     }
 
     public function read(string $text, CommandSender $sender) : mixed{
-        return $this->enum->match(CommandWords::unquote($text));
+        return $this->getEnum()->match(CommandWords::unquote($text));
     }
 }

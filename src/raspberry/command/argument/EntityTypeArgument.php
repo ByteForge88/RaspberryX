@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace raspberry\command\argument;
 
 use raspberry\command\CommandEnum;
+use raspberry\command\CommandException;
 use raspberry\command\CommandSender;
 
 use raspberry\entity\EntityFactory;
 
+use function str_contains;
 use function str_starts_with;
 use function substr;
 
@@ -19,18 +21,29 @@ use function substr;
 class EntityTypeArgument extends EnumArgument{
 
     public function __construct(string $name, bool $optional = false){
+        parent::__construct($name, self::createEnum(), $optional);
+    }
+
+    public function getEnum() : CommandEnum{
+        return self::createEnum();
+    }
+
+    private static function createEnum() : CommandEnum{
         $names = [];
 
         foreach(EntityFactory::getRegistered() as $id){
-            $names[] = substr($id, 10);
+            if(str_starts_with($id, "minecraft:")){
+                $names[] = substr($id, 10);
+            }
+
             $names[] = $id;
         }
 
-        parent::__construct($name, new CommandEnum("EntityType", $names), $optional);
+        return new CommandEnum("EntityType", $names);
     }
 
     public function read(string $text, CommandSender $sender) : string{
-        $name = parent::read($text, $sender);
-        return str_starts_with($name, "minecraft:") ? $name : "minecraft:" . $name;
+        $name = parent::read($text, $sender) ?? throw new CommandException("commands.summon.failed");
+        return str_contains($name, ":") ? $name : "minecraft:" . $name;
     }
 }
