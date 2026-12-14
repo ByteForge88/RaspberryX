@@ -68,6 +68,10 @@ use raspberry\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use raspberry\network\mcpe\protocol\ResourcePackClientResponsePacket;
 use raspberry\network\mcpe\protocol\ClientCacheStatusPacket;
 use raspberry\network\mcpe\protocol\ClientCacheBlobStatusPacket;
+use raspberry\network\mcpe\protocol\SubChunkPacket;
+use raspberry\network\mcpe\protocol\SubChunkRequestPacket;
+use raspberry\network\mcpe\protocol\types\SubChunkEntry;
+use raspberry\network\mcpe\protocol\types\SubChunkResult;
 use raspberry\network\mcpe\protocol\ResourcePackChunkRequestPacket;
 use raspberry\network\mcpe\protocol\ResourcePacksReadyForValidationPacket;
 use raspberry\network\mcpe\protocol\SetHealthPacket;
@@ -222,6 +226,7 @@ use raspberry\world\Dimension;
 use raspberry\world\World;
 use raspberry\world\generator\GeneratorFactory;
 
+use SplQueue;
 use stdClass;
 use Throwable;
 use UnexpectedValueException;
@@ -369,6 +374,20 @@ class NetworkSession{
     /** goes up when the sent chunks are forgotten, a chunk encoded before that is not sent */
     private int $chunkEpoch = 0;
 
+    private bool $subChunkRequestsEnabled = false;
+
+    /**
+     * @var array<string, true>
+     */
+    private array $subChunkColumns = [];
+
+    /**
+     * @var SplQueue<array{SubChunkRequestPacket, array{int, int, int}}>
+     */
+    private SplQueue $subChunkQueue;
+
+    private int $subChunksInFlight = 0;
+
     /** the dimension the client is in */
     private Dimension $dimension = Dimension::OVERWORLD;
 
@@ -414,6 +433,7 @@ class NetworkSession{
         $this->signalingClaims = $signalingClaims;
         $this->compression = new PacketCompression();
         $this->chunkBlobs = new ChunkBlobCache();
+        $this->subChunkQueue = new SplQueue();
     }
 
     public function getLastInputTick() : int{
@@ -450,6 +470,14 @@ class NetworkSession{
 
     public function setClientChunkCacheEnabled(bool $enabled) : void{
         $this->clientChunkCacheEnabled = $enabled;
+    }
+
+    public function isSubChunkRequestsEnabled() : bool{
+        return $this->subChunkRequestsEnabled && Native::getSubChunkEncoder() !== null;
+    }
+
+    public function setSubChunkRequestsEnabled(bool $enabled) : void{
+        $this->subChunkRequestsEnabled = $enabled;
     }
 
     public function getNetworkLatency() : ?int{
@@ -593,6 +621,16 @@ class NetworkSession{
                     $this->handleLatencyResponse($this->decode($buffer, NetworkStackLatencyPacket::class));
                 }
                 return;
+
+            case ProtocolPacketIds::SUB_CHUNK_REQUEST_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME &&
+                    $this->subChunkColumns !== [] && $reliable && $fromPrimaryClient){
+                    $this->queueSubChunks($this->decode($buffer, SubChunkRequestPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::SUB_CHUNK_PACKET:
+                throw new UnexpectedValueException("Client sent SubChunkPacket");
 
             case ProtocolPacketIds::CLIENT_CACHE_STATUS_PACKET:
                 if($this->state === self::STATE_RESOURCE_PACKS && $reliable && $fromPrimaryClient){
@@ -1317,6 +1355,7 @@ class NetworkSession{
         }
 
         $this->sendQueuedChunks();
+        $this->sendQueuedSubChunks();
     }
 
     /**
@@ -3282,7 +3321,7 @@ class NetworkSession{
         //the client drops chunks outside the publisher radius by itself
         foreach($this->sentChunks as $key => $_){
             if(!isset($wanted[$key])){
-                unset($this->sentChunks[$key]);
+                unset($this->sentChunks[$key], $this->subChunkColumns[$key]);
             }
         }
 
@@ -3335,14 +3374,16 @@ class NetworkSession{
                 return;
             }
 
-            $this->encodeLoadedChunk($world, $chunk, $x, $z, $key, $epoch, $this->isClientChunkCacheEnabled());
+            $column = $this->isSubChunkRequestsEnabled();
+            $this->encodeLoadedChunk($world, $chunk, $x, $z, $key, $epoch, !$column && $this->isClientChunkCacheEnabled(), $column);
         });
     }
 
-    private function encodeLoadedChunk(World $world, Chunk $chunk, int $x, int $z, string $key, int $epoch, bool $cached) : void{
+    private function encodeLoadedChunk(World $world, Chunk $chunk, int $x, int $z, string $key, int $epoch, bool $cached, bool $column = false) : void{
         $revision = $chunk->getRevision();
 
-        $chunk->encode($this->compression->isEnabled() ? $this->compression->getThreshold() : -1, $world->getDimension(), function(string $batch) use ($world, $chunk, $x, $z, $key, $epoch, $revision, $cached) : void{
+        $threshold = $this->compression->isEnabled() ? $this->compression->getThreshold() : -1;
+        $onDone = function(string $batch) use ($world, $chunk, $x, $z, $key, $epoch, $revision, $cached, $column) : void{
             if($epoch !== $this->chunkEpoch || !$this->isConnected()){
                 return;
             }
@@ -3355,6 +3396,12 @@ class NetworkSession{
 
             if($chunk->getRevision() !== $revision){
                 $this->encodeChunk($world, $x, $z);
+                return;
+            }
+
+            if($column && !$this->isSubChunkRequestsEnabled()){
+                $this->encodingChunks[$key] = true;
+                $this->encodeLoadedChunk($world, $chunk, $x, $z, $key, $epoch, $this->isClientChunkCacheEnabled());
                 return;
             }
 
@@ -3372,18 +3419,111 @@ class NetworkSession{
             $this->server->getTransport()->sendReliable($this->id, $batch);
             $this->sentChunks[$key] = true;
 
-            foreach($chunk->getBlockEntities() as $blockEntity){
-                if($blockEntity instanceof ItemFrame){
-                    $this->server->getMapManager()->watchFrame($this->player, $blockEntity);
-                }elseif($blockEntity instanceof Jukebox){
-                    $blockEntity->sendPlayback($this->player);
-                }
+            if($column){
+                $this->subChunkColumns[$key] = true;
+            }else{
+                $this->syncChunkBlockEntities($chunk);
             }
-        }, $cached);
+        };
+
+        if($column){
+            $chunk->encodeColumn($threshold, $world->getDimension(), $onDone);
+        }else{
+            $chunk->encode($threshold, $world->getDimension(), $onDone, $cached);
+        }
+    }
+
+    private function queueSubChunks(SubChunkRequestPacket $request) : void{
+        $center = new SubChunkRequestPacket($request->dimension, $request->x, $request->y, $request->z);
+
+        foreach($request->offsets as $offset){
+            if($this->subChunkQueue->count() + $this->subChunksInFlight >= SubChunkRequestPacket::MAX_OFFSETS){
+                break;
+            }
+
+            $this->subChunkQueue->enqueue([$center, $offset]);
+        }
+    }
+
+    private function sendQueuedSubChunks() : void{
+        $world = $this->player?->getWorld();
+
+        if($world === null){
+            return;
+        }
+
+        for($i = 0; $i < self::CHUNKS_IN_FLIGHT && $this->subChunksInFlight < self::CHUNKS_IN_FLIGHT && !$this->subChunkQueue->isEmpty(); ++$i){
+            [$request, $offset] = $this->subChunkQueue->dequeue();
+            $this->sendRequestedSubChunk($world, $request, $offset);
+        }
+    }
+
+    /**
+     * @param array{int, int, int} $offset
+     */
+    private function sendRequestedSubChunk(World $world, SubChunkRequestPacket $request, array $offset) : void{
+        [$dx, $dy, $dz] = $offset;
+        $dimension = $world->getDimension();
+        $x = $request->x + $dx;
+        $y = $request->y + $dy;
+        $z = $request->z + $dz;
+        $key = $x . ":" . $z;
+
+        $failure = match(true){
+            $request->dimension !== $dimension->value => SubChunkResult::WRONG_DIMENSION,
+            $y < $dimension->getMinSubChunk() || $y > ($dimension->getMaxY() >> 4) => SubChunkResult::INDEX_OUT_OF_BOUNDS,
+            !isset($this->subChunkColumns[$key]) || ($chunk = $world->getChunk($x, $z)) === null => SubChunkResult::CHUNK_NOT_FOUND,
+            default => null
+        };
+
+        if($failure !== null){
+            $this->sendDataPacket(new SubChunkPacket($request->dimension, $request->x, $request->y, $request->z, new SubChunkEntry($dx, $dy, $dz, $failure)));
+            return;
+        }
+
+        $epoch = $this->chunkEpoch;
+        $revision = $chunk->getRevision();
+        ++$this->subChunksInFlight;
+
+        $chunk->encodeSubChunk($y, function(string $payload) use ($world, $request, $offset, $chunk, $key, $x, $y, $z, $epoch, $revision) : void{
+            --$this->subChunksInFlight;
+
+            if($epoch !== $this->chunkEpoch || !$this->isConnected() || !isset($this->subChunkColumns[$key])){
+                return;
+            }
+
+            if($world->getChunk($x, $z) !== $chunk || $chunk->getRevision() !== $revision){
+                $this->subChunkQueue->unshift([$request, $offset]);
+                return;
+            }
+
+            [$dx, $dy, $dz] = $offset;
+            $entry = $payload === "" ?
+                new SubChunkEntry($dx, $dy, $dz, SubChunkResult::SUCCESS_ALL_AIR) :
+                new SubChunkEntry($dx, $dy, $dz, SubChunkResult::SUCCESS, $payload . $chunk->encodeBlockEntities($y));
+            $this->sendDataPacket(new SubChunkPacket($request->dimension, $request->x, $request->y, $request->z, $entry));
+            $this->syncChunkBlockEntities($chunk, $y);
+        });
+    }
+
+    private function syncChunkBlockEntities(Chunk $chunk, ?int $sectionY = null) : void{
+        foreach($chunk->getBlockEntities() as $blockEntity){
+            if($sectionY !== null && ($blockEntity->getY() >> 4) !== $sectionY){
+                continue;
+            }
+
+            if($blockEntity instanceof ItemFrame){
+                $this->server->getMapManager()->watchFrame($this->player, $blockEntity);
+            }elseif($blockEntity instanceof Jukebox){
+                $blockEntity->sendPlayback($this->player);
+            }
+        }
     }
 
     private function forgetChunks() : void{
         $this->sentChunks = [];
+        $this->subChunkColumns = [];
+        $this->subChunkQueue = new SplQueue();
         $this->chunkQueue = [];
         $this->wantedChunks = [];
         $this->encodingChunks = [];

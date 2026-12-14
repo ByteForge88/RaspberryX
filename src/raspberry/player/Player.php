@@ -1208,6 +1208,14 @@ class Player extends Human implements CommandSender{
         $this->session->setClientChunkCacheEnabled($enabled);
     }
 
+    public function isSubChunkRequestsEnabled() : bool{
+        return $this->session->isSubChunkRequestsEnabled();
+    }
+
+    public function setSubChunkRequestsEnabled(bool $enabled) : void{
+        $this->session->setSubChunkRequestsEnabled($enabled);
+    }
+
     public function getNetworkLatency() : ?int{
         return $this->session->getNetworkLatency();
     }

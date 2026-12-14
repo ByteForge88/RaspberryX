@@ -106,6 +106,7 @@ class Native{
     /** @var (FFI&NativeMethods)|null */
     private static ?FFI $ffi = null;
     private static ?FFI $chunkCacheEncoder = null;
+    private static ?FFI $subChunkEncoder = null;
 
     private static ?string $error = "the native library was not loaded";
 
@@ -167,6 +168,16 @@ class Native{
             // Older native builds still support full chunk packets.
         }
 
+        try{
+            self::$subChunkEncoder = FFI::cdef(<<<'C'
+                uint64_t rx_chunk_encode_column(uint64_t chunk, int32_t chunk_x, int32_t chunk_z, uint64_t revision, int32_t threshold, int32_t dimension);
+                uint64_t rx_chunk_encode_subchunk(uint64_t chunk, int32_t section_y);
+                C, $path
+            );
+        }catch(FFIException){
+            // Older native builds can still send full chunk packets.
+        }
+
         self::$ffi = $ffi;
         self::$error = null;
         return true;
@@ -178,6 +189,14 @@ class Native{
      */
     public static function getChunkCacheEncoder() : ?FFI{
         return self::$chunkCacheEncoder;
+    }
+
+    /**
+     * @return (FFI&NativeMethods)|null
+     * @internal
+     */
+    public static function getSubChunkEncoder() : ?FFI{
+        return self::$subChunkEncoder;
     }
 
     public static function isLoaded() : bool{

@@ -388,6 +388,12 @@ Use `Player::supportsClientChunkCache()` to check whether the client advertised 
 
 Caching is enabled by default when both sides support it. Build the updated native library with `composer make-native` to enable the cached encoder. Older native libraries continue to send full chunks.
 
+## On-demand subchunks
+
+Call `Player::setSubChunkRequestsEnabled(true)` to advertise new chunks as biome columns and send block sections when the client requests them. `Player::isSubChunkRequestsEnabled()` reports whether the setting and native encoder are available. Pass `false` to send full columns for future chunks. Previously advertised columns can still be requested until they leave the player's view.
+
+Full column delivery is the default. The on-demand mode uses the updated native library from `composer make-native` and sends section payloads directly. Full column delivery can use the client blob cache.
+
 ## Armor trim registry
 
 The vanilla pattern and material registry is sent before crafting recipes on join. Use `Server::getTrimData()` to read it. Call `Player::sendTrimData($data)` to replace it for a connected player. A `TrimDataPacket` takes pattern pairs of item identifier and pattern ID, and material triples of material ID, text color and item identifier. Custom entries also need matching client assets and server recipes.

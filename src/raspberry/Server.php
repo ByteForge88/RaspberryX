@@ -22,6 +22,8 @@ use raspberry\network\mcpe\protocol\DisconnectPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\LevelChunkPacket;
+use raspberry\network\mcpe\protocol\SubChunkPacket;
+use raspberry\network\mcpe\protocol\SubChunkRequestPacket;
 use raspberry\network\mcpe\protocol\LoginPacket;
 use raspberry\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
 use raspberry\network\mcpe\protocol\NetworkSettingsPacket;
@@ -1273,6 +1275,8 @@ class Server{
             CreativeContentPacket::class,
             NetworkChunkPublisherUpdatePacket::class,
             LevelChunkPacket::class,
+            SubChunkPacket::class,
+            SubChunkRequestPacket::class,
             SetLocalPlayerAsInitializedPacket::class,
             PlayerAuthInputPacket::class,
             PlayerListPacket::class,

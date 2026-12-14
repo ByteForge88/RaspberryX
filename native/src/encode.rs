@@ -1,7 +1,7 @@
 //! Turns a chunk into the LevelChunk packet the client wants, framed as a batch and compressed,
 //! ready for the transport. This is the heavy part of sending chunks and runs on workers.
 
-use crate::chunk::{Chunk, Storage, SIZE};
+use crate::chunk::{Chunk, Storage, SubChunk, SIZE};
 use twox_hash::XxHash64;
 
 const SUBCHUNK_VERSION: u8 = 9;
@@ -124,19 +124,27 @@ fn write_terrain(writer: &mut Writer, chunk: &Chunk, dimension: i32, mut on_blob
 
     for (index, subchunk) in subchunks.iter().enumerate() {
         let start = writer.data.len();
-        writer.byte(SUBCHUNK_VERSION);
-        writer.byte(subchunk.layers.len() as u8);
-        writer.byte((index as i32 + first) as u8);
-
-        for layer in &subchunk.layers {
-            let (palette, offsets) = compact(layer);
-            write_storage(writer, &palette, offsets.as_deref());
-        }
-
+        write_subchunk(writer, subchunk, index as i32 + first);
         on_blob(&writer.data[start..]);
     }
 
     let start = writer.data.len();
+    write_biomes(writer, subchunks);
+    on_blob(&writer.data[start..]);
+}
+
+fn write_subchunk(writer: &mut Writer, subchunk: &SubChunk, y: i32) {
+    writer.byte(SUBCHUNK_VERSION);
+    writer.byte(subchunk.layers.len() as u8);
+    writer.byte(y as u8);
+
+    for layer in &subchunk.layers {
+        let (palette, offsets) = compact(layer);
+        write_storage(writer, &palette, offsets.as_deref());
+    }
+}
+
+fn write_biomes(writer: &mut Writer, subchunks: &[std::sync::Arc<SubChunk>]) {
     let mut previous: Option<u32> = None;
 
     for subchunk in subchunks {
@@ -151,8 +159,37 @@ fn write_terrain(writer: &mut Writer, chunk: &Chunk, dimension: i32, mut on_blob
 
         previous = uniform;
     }
+}
 
-    on_blob(&writer.data[start..]);
+fn subchunk_is_air(subchunk: &SubChunk, air: u32) -> bool {
+    subchunk.layers.iter().all(|layer| {
+        if layer.is_uniform() {
+            layer.palette[0] == air
+        } else {
+            layer.offsets().all(|index| layer.palette[index as usize] == air)
+        }
+    })
+}
+
+pub fn subchunk_payload(subchunk: &SubChunk, y: i32, air: u32) -> Vec<u8> {
+    if subchunk_is_air(subchunk, air) {
+        return Vec::new();
+    }
+
+    let mut writer = Writer::with_capacity(2048);
+    write_subchunk(&mut writer, subchunk, y);
+    writer.data
+}
+
+pub fn chunk_column_batch(chunk: &Chunk, x: i32, z: i32, dimension: i32, threshold: i32) -> Vec<u8> {
+    let (first, count) = dimension_subchunks(dimension);
+    let start = (first - crate::chunk::MIN_SUBCHUNK) as usize;
+    let sections = &chunk.subchunks[start..start + count];
+    let limit = sections.iter().rposition(|section| !subchunk_is_air(section, chunk.air)).map_or(1, |index| index + 1);
+    let mut payload = Writer::with_capacity(512);
+    write_biomes(&mut payload, sections);
+    payload.byte(0); //border blocks
+    make_level_chunk_batch(x, z, dimension, &payload.data, threshold, &[], Some(limit as i32))
 }
 
 pub fn chunk_payload(chunk: &Chunk, dimension: i32, extra: &[u8]) -> Vec<u8> {
@@ -191,13 +228,23 @@ pub fn cached_chunk_batch(chunk: &Chunk, chunk_x: i32, chunk_z: i32, dimension: 
 }
 
 pub fn level_chunk_batch(chunk_x: i32, chunk_z: i32, dimension: i32, payload: &[u8], threshold: i32, hashes: &[u64]) -> Vec<u8> {
+    make_level_chunk_batch(chunk_x, chunk_z, dimension, payload, threshold, hashes, None)
+}
+
+fn make_level_chunk_batch(chunk_x: i32, chunk_z: i32, dimension: i32, payload: &[u8], threshold: i32, hashes: &[u64], limit: Option<i32>) -> Vec<u8> {
     let mut packet = Writer::with_capacity(payload.len() + 32);
     packet.var_uint(LEVEL_CHUNK_PACKET);
     packet.var_int(chunk_x);
     packet.var_int(chunk_z);
     packet.var_int(dimension);
-    packet.var_uint(dimension_subchunks(dimension).1 as u32);
-    packet.byte(0); //no subchunk request limit
+    if let Some(limit) = limit {
+        packet.var_uint(0);
+        packet.byte(1);
+        packet.var_int(limit);
+    } else {
+        packet.var_uint(dimension_subchunks(dimension).1 as u32);
+        packet.byte(0);
+    }
     packet.byte(u8::from(!hashes.is_empty()));
     packet.var_uint(hashes.len() as u32);
 

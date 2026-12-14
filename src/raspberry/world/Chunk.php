@@ -339,12 +339,7 @@ class Chunk{
      * @param Closure(string) : void $onDone
      */
     public function encode(int $threshold, Dimension $dimension, Closure $onDone, bool $cached = false) : void{
-        $nbt = NbtSerializer::network();
-        $extra = "";
-
-        foreach($this->blockEntities as $entity){
-            $extra .= $nbt->write($entity->getSpawnData());
-        }
+        $extra = $this->encodeBlockEntities();
 
         if($cached){
             $encoder = Native::getChunkCacheEncoder() ?? throw new LogicException("The native library does not support cached chunks");
@@ -358,6 +353,47 @@ class Chunk{
         }
 
         Native::await($id, $onDone);
+    }
+
+    /**
+     * @param Closure(string) : void $onDone
+     */
+    public function encodeColumn(int $threshold, Dimension $dimension, Closure $onDone) : void{
+        $encoder = Native::getSubChunkEncoder() ?? throw new LogicException("The native library does not support subchunk requests");
+        $id = $encoder->rx_chunk_encode_column($this->handle, $this->x, $this->z, $this->revision, $threshold, $dimension->value);
+
+        if($id === 0){
+            throw new LogicException("The native chunk is gone");
+        }
+
+        Native::await($id, $onDone);
+    }
+
+    /**
+     * @param Closure(string) : void $onDone
+     */
+    public function encodeSubChunk(int $sectionY, Closure $onDone) : void{
+        $encoder = Native::getSubChunkEncoder() ?? throw new LogicException("The native library does not support subchunk requests");
+        $id = $encoder->rx_chunk_encode_subchunk($this->handle, $sectionY);
+
+        if($id === 0){
+            throw new LogicException("The native subchunk is unavailable");
+        }
+
+        Native::await($id, $onDone);
+    }
+
+    public function encodeBlockEntities(?int $sectionY = null) : string{
+        $nbt = NbtSerializer::network();
+        $extra = "";
+
+        foreach($this->blockEntities as $entity){
+            if($sectionY === null || ($entity->getY() >> 4) === $sectionY){
+                $extra .= $nbt->write($entity->getSpawnData());
+            }
+        }
+
+        return $extra;
     }
 
     private static function check(int $x, int $y, int $z, int $layer) : void{

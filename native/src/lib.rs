@@ -35,7 +35,14 @@ pub const ABI_VERSION: u32 = 1;
 
 struct Entry {
     chunk: Chunk,
-    sent: [Option<EncodedChunk>; 2],
+    sent: [Option<EncodedChunk>; 3],
+}
+
+#[derive(Clone, Copy)]
+enum ChunkEncoding {
+    Full,
+    Cached,
+    Column,
 }
 
 struct EncodedChunk {
@@ -109,7 +116,7 @@ pub unsafe extern "C" fn rx_poll(id: *mut u64, out: *mut *mut u8, out_length: *m
 pub extern "C" fn rx_chunk_new(air: u32, biome: u32) -> u64 {
     catch_unwind(|| {
         let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-        chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk: Chunk::new(air, biome), sent: [None, None] });
+        chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk: Chunk::new(air, biome), sent: [None, None, None] });
         handle
     })
     .unwrap_or(0)
@@ -299,16 +306,39 @@ pub unsafe extern "C" fn rx_chunk_import(handle: u64, data: *const u8, length: u
 
 #[no_mangle]
 pub unsafe extern "C" fn rx_chunk_encode(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: *const u8, extra_length: usize, threshold: i32, dimension: i32) -> u64 {
-    encode_chunk(handle, chunk_x, chunk_z, revision, slice(extra, extra_length), threshold, dimension, false)
+    encode_chunk(handle, chunk_x, chunk_z, revision, slice(extra, extra_length), threshold, dimension, ChunkEncoding::Full)
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rx_chunk_encode_cached(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: *const u8, extra_length: usize, threshold: i32, dimension: i32) -> u64 {
-    encode_chunk(handle, chunk_x, chunk_z, revision, slice(extra, extra_length), threshold, dimension, true)
+    encode_chunk(handle, chunk_x, chunk_z, revision, slice(extra, extra_length), threshold, dimension, ChunkEncoding::Cached)
 }
 
-fn encode_chunk(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: &[u8], threshold: i32, dimension: i32, cached: bool) -> u64 {
-    let slot = usize::from(cached);
+#[no_mangle]
+pub extern "C" fn rx_chunk_encode_column(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, threshold: i32, dimension: i32) -> u64 {
+    encode_chunk(handle, chunk_x, chunk_z, revision, &[], threshold, dimension, ChunkEncoding::Column)
+}
+
+#[no_mangle]
+pub extern "C" fn rx_chunk_encode_subchunk(handle: u64, section_y: i32) -> u64 {
+    if !(chunk::MIN_SUBCHUNK..chunk::MIN_SUBCHUNK + SUBCHUNKS as i32).contains(&section_y) {
+        return 0;
+    }
+
+    let index = (section_y - chunk::MIN_SUBCHUNK) as usize;
+    let Some((section, air)) = with_chunk(handle, None, |entry| {
+        Some((Arc::clone(&entry.chunk.subchunks[index]), entry.chunk.air))
+    }) else {
+        return 0;
+    };
+
+    let id = completions::next_id();
+    pool::spawn(move || completions::complete(id, encode::subchunk_payload(&section, section_y, air)));
+    id
+}
+
+fn encode_chunk(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: &[u8], threshold: i32, dimension: i32, encoding: ChunkEncoding) -> u64 {
+    let slot = encoding as usize;
     let snapshot = with_chunk(handle, None, |entry| {
         match &entry.sent[slot] {
             Some(sent) if sent.version == entry.chunk.version && sent.revision == revision &&
@@ -329,11 +359,13 @@ fn encode_chunk(handle: u64, chunk_x: i32, chunk_z: i32, revision: u64, extra: &
             let extra = extra.to_vec();
 
             pool::spawn(move || {
-                let data = Arc::new(if cached {
-                    encode::cached_chunk_batch(&chunk, chunk_x, chunk_z, dimension, &extra, threshold)
-                } else {
-                    let payload = encode::chunk_payload(&chunk, dimension, &extra);
-                    encode::level_chunk_batch(chunk_x, chunk_z, dimension, &payload, threshold, &[])
+                let data = Arc::new(match encoding {
+                    ChunkEncoding::Full => {
+                        let payload = encode::chunk_payload(&chunk, dimension, &extra);
+                        encode::level_chunk_batch(chunk_x, chunk_z, dimension, &payload, threshold, &[])
+                    }
+                    ChunkEncoding::Cached => encode::cached_chunk_batch(&chunk, chunk_x, chunk_z, dimension, &extra, threshold),
+                    ChunkEncoding::Column => encode::chunk_column_batch(&chunk, chunk_x, chunk_z, dimension, threshold),
                 });
 
                 with_chunk(handle, (), |entry| {
@@ -438,7 +470,7 @@ pub unsafe extern "C" fn rx_generator_states(out: *mut *mut u8, out_length: *mut
 
 fn adopt(chunk: Chunk) -> u64 {
     let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-    chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk, sent: [None, None] });
+    chunks().get_or_insert_with(HashMap::new).insert(handle, Entry { chunk, sent: [None, None, None] });
     handle
 }
 
