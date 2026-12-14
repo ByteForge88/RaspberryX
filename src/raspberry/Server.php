@@ -156,6 +156,9 @@ use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
 use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
 use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
+use raspberry\network\mcpe\protocol\PartyChangedPacket;
+use raspberry\network\mcpe\protocol\SendPartyDestinationCookiePacket;
+use raspberry\network\mcpe\protocol\PartyDestinationCookieResponsePacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
 use raspberry\network\mcpe\protocol\VirtualContainerOpenPacket;
 use raspberry\network\mcpe\protocol\ServerboundRequestOnlineMusicPlaybackPacket;
@@ -1412,6 +1415,9 @@ class Server{
             ServerboundCursorItemDragPacket::class,
             ClientboundMatchmakingStatePacket::class,
             ServerboundMatchmakingCancelPacket::class,
+            PartyChangedPacket::class,
+            SendPartyDestinationCookiePacket::class,
+            PartyDestinationCookieResponsePacket::class,
             VirtualContainerClosePacket::class,
             VirtualContainerOpenPacket::class,
             ServerboundRequestOnlineMusicPlaybackPacket::class,

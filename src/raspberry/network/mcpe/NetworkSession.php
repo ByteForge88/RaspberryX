@@ -17,6 +17,8 @@ use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
 use raspberry\network\mcpe\protocol\ServerboundMatchmakingCancelPacket;
+use raspberry\network\mcpe\protocol\PartyChangedPacket;
+use raspberry\network\mcpe\protocol\PartyDestinationCookieResponsePacket;
 use raspberry\network\mcpe\protocol\ServerboundRequestOnlineMusicPlaybackPacket;
 use raspberry\network\mcpe\protocol\ServerboundRegisterAudioContentPacket;
 use raspberry\network\mcpe\protocol\VirtualContainerClosePacket;
@@ -955,6 +957,23 @@ class NetworkSession{
 
             case ProtocolPacketIds::CLIENTBOUND_MATCHMAKING_STATE_PACKET:
                 throw new UnexpectedValueException("Client sent ClientboundMatchmakingStatePacket");
+
+            case ProtocolPacketIds::PARTY_CHANGED_PACKET:
+                if($this->state >= self::STATE_SPAWNING && $this->state <= self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, PartyChangedPacket::class);
+                    $this->player->updatePartyInfo($packet->party);
+                }
+                return;
+
+            case ProtocolPacketIds::SEND_PARTY_DESTINATION_COOKIE_PACKET:
+                throw new UnexpectedValueException("Client sent SendPartyDestinationCookiePacket");
+
+            case ProtocolPacketIds::PARTY_DESTINATION_COOKIE_RESPONSE_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $packet = $this->decode($buffer, PartyDestinationCookieResponsePacket::class);
+                    $this->player->handlePartyDestinationResponse($packet->cookie, $packet->accepted);
+                }
+                return;
 
             case ProtocolPacketIds::SERVERBOUND_MATCHMAKING_CANCEL_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){

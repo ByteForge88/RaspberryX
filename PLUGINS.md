@@ -663,6 +663,20 @@ Use `getMatchmakingState()` and `getMatchmakingDestination()` to read the player
 
 When the player chooses Exit Queue, RaspberryX calls `raspberry\event\player\PlayerMatchmakingCancelEvent`. Use `getDestinationName()` to identify the queue, and remove the player from it in your listener. Cancel the event to keep the existing status. If accepted, the server sends `CANCELED` unless your plugin already published another status. Pass a `MatchmakingStateOptions` to include who triggered a status change.
 
+## Party matchmaking
+
+Use `Player::getPartyInfo()` to read the client's current party ID and leader flag. It returns `null` when the client reports no party. `PlayerPartyChangeEvent` supplies the old and new values through `getOldParty()` and `getNewParty()`. A client can report its party while it is joining. Treat this information as client-reported metadata for matchmaking UI.
+
+```php
+use raspberry\network\mcpe\protocol\types\PartyDestinationCookieIntent;
+
+$player->sendPartyDestinationCookie($cookie, PartyDestinationCookieIntent::OPT_IN, "Duels");
+```
+
+Give each prompt a fresh opaque cookie of up to 2048 bytes and a destination name of up to 64 bytes. The supported intents are `NOTIFY`, `OPT_IN`, and `OPT_OUT`. A new prompt replaces the pending one for that player. Replies expire after 600 server ticks or when the player changes parties.
+
+Listen for `PlayerPartyDestinationResponseEvent` to read the original cookie, intent and destination name, and the client's answer through `isAccepted()`. A matching response is consumed once. Your plugin controls the queue and calls `Player::transfer()` when the destination is ready.
+
 ## Online music playback
 
 Listen for `raspberry\event\player\PlayerOnlineMusicRequestEvent` to handle a client's request for a named sound event. Read `getSoundEventName()` and call `setResponse(MusicPlaybackState::LOCAL)` if the sound is installed on the client. To use online content, call `setResponse(MusicPlaybackState::ONLINE, $track)` with an `OnlineMusicTrack` containing the shared metadata and playback JWTs issued by the audio service. RaspberryX returns `NOT_FOUND` when no listener supplies playback.

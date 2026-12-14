@@ -37,6 +37,8 @@ use raspberry\event\player\PlayerJumpEvent;
 use raspberry\event\player\PlayerKickEvent;
 use raspberry\event\player\PlayerTransferEvent;
 use raspberry\event\player\PlayerMatchmakingCancelEvent;
+use raspberry\event\player\PlayerPartyChangeEvent;
+use raspberry\event\player\PlayerPartyDestinationResponseEvent;
 use raspberry\event\player\PlayerOnlineMusicRequestEvent;
 use raspberry\event\player\PlayerRespawnEvent;
 use raspberry\event\player\PlayerToggleFlightEvent;
@@ -143,6 +145,8 @@ use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\ShowProfilePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
+use raspberry\network\mcpe\protocol\SendPartyDestinationCookiePacket;
+use raspberry\network\mcpe\protocol\types\PartyDestinationCookieIntent;
 use raspberry\network\mcpe\protocol\SetPlayerInventoryOptionsPacket;
 use raspberry\network\mcpe\protocol\SetPlayerFurnaceOptionsPacket;
 use raspberry\network\mcpe\protocol\StopSoundPacket;
@@ -385,6 +389,12 @@ class Player extends Human implements CommandSender{
     private bool $draggingCursorItem = false;
 
     private ?ClientboundMatchmakingStatePacket $matchmakingState = null;
+
+    private ?PlayerPartyInfo $partyInfo = null;
+
+    private ?SendPartyDestinationCookiePacket $pendingPartyDestination = null;
+
+    private int $partyDestinationExpiresAt = 0;
 
     /** @var array<int, array{PlayerOnlineMusicRequestEvent, int}> */
     private array $pendingOnlineMusicRequests = [];
@@ -2862,6 +2872,65 @@ class Player extends Human implements CommandSender{
         return true;
     }
 
+    public function getPartyInfo() : ?PlayerPartyInfo{
+        return $this->partyInfo;
+    }
+
+    /**
+     * @internal
+     */
+    public function updatePartyInfo(?PlayerPartyInfo $party) : void{
+        $previous = $this->partyInfo;
+
+        if($previous?->id === $party?->id && $previous?->leader === $party?->leader){
+            return;
+        }
+
+        if($previous?->id !== $party?->id){
+            $this->pendingPartyDestination = null;
+        }
+
+        $this->partyInfo = $party;
+        (new PlayerPartyChangeEvent($this, $previous, $party))->call();
+    }
+
+    public function sendPartyDestinationCookie(string $cookie, PartyDestinationCookieIntent $intent, string $destinationName) : bool{
+        if($this->closed || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        if($cookie === ""){
+            throw new InvalidArgumentException("Party destination cookie cannot be empty");
+        }
+
+        $packet = new SendPartyDestinationCookiePacket($cookie, $intent, $destinationName);
+        $this->pendingPartyDestination = $packet;
+        $this->partyDestinationExpiresAt = $this->getServer()->getCurrentTick() + 600;
+        $this->session->sendDataPacket($packet);
+        return true;
+    }
+
+    /**
+     * @internal
+     */
+    public function handlePartyDestinationResponse(string $cookie, bool $accepted) : void{
+        $request = $this->pendingPartyDestination;
+
+        if($request === null){
+            return;
+        }
+
+        if($this->getServer()->getCurrentTick() >= $this->partyDestinationExpiresAt){
+            $this->pendingPartyDestination = null;
+            return;
+        }
+
+        if($request->cookie === $cookie){
+            $this->pendingPartyDestination = null;
+            (new PlayerPartyDestinationResponseEvent($this, $request, $accepted))->call();
+        }
+    }
+
     public function getMatchmakingState() : MatchmakingState{
         return $this->matchmakingState?->state ?? MatchmakingState::IDLE;
     }
@@ -3945,6 +4014,8 @@ class Player extends Human implements CommandSender{
         $this->showingCredits = false;
         $this->forms->clear();
         $this->matchmakingState = null;
+        $this->partyInfo = null;
+        $this->pendingPartyDestination = null;
         $this->pendingOnlineMusicRequests = [];
         $this->registeredAudioContent = [];
         $this->updateCursorItemDrag(false);
