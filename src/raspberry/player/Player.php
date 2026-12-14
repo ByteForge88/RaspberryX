@@ -148,6 +148,7 @@ use raspberry\network\mcpe\protocol\ServerStoreInfoPacket;
 use raspberry\network\mcpe\protocol\ShowStoreOfferPacket;
 use raspberry\network\mcpe\protocol\types\StoreOfferRedirectType;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
+use raspberry\network\mcpe\protocol\types\BedrockPermissionLevel;
 use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
 use raspberry\network\mcpe\protocol\SendPartyDestinationCookiePacket;
 use raspberry\network\mcpe\protocol\types\PartyDestinationCookieIntent;
@@ -4021,6 +4022,10 @@ class Player extends Human implements CommandSender{
 
         $this->session->sendAbilities();
         $this->session->sendAvailableCommands();
+    }
+
+    public function getBedrockPermissionLevel() : BedrockPermissionLevel{
+        return $this->isOp() ? BedrockPermissionLevel::OPERATOR : BedrockPermissionLevel::MEMBER;
     }
 
     public function getPermissionLevel() : PermissionLevel{

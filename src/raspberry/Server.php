@@ -131,6 +131,8 @@ use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
 use raspberry\network\mcpe\protocol\SetPlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
+use raspberry\network\mcpe\protocol\SimpleEventPacket;
+use raspberry\network\mcpe\protocol\RequestPermissionsPacket;
 use raspberry\network\mcpe\protocol\UpdateClientOptionsPacket;
 use raspberry\network\mcpe\protocol\UpdateAbilitiesPacket;
 use raspberry\network\mcpe\protocol\RequestAbilityPacket;
@@ -1392,6 +1394,8 @@ class Server{
             SetPlayerGameTypePacket::class,
             UpdatePlayerGameTypePacket::class,
             SetCommandsEnabledPacket::class,
+            SimpleEventPacket::class,
+            RequestPermissionsPacket::class,
             UpdateClientOptionsPacket::class,
             UpdateAbilitiesPacket::class,
             RequestAbilityPacket::class,

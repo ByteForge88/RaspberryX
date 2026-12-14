@@ -602,6 +602,12 @@ Set `Player::setAllowFlight(true)` to grant flight for the session. Pass `false`
 
 `Player::setAutoJump()` and `setShowNameTags()` update the client's adventure settings. Use `getAutoJump()` and `getShowNameTags()` to read the values set by the server. The session sends these settings on join and after respawn.
 
+## Client settings requests
+
+`Player::getBedrockPermissionLevel()` returns the level shown in the Bedrock permissions menu. An operator with the matching `/op` or `/deop` permission can request Member or Operator for another online player. RaspberryX saves the role through its operator list and refreshes the target's abilities and commands. Listen for `PlayerPermissionChangeRequestEvent` to inspect or cancel the request. `getPlayer()` is the requester and `getTarget()` is the player whose role would change. Visitor and Custom requests are available through `getRequestedLevel()` and `getCustomPermissions()` for plugins that handle those modes themselves.
+
+Listen for `PlayerCommandToggleRequestEvent` when an operator asks to enable or disable commands. Check `getRequestedEnabled()` and call `$event->setAllowed(true)` to apply it to that player's session. The server otherwise sends the current command setting back to the client. World template unlock requests are reserved for worlds using a template lock.
+
 ## Player armor
 
 Use `Player::setArmorVisible(false)` to hide equipped armor from other players. This is a session setting and the armor still protects its wearer. Read it with `isArmorVisible()` and listen for `PlayerArmorVisibilityChangeEvent` to cancel client requests to change it.

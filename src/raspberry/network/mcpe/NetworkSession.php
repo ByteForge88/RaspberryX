@@ -111,6 +111,8 @@ use raspberry\network\mcpe\protocol\SettingsCommandPacket;
 use raspberry\network\mcpe\protocol\ScriptMessagePacket;
 use raspberry\network\mcpe\protocol\UpdatePlayerGameTypePacket;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
+use raspberry\network\mcpe\protocol\SimpleEventPacket;
+use raspberry\network\mcpe\protocol\RequestPermissionsPacket;
 use raspberry\network\mcpe\protocol\UpdateClientOptionsPacket;
 use raspberry\network\mcpe\protocol\SetActorDataPacket;
 use raspberry\network\mcpe\protocol\ActorEventPacket;
@@ -133,6 +135,8 @@ use raspberry\network\mcpe\protocol\UpdateAdventureSettingsPacket;
 use raspberry\network\mcpe\protocol\UpdateAttributesPacket;
 use raspberry\network\mcpe\protocol\UpdateSoftEnumPacket;
 use raspberry\network\mcpe\protocol\types\AbilityData;
+use raspberry\network\mcpe\protocol\types\BedrockPermissionLevel;
+use raspberry\network\mcpe\protocol\types\SimpleEventType;
 use raspberry\network\mcpe\protocol\types\AbilityLayer;
 use raspberry\network\mcpe\protocol\types\Attribute;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
@@ -194,6 +198,8 @@ use raspberry\item\Potion;
 use raspberry\lang\Translation;
 
 use raspberry\event\player\PlayerCommandEvent;
+use raspberry\event\player\PlayerCommandToggleRequestEvent;
+use raspberry\event\player\PlayerPermissionChangeRequestEvent;
 use raspberry\event\player\PlayerArmorVisibilityChangeEvent;
 use raspberry\event\player\PlayerResourcePackSettingChangeEvent;
 use raspberry\event\player\PlayerSkinChangeEvent;
@@ -240,6 +246,7 @@ use Throwable;
 use UnexpectedValueException;
 
 use function array_chunk;
+use function array_find;
 use function array_shift;
 use function ceil;
 use function count;
@@ -980,6 +987,18 @@ class NetworkSession{
             case ProtocolPacketIds::SHOW_STORE_OFFER_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only presence or store packet");
 
+            case ProtocolPacketIds::REQUEST_PERMISSIONS_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player?->isOp()){
+                    $this->handlePermissionRequest($this->player, $this->decode($buffer, RequestPermissionsPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::SIMPLE_EVENT_PACKET:
+                if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient && $this->player !== null){
+                    $this->handleSimpleEvent($this->player, $this->decode($buffer, SimpleEventPacket::class));
+                }
+                return;
+
             case ProtocolPacketIds::SERVERBOUND_MATCHMAKING_CANCEL_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
                     $this->decode($buffer, ServerboundMatchmakingCancelPacket::class);
@@ -1494,6 +1513,17 @@ class NetworkSession{
             return;
         }
 
+        $packet = $this->createAbilitiesPacket($player);
+        $this->sendDataPacket($packet);
+
+        if($broadcast){
+            foreach($player->getViewers() as $viewer){
+                $viewer->getNetworkSession()->sendDataPacket($packet);
+            }
+        }
+    }
+
+    private function createAbilitiesPacket(Player $player) : UpdateAbilitiesPacket{
         $mode = $player->getGameMode();
         $values = AbilityLayer::WALK_SPEED | AbilityLayer::FLY_SPEED | AbilityLayer::VERTICAL_FLY_SPEED;
 
@@ -1525,25 +1555,19 @@ class NetworkSession{
             $values |= AbilityLayer::DOORS_AND_SWITCHES | AbilityLayer::OPEN_CONTAINERS | AbilityLayer::ATTACK_PLAYERS | AbilityLayer::ATTACK_MOBS;
         }
 
-        $op = $player->isOp();
+        $level = $player->getBedrockPermissionLevel();
+        $op = $level === BedrockPermissionLevel::OPERATOR;
 
         if($op){
             $values |= AbilityLayer::OPERATOR_COMMANDS | AbilityLayer::TELEPORT;
         }
 
-        $packet = UpdateAbilitiesPacket::create(new AbilityData(
+        return UpdateAbilitiesPacket::create(new AbilityData(
             $player->getId(),
-            $op ? AbilityData::PLAYER_PERMISSION_OPERATOR : AbilityData::PLAYER_PERMISSION_MEMBER,
+            $level->value,
             $op ? AbilityData::COMMAND_PERMISSION_OPERATOR : AbilityData::COMMAND_PERMISSION_NORMAL,
             [new AbilityLayer(AbilityLayer::TYPE_BASE, AbilityLayer::ALL, $values, AbilityLayer::DEFAULT_FLY_SPEED, AbilityLayer::DEFAULT_VERTICAL_FLY_SPEED, AbilityLayer::DEFAULT_WALK_SPEED)]
         ));
-        $this->sendDataPacket($packet);
-
-        if($broadcast){
-            foreach($player->getViewers() as $viewer){
-                $viewer->getNetworkSession()->sendDataPacket($packet);
-            }
-        }
     }
 
     public function sendOwnMetadata() : void{
@@ -2766,6 +2790,62 @@ class NetworkSession{
         $this->sendDataPacket(CommandOutputPacket::create($origin, $feedback->getSuccessCount(), $messages));
     }
 
+    private function handlePermissionRequest(Player $requester, RequestPermissionsPacket $packet) : void{
+        $target = array_find($this->server->getInGamePlayers(), static fn(Player $player) : bool => $player->getId() === $packet->targetUniqueId);
+
+        if($target === null){
+            return;
+        }
+
+        $operator = $packet->level === BedrockPermissionLevel::OPERATOR;
+        $permission = $operator ? "raspberry.command.op" : "raspberry.command.deop";
+
+        if($requester->hasPermission($permission)){
+            $event = new PlayerPermissionChangeRequestEvent($requester, $target, $packet->level, $packet->customPermissions);
+            $event->call();
+
+            if(!$event->isCancelled() && $requester->isOp() && $requester->hasPermission($permission) &&
+                $this->state === self::STATE_IN_GAME && $target->isOnline() && $target->getNetworkSession()->getState() === self::STATE_IN_GAME &&
+                ($operator || $packet->level === BedrockPermissionLevel::MEMBER) && $target->isOp() !== $operator){
+                $target->setOp($operator);
+
+                if($target === $requester){
+                    return;
+                }
+            }
+        }
+
+        if($target->isOnline() && $this->state === self::STATE_IN_GAME){
+            $this->sendDataPacket($this->createAbilitiesPacket($target));
+        }
+    }
+
+    private function handleSimpleEvent(Player $player, SimpleEventPacket $packet) : void{
+        $enabled = match($packet->type){
+            SimpleEventType::ENABLE_COMMANDS => true,
+            SimpleEventType::DISABLE_COMMANDS => false,
+            default => null
+        };
+
+        if($enabled === null){
+            return;
+        }
+
+        if($player->isOp()){
+            $event = new PlayerCommandToggleRequestEvent($player, $enabled);
+            $event->call();
+
+            if($event->isAllowed() && $player->isOp() && $this->state === self::STATE_IN_GAME && $player->areCommandsEnabled() !== $enabled){
+                $player->setCommandsEnabled($enabled);
+                return;
+            }
+        }
+
+        if($this->state === self::STATE_IN_GAME){
+            $this->sendDataPacket(new SetCommandsEnabledPacket($player->areCommandsEnabled()));
+        }
+    }
+
     private function handleText(TextPacket $packet) : void{
         $player = $this->player;
 
@@ -3036,7 +3116,7 @@ class NetworkSession{
         $startGame->rainLevel = $world->getDimension()->hasWeather() ? $world->getWeather()->getRainLevel() : 0.0;
         $startGame->lightningLevel = $world->getDimension()->hasWeather() ? $world->getWeather()->getThunderLevel() : 0.0;
         $startGame->serverChunkTickRadius = $this->server->getTickDistance();
-        $startGame->playerPermissions = $this->player->isOp() ? StartGamePacket::PERMISSION_OPERATOR : StartGamePacket::PERMISSION_MEMBER;
+        $startGame->playerPermissions = $this->player->getBedrockPermissionLevel()->value;
         $startGame->blockDefinitions = BlockDefinitions::get();
 
         $this->dimension = $world->getDimension();
