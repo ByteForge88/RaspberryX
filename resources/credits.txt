@@ -1,5 +1,18 @@
-Made by ByteForge88
-2026-present
-LGPL-3.0
-Mojang
-Minecraft: Bedrock Edition
+RaspberryX
+Independent server software for Minecraft: Bedrock Edition
+
+Development
+Created and maintained by ByteForge88
+2026–present
+
+License
+GNU Lesser General Public License, version 3 (LGPL-3.0)
+See LICENSE for the full license text.
+
+Minecraft and Bedrock references
+Minecraft: Bedrock Edition was developed by Mojang Studios.
+RaspberryX uses Mojang's published Bedrock samples and protocol documentation.
+
+Acknowledgments
+Thank you to the contributors and players who test alpha builds,
+report bugs, and share feedback.
