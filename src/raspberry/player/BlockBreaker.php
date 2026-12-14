@@ -6,7 +6,6 @@ namespace raspberry\player;
 
 use raspberry\block\BlockBreakInfo;
 use raspberry\block\BlockCollision;
-use raspberry\block\BlockExperience;
 use raspberry\block\BlockLoot;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
@@ -393,11 +392,17 @@ class BlockBreaker{
         $creative = $player->getGameMode()->hasInstantBuild();
         $silkTouch = $held->getEnchantmentLevel(Enchantment::SILK_TOUCH) > 0;
         $drops = $tileDrops && !$creative ? BlockLoot::getDrops($block, $held) : [];
-        $event = new BlockBreakEvent($player, $block, new Vector3($x, $y, $z), $drops);
+        $event = new BlockBreakEvent($player, $block, new Vector3($x, $y, $z), $drops, $held, $this->face, $tileDrops && !$creative);
         $event->call();
 
-        if($event->isCancelled()){
-            $player->getNetworkSession()->sendBlock($x, $y, $z, $block);
+        if($world->isClosed() || $player->getWorld() !== $world || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+            return;
+        }
+
+        $current = $world->getBlock($x, $y, $z);
+
+        if($event->isCancelled() || !$current->equals($block) || $world->getBlockEntity($x, $y, $z) !== $entity){
+            $player->getNetworkSession()->sendBlock($x, $y, $z, $current);
             return;
         }
 
@@ -444,26 +449,28 @@ class BlockBreaker{
             StairsShape::updateAround($world, $x, $y, $z);
         }
 
+        $center = new Vector3($x + 0.5, $y + 0.5, $z + 0.5);
+
         foreach($entity?->onBreak($world) ?? [] as $content){
-            $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $content);
+            $world->dropItem(clone $center, $content);
         }
+
+        if(!$creative){
+            $drops = $event->getDrops();
+
+            if($tileDrops && InfestedBlocks::isInfested($block) && !$silkTouch){
+                InfestedBlocks::release($world, $x, $y, $z);
+            }
+
+            foreach($entity?->getDrops($drops) ?? $drops as $drop){
+                $world->dropItem(clone $center, $drop);
+            }
+        }
+
+        ExperienceOrb::award($world, $center, $event->getXp());
 
         if($creative){
             return;
-        }
-
-        $drops = $event->getDrops();
-
-        if($tileDrops && InfestedBlocks::isInfested($block) && !$silkTouch){
-            InfestedBlocks::release($world, $x, $y, $z);
-        }
-
-        foreach($entity?->getDrops($drops) ?? $drops as $drop){
-            $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $drop);
-        }
-
-        if($tileDrops){
-            ExperienceOrb::award($world, new Vector3($x + 0.5, $y + 0.5, $z + 0.5), BlockExperience::get($block, $held, $drops !== []));
         }
 
         $player->exhaust(self::EXHAUSTION);

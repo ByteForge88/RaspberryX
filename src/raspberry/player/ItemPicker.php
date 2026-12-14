@@ -4,12 +4,6 @@ declare(strict_types=1);
 
 namespace raspberry\player;
 
-use raspberry\block\ItemBlocks;
-use raspberry\block\entity\Banner;
-use raspberry\block\entity\Bed;
-use raspberry\block\entity\DecoratedPot;
-use raspberry\block\entity\ShulkerBox;
-
 use raspberry\entity\EntityFactory;
 use raspberry\entity\Mob;
 
@@ -45,26 +39,8 @@ class ItemPicker{
             return false;
         }
 
-        $type = $world->getBlock($x, $y, $z)->getName();
-        $id = ItemBlocks::getItemIdForBlock($type);
-
-        if($id === null || $session->getServer()->getItemTypeDictionary()->getRuntimeId($id) === null){
-            return false;
-        }
-
-        $item = new Item($id);
-        $entity = $world->getBlockEntity($x, $y, $z);
-        $copyData = $creative && $withData;
-
-        if($entity instanceof Bed || $entity instanceof Banner || ($copyData && ($entity instanceof DecoratedPot || $entity instanceof ShulkerBox))){
-            $item = $entity->getDrops([$item])[0] ?? $item;
-
-            if($entity instanceof Banner && !$copyData){
-                $item = new Item($item->getId(), 1, $item->getMeta());
-            }
-        }
-
-        return $this->pick($item, $creative);
+        $item = $world->getBlockAt($x, $y, $z)->getPickItem($creative && $withData);
+        return $item !== null && $this->pick($item, $creative);
     }
 
     public function pickActor(int $actorId) : bool{

@@ -43,6 +43,14 @@ Register `BlockPlacementEvent` to read the item, clicked block, original face, a
 
 Register `BlockPlaceEvent` to read the chosen position and effective face. `getTargetBlock()` reads the block currently at that position. `getBlock()` returns the proposed new state. Call `setBlock($state)` to replace it or `setBlockProperty($property, $value)` to change an individual property. RaspberryX validates the resulting state and checks support and collision before commit. It builds paired parts such as a bed's head from the updated state. Cancel either event to keep the held item and resync the client.
 
+## Mining and pick block
+
+Use `$block->getBreakInfo()` to inspect the block's hardness or check `canHarvest($tool)`. `$block->getDrops($tool)` rolls the vanilla loot for that tool without breaking the block. It includes the data carried by the dropped item itself, such as a shulker box's contents. Container items that spill separately are handled during the actual break.
+
+Use `$block->getPickItem()` to get the same item that the player pick-block action selects, or `null` if the block has no pick item. Pass `true` to include optional block data such as banner patterns or the contents of a shulker box.
+
+Listen for `BlockBreakEvent` to read the live target through `getTargetBlock()`, the tool snapshot through `getTool()`, and the mining face through `getFace()`. Change ordinary survival drops with `setDrops($items)`. Use `getXp()` and `setXp($amount)` to read or replace the XP award. Pass `0` to suppress it or `null` to restore vanilla XP rules. Cancelling the event stops the break and its rewards.
+
 ## GameTests
 
 Use `Server::getGameTests()->register($plugin, $name, $test)` to register a test that an operator can request from a GameTest client. The callback receives the requesting `Player`, a `GameTestRequestPacket`, and the repetition number starting at 1. Return `null` for success or a string that describes the failure. Read the origin, rotation and row settings from the request when laying out the test.

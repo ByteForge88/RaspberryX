@@ -23,7 +23,19 @@ $player->getInventory()->setItemInHand($sword);
 
 Use `getMaxStackSize()`, `getMaxDurability()`, and `getRemainingDurability()` to read item limits. `setMeta()` changes the item variant when applicable. `getBlockState(Facing::NORTH)` returns the default placement state for that side, or `null` for an item like a sword. Actual placement applies the orientation and support rules at the target.
 
-Store plugin NBT under a plugin-specific key in `getExtraTags()`. Use `$item->toNbt()` and `Item::fromNbt($tag)` to save or restore the whole item. Commit inventory changes with the inventory's setter after editing the item.
+Use `appendLore("Second line")` to add text to the existing lore. `withCount($count)` creates a copy with the given count and keeps the original stack intact.
+
+Store data under your plugin name with `setPluginData()`. Each plugin reads its own entry with `getPluginData()` and can remove it by passing `null` to the setter.
+
+```php
+use raspberry\nbt\tag\CompoundTag;
+
+$kit = new CompoundTag()->setString("kit", "duels");
+$sword->setPluginData("Arena", $kit);
+$name = $sword->getPluginData("Arena")?->getString("kit");
+```
+
+The getter and setter both copy the compound. The data travels with the stack through item serialization and participates in stack comparisons. Use `$item->toNbt()` and `Item::fromNbt($tag)` to save or restore the whole item. Commit inventory changes with the inventory's setter after editing the item.
 
 ## Mount equipment
 

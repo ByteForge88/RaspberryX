@@ -36,6 +36,8 @@ class Item{
 
     public const int MAX_ENCHANTMENT_LEVEL = 32767;
 
+    private const string PLUGIN_DATA_TAG = "RaspberryXPluginData";
+
     private string $id;
 
     private int $count;
@@ -150,6 +152,10 @@ class Item{
         return $this;
     }
 
+    public function withCount(int $count) : self{
+        return (clone $this)->setCount($count);
+    }
+
     /**
      * Takes $count items off this stack and returns them as a new stack.
      */
@@ -253,6 +259,10 @@ class Item{
         return $this;
     }
 
+    public function appendLore(string ...$lines) : self{
+        return $this->setLore([...$this->lore, ...$lines]);
+    }
+
     public function hasEnchantments() : bool{
         return $this->enchantments !== [];
     }
@@ -329,6 +339,49 @@ class Item{
      */
     public function getExtraTags() : CompoundTag{
         return $this->extraTags;
+    }
+
+    /**
+     * Returns a copy of one plugin's data, or null if the stack has none for that key.
+     */
+    public function getPluginData(string $plugin) : ?CompoundTag{
+        $entries = $this->extraTags->getTag(self::PLUGIN_DATA_TAG);
+        $data = $entries instanceof CompoundTag ? $entries->getTag($plugin) : null;
+
+        return $data instanceof CompoundTag ? self::copyTags($data) : null;
+    }
+
+    /**
+     * Stores a copy under the plugin's name. Pass null to remove that plugin's entry.
+     */
+    public function setPluginData(string $plugin, ?CompoundTag $data) : self{
+        if($plugin === ""){
+            throw new InvalidArgumentException("Item plugin data needs a plugin name");
+        }
+
+        $entries = $this->extraTags->getTag(self::PLUGIN_DATA_TAG);
+
+        if($data === null){
+            if($entries instanceof CompoundTag){
+                $entries->removeTag($plugin);
+
+                if($entries->getValue() === []){
+                    $this->extraTags->removeTag(self::PLUGIN_DATA_TAG);
+                }
+            }
+
+            return $this;
+        }
+
+        $stored = self::copyTags($data);
+
+        if(!$entries instanceof CompoundTag){
+            $entries = new CompoundTag();
+            $this->extraTags->setTag(self::PLUGIN_DATA_TAG, $entries);
+        }
+
+        $entries->setTag($plugin, $stored);
+        return $this;
     }
 
     public function toNbt() : CompoundTag{
