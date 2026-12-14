@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Import a saved Bedrock LevelDB world into a new RaspberryX world folder."""
+
+import argparse
+import json
+import re
+import shutil
+import struct
+import sys
+import tempfile
+import time
+import zlib
+from collections import Counter
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+
+try:
+    from leveldb import LevelDB, LevelDBException
+    from nbtlib import Byte, File, Int, String
+except ModuleNotFoundError:
+    sys.exit("Install the importer dependencies with python -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4")
+
+ROOT = Path(__file__).resolve().parent.parent
+BLOCK_STATES = ROOT / "resources" / "vanilla" / "block_states.json"
+CONVERTED_DIRECTORY = ".raspberryx"
+AIR = "minecraft:air"
+DIMENSIONS = {
+    0: ("", "void", -4, 19, 1),
+    1: ("nether", "nether", 0, 7, 8),
+    2: ("the_end", "the_end", 0, 15, 9),
+}
+DATA_3D, SUBCHUNK, LEGACY_TERRAIN, BLOCK_ENTITIES = 0x2B, 0x2F, 0x30, 0x31
+PALETTE_BITS = {0, 1, 2, 3, 4, 5, 6, 8, 16}
+
+
+def read_exact(stream, size):
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("Truncated chunk data")
+    return data
+
+
+def read_level_dat(source):
+    data = (source / "level.dat").read_bytes()
+    version, length = struct.unpack("<II", data[:8])
+    if version not in (8, 9, 10) or length != len(data) - 8:
+        raise ValueError("Unsupported or truncated Bedrock level.dat")
+    stream = BytesIO(data[8:])
+    level = File.parse(stream, byteorder="little")
+    if stream.tell() != length:
+        raise ValueError("Unexpected data after level.dat NBT")
+    return level
+
+
+def unpack_palette(stream, bits, read_entry):
+    if bits not in PALETTE_BITS:
+        raise ValueError(f"Invalid palette bit width {bits}")
+    if bits == 0:
+        return [read_entry(stream)], None
+
+    per_word = 32 // bits
+    word_count = (4096 + per_word - 1) // per_word
+    words = read_exact(stream, word_count * 4)
+    count, = struct.unpack("<I", read_exact(stream, 4))
+    if not 1 <= count <= min(4096, 1 << bits):
+        raise ValueError(f"Invalid palette size {count}")
+
+    palette = [read_entry(stream) for _ in range(count)]
+    mask = (1 << bits) - 1
+    indices = [
+        (word >> (entry * bits)) & mask
+        for word, in struct.iter_unpack("<I", words)
+        for entry in range(per_word)
+    ][:4096]
+    if max(indices) >= count:
+        raise ValueError("Palette index points outside its palette")
+    return palette, indices
+
+
+def read_block_state(stream, states):
+    tag = File.parse(stream, byteorder="little")
+    name = str(tag["name"])
+    if name not in states:
+        raise ValueError(f"Block {name} is absent from RaspberryX's block registry")
+    properties = {key: allowed[0] for key, allowed in states[name].items()}
+    values = tag["states"]
+    if not values.keys() <= properties.keys():
+        raise ValueError(f"Block {name} has incompatible properties {dict(values)}")
+    for key, value in values.items():
+        allowed = states[name][key]
+        if isinstance(value, String):
+            decoded = str(value)
+        elif isinstance(value, Byte) and type(allowed[0]) is bool and int(value) in (0, 1):
+            decoded = bool(value)
+        elif isinstance(value, (Byte, Int)):
+            decoded = int(value)
+        else:
+            raise ValueError(f"Unsupported value {value!r} for {name}.{key}")
+        if not any(type(decoded) is type(candidate) and decoded == candidate for candidate in allowed):
+            raise ValueError(f"Invalid value {decoded!r} for {name}.{key}")
+        properties[key] = decoded
+    return name, properties
+
+
+def read_subchunk(raw, y, states):
+    stream = BytesIO(raw)
+    version, layer_count = read_exact(stream, 2)
+    if version == 9:
+        stored_y, = struct.unpack("<b", read_exact(stream, 1))
+        if stored_y != y:
+            raise ValueError(f"Subchunk Y {stored_y} differs from key Y {y}")
+    elif version != 8:
+        raise ValueError(f"Unsupported Bedrock subchunk version {version}")
+    if layer_count > 2:
+        raise ValueError(f"Subchunk has {layer_count} layers, RaspberryX supports two")
+
+    layers = []
+    for _ in range(layer_count):
+        header = read_exact(stream, 1)[0]
+        if header & 1:
+            raise ValueError("Found a runtime-ID palette in a saved subchunk")
+        layers.append(unpack_palette(stream, header >> 1, lambda stream: read_block_state(stream, states)))
+    if stream.read(1):
+        raise ValueError("Unexpected data after subchunk palettes")
+    return layers or [([(AIR, {})], None)]
+
+
+def read_biome_id(stream):
+    biome, = struct.unpack("<I", read_exact(stream, 4))
+    if biome > 0xFFFF:
+        raise ValueError(f"Invalid biome ID {biome}")
+    return biome
+
+
+def read_biomes(raw, min_y):
+    stream = BytesIO(raw)
+    read_exact(stream, 512)
+    previous = None
+    palettes = {}
+    for section in range(24):
+        header = stream.read(1)
+        if not header:
+            break
+        bits = header[0] >> 1
+        if bits != 127:
+            previous = unpack_palette(stream, bits, read_biome_id)
+        if previous is None:
+            raise ValueError("First biome palette cannot refer to a previous section")
+        palettes[min_y + section] = previous
+    if stream.read(1):
+        raise ValueError("Unexpected data after 3D biome palettes")
+    return palettes
+
+
+def write_varint(value):
+    data = bytearray()
+    while value >= 128:
+        data.append((value & 127) | 128)
+        value >>= 7
+    data.append(value)
+    return data
+
+
+def write_string(value):
+    data = value.encode("utf-8")
+    return write_varint(len(data)) + data
+
+
+def write_block_state(state):
+    name, properties = state
+    data = write_string(name)
+    data.append(len(properties))
+    for key, value in properties.items():
+        data += write_string(key)
+        if type(value) is bool:
+            data += bytes((0, value))
+        elif isinstance(value, int):
+            data += b"\x01" + struct.pack("<i", value)
+        else:
+            data += b"\x02" + write_string(value)
+    return data
+
+
+def write_palette(storage, write_entry):
+    palette, indices = storage
+    data = write_varint(len(palette))
+    for entry in palette:
+        data += write_entry(entry)
+    if len(palette) > 1:
+        data += struct.pack("<4096H", *indices)
+    return data
+
+
+def read_block_entities(raw, x, z, min_y, max_y):
+    stream = BytesIO(raw)
+    count = 0
+    while stream.tell() < len(raw):
+        tag = File.parse(stream, byteorder="little")
+        if not (isinstance(tag["id"], String) and all(isinstance(tag[key], Int) for key in ("x", "y", "z"))
+                and tag["x"] >> 4 == x and tag["z"] >> 4 == z and min_y * 16 <= tag["y"] < (max_y + 1) * 16):
+            raise ValueError("Block entity has an invalid ID or position")
+        count += 1
+    if stream.tell() != len(raw):
+        raise ValueError("Truncated block entity NBT")
+    return write_varint(count) + raw
+
+
+def chunk_records(db):
+    # All records for the same X/Z sort together, including records with a dimension suffix.
+    current = None
+    records = {}
+    for key in db.keys():
+        size = len(key)
+        if size not in (9, 10, 13, 14):
+            continue
+        section_key = size in (10, 14)
+        tag = key[-2] if section_key else key[-1]
+        if (section_key and tag != SUBCHUNK) or (not section_key and tag not in (DATA_3D, LEGACY_TERRAIN, BLOCK_ENTITIES)):
+            continue
+        dimension = struct.unpack_from("<i", key, 8)[0] if size >= 13 else 0
+        if dimension not in DIMENSIONS:
+            raise ValueError(f"Unsupported Bedrock dimension {dimension}")
+
+        coords = struct.unpack_from("<ii", key)
+        if current != coords:
+            if current is not None:
+                yield current, records
+            current, records = coords, {}
+
+        record = (tag, struct.unpack("<b", key[-1:])[0] if section_key else None)
+        records.setdefault(dimension, {})[record] = db[key]
+    if current is not None:
+        yield current, records
+
+
+def convert_chunk(x, z, records, dimension, states, spawn_column):
+    _, _, min_y, max_y, default_biome = DIMENSIONS[dimension]
+    if (LEGACY_TERRAIN, None) in records:
+        raise ValueError("Legacy terrain must be upgraded in Bedrock before importing")
+    sections = {}
+    for (tag, y), raw in records.items():
+        if tag == SUBCHUNK:
+            if not min_y <= y <= max_y:
+                raise ValueError(f"Subchunk Y {y} is outside the dimension")
+            sections[y] = read_subchunk(raw, y, states)
+
+    biome_data = records.get((DATA_3D, None))
+    biomes = read_biomes(biome_data, min_y) if biome_data is not None else {}
+    body = bytearray(struct.pack("<iiB", x, z, max_y - min_y + 1))
+    empty = [([(AIR, {})], None)]
+    biome_default = ([default_biome], None)
+    spawn_y = None
+    for y in range(min_y, max_y + 1):
+        layers = sections.get(y, empty)
+        body += struct.pack("<bB", y, len(layers))
+        for layer in layers:
+            body += write_palette(layer, write_block_state)
+        body += write_palette(biomes.get(y, biome_default), lambda biome: struct.pack("<H", biome))
+
+        if spawn_column is not None:
+            palette, indices = layers[0]
+            for local_y in range(15, -1, -1):
+                index = (spawn_column[0] << 8) | (spawn_column[1] << 4) | local_y
+                if palette[0 if indices is None else indices[index]][0] != AIR:
+                    spawn_y = y * 16 + local_y + 1
+                    break
+
+    body += read_block_entities(records.get((BLOCK_ENTITIES, None), b""), x, z, min_y, max_y)
+    body.append(0)  # No Bedrock actors are written to the RaspberryX entity list.
+    if len(body) > 64 * 1024 * 1024:
+        raise ValueError("Chunk exceeds RaspberryX's size limit")
+    return b"RXCH\x01" + zlib.compress(body), spawn_y
+
+
+def import_world(source, destination, name, registry_path):
+    if not (source / "db" / "CURRENT").is_file():
+        raise ValueError("Expected a Bedrock world folder with level.dat and db/CURRENT")
+    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,63}", name) is None:
+        raise ValueError("Choose a destination name of 1–64 letters, digits, spaces, underscores or hyphens")
+    if destination == source or (source in destination.parents and destination != source / CONVERTED_DIRECTORY):
+        raise ValueError("Choose a destination outside the source world")
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"Destination already exists: {destination}")
+
+    level = read_level_dat(source)
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    spawn_x, spawn_z = int(level.get("SpawnX", 0)), int(level.get("SpawnZ", 0))
+    spawn_y = int(level.get("SpawnY", 32767))
+    spawn = None
+    fallback = None
+    counts = Counter()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix=".bedrock-import-", dir=destination.parent) as tmp:
+        stage = Path(tmp) / "world"
+        stage.mkdir()
+        snapshot = Path(tmp) / "db"
+        shutil.copytree(source / "db", snapshot)
+
+        with closing(LevelDB(str(snapshot))) as db:
+            for (x, z), dimensions in chunk_records(db):
+                for dimension, records in dimensions.items():
+                    folder, _, _, _, _ = DIMENSIONS[dimension]
+                    spawn_chunk = dimension == 0 and x == spawn_x >> 4 and z == spawn_z >> 4
+                    column = (spawn_x & 15, spawn_z & 15) if spawn_chunk else None
+                    if column is None and dimension == 0 and fallback is None:
+                        column = (8, 8)
+                    try:
+                        data, surface = convert_chunk(x, z, records, dimension, registry["blocks"], column)
+                    except (ValueError, KeyError, struct.error) as error:
+                        raise ValueError(f"Dimension {dimension}, chunk {x}, {z}: {error}") from error
+
+                    if spawn_chunk and (-64 <= spawn_y <= 320 or surface is not None):
+                        spawn = [spawn_x + 0.5, spawn_y if -64 <= spawn_y <= 320 else surface, spawn_z + 0.5]
+                    if column is not None and surface is not None and fallback is None:
+                        fallback = [x * 16 + column[0] + 0.5, surface, z * 16 + column[1] + 0.5]
+
+                    region = stage / folder / "chunks" / f"{x >> 5}.{z >> 5}"
+                    region.mkdir(parents=True, exist_ok=True)
+                    (region / f"{x}.{z}.chunk").write_bytes(data)
+                    counts[dimension] += 1
+
+        if counts[0] == 0 or (spawn is None and fallback is None):
+            raise ValueError("No spawn position or usable terrain found in the Overworld")
+        for dimension in counts:
+            folder, generator, _, _, _ = DIMENSIONS[dimension]
+            metadata = {
+                "formatVersion": 1, "name": name, "generator": generator, "generatorSettings": "",
+                "createdAt": int(time.time()), "blockDataVersion": registry["version"],
+                "seed": int(level.get("RandomSeed", 0)), "time": max(0, int(level.get("Time", 0))),
+            }
+            if dimension == 0:
+                metadata["spawn"] = spawn if spawn is not None else fallback
+            (stage / folder / "world.dat").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+
+        # Publish a complete directory on the same filesystem.
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"Destination already exists: {destination}")
+        stage.rename(destination)
+
+    for dimension, count in sorted(counts.items()):
+        print(f"{DIMENSIONS[dimension][0] or 'overworld'}: {count} chunks")
+    print(f"Imported {destination}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="Bedrock world folder, with its server or game stopped")
+    parser.add_argument("destination", nargs="?", type=Path, help="new folder inside RaspberryX's worlds directory")
+    parser.add_argument("--startup", action="store_true", help="convert the configured world into its .raspberryx folder")
+    parser.add_argument("--registry", type=Path, default=BLOCK_STATES, help="RaspberryX block state registry")
+    args = parser.parse_args()
+    if args.startup and args.destination is not None:
+        parser.error("--startup takes only the source world folder")
+    if not args.startup and args.destination is None:
+        parser.error("a destination is required for a manual import")
+
+    source = args.source.resolve()
+    destination = source / CONVERTED_DIRECTORY if args.startup else args.destination.parent.resolve() / args.destination.name
+    name = args.source.name if args.startup else destination.name
+    try:
+        import_world(source, destination, name, args.registry)
+    except (OSError, ValueError, KeyError, struct.error, LevelDBException) as error:
+        parser.exit(1, f"error: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

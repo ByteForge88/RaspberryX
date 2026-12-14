@@ -9,6 +9,7 @@ use raspberry\utils\Logger;
 use raspberry\event\world\WorldLoadEvent;
 use raspberry\event\world\WorldUnloadEvent;
 
+use raspberry\world\format\io\BedrockWorldImporter;
 use raspberry\world\format\io\RaspberryWorldProvider;
 use raspberry\world\format\io\WorldMetadata;
 use raspberry\world\generator\GeneratorFactory;
@@ -62,7 +63,19 @@ class WorldManager{
      * Whether a saved world with this name exists on disk.
      */
     public function worldExists(string $name) : bool{
-        return self::isValidName($name) && RaspberryWorldProvider::exists($this->worldPath($name));
+        return self::isValidName($name) && RaspberryWorldProvider::exists($this->worldStoragePath($name));
+    }
+
+    /**
+     * @internal
+     */
+    public function importBedrockWorld(string $name) : void{
+        $this->checkNotLoaded($name);
+        $path = $this->worldPath($name);
+
+        if(!$this->worldExists($name) && BedrockWorldImporter::exists($path)){
+            BedrockWorldImporter::convert($path, $this->logger);
+        }
     }
 
     /**
@@ -71,7 +84,7 @@ class WorldManager{
     public function loadWorld(string $name) : World{
         $this->checkNotLoaded($name);
 
-        $provider = new RaspberryWorldProvider($this->worldPath($name), $this->logger);
+        $provider = new RaspberryWorldProvider($this->worldStoragePath($name), $this->logger);
         $metadata = $provider->loadMetadata();
         $generator = $this->generatorFactory->create($metadata->generator, $metadata->generatorSettings, $metadata->seed);
         $world = $this->worlds[strtolower($name)] = new World($metadata, $generator, $provider);
@@ -91,13 +104,19 @@ class WorldManager{
             throw new LogicException("World '{$name}' already exists on disk");
         }
 
+        $path = $this->worldPath($name);
+
+        if(BedrockWorldImporter::exists($path)){
+            throw new LogicException("World '{$name}' uses Bedrock LevelDB. Set it as the default world to import it at startup.");
+        }
+
         //create the generator first, so invalid settings fail before anything is written
         $generator = $this->generatorFactory->create($generatorName, $generatorSettings, $seed);
 
         $metadata = new WorldMetadata($name, $generatorName, $generatorSettings, time(), $this->blockDataVersion);
         $metadata->seed = $seed;
 
-        $provider = new RaspberryWorldProvider($this->worldPath($name), $this->logger);
+        $provider = new RaspberryWorldProvider($path, $this->logger);
         $provider->saveMetadata($metadata);
 
         $world = $this->worlds[strtolower($name)] = new World($metadata, $generator, $provider);
@@ -128,7 +147,7 @@ class WorldManager{
             throw new InvalidArgumentException("World '{$overworld->getName()}' is not managed by this WorldManager");
         }
 
-        $provider = new RaspberryWorldProvider(Path::join($this->worldPath($overworld->getName()), $dimension->getFolder()), $this->logger);
+        $provider = new RaspberryWorldProvider(Path::join($overworld->getProvider()->getPath(), $dimension->getFolder()), $this->logger);
         $seed = $overworld->getMetadata()->seed;
 
         if(RaspberryWorldProvider::exists($provider->getPath())){
@@ -290,5 +309,12 @@ class WorldManager{
 
     private function worldPath(string $name) : string{
         return Path::join($this->worldsPath, $name);
+    }
+
+    private function worldStoragePath(string $name) : string{
+        $path = $this->worldPath($name);
+        $converted = BedrockWorldImporter::convertedPath($path);
+
+        return !RaspberryWorldProvider::exists($path) && RaspberryWorldProvider::exists($converted) ? $converted : $path;
     }
 }

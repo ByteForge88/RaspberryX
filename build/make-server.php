@@ -57,6 +57,7 @@ try{
         "src/raspberry/RaspberryX.php",
         "src/raspberry/Server.php",
         "resources/vanilla/block_states.json",
+        "tools/import-bedrock-world.py",
         "composer.json",
         "composer.lock",
         "LICENSE"
@@ -87,7 +88,7 @@ try{
         }
     }
 
-    foreach(["composer.json", "composer.lock", "LICENSE"] as $file){
+    foreach(["composer.json", "composer.lock", "LICENSE", "tools/import-bedrock-world.py"] as $file){
         $files[$file] = Path::join($root, $file);
     }
 

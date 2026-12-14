@@ -158,6 +158,26 @@ The update keeps your worlds, players, plugins, and `server.properties` in place
 
 Start the server with `./start.sh` on Linux or `.\start.cmd` on Windows.
 
+## Importing a Bedrock LevelDB world
+
+RaspberryX detects a modern Bedrock LevelDB world at startup when it is selected as the default world. This works with the server PHAR or a source checkout.
+
+1. Install the importer dependencies once using Python 3.14. On Windows, run `py -3.14 -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4`. On Linux, run `python3.14 -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4`.
+2. Close the Bedrock server or game and copy the extracted world folder into your RaspberryX server's `worlds/` directory. It must contain `level.dat` and `db/`.
+3. Set `level-name` in `server.properties` to that folder's name. Start RaspberryX as usual. It converts the world before players can connect.
+
+The converted world is stored in a `.raspberryx/` subfolder inside the selected world. Future starts load that copy directly. Back up the whole world folder to keep both saves. If Python is installed in a virtual environment or at a custom path, set `RASPBERRY_LEVELDB_PYTHON` to that Python executable before starting.
+
+The importer converts saved Overworld, Nether, and End chunks, including block states, waterlogging, biomes, and compatible block-entity NBT. It also imports the seed, spawn, and time. Player data, mobs, and Bedrock add-ons require separate migration. RaspberryX uses void terrain outside the imported Overworld chunks and its own generators for new Nether and End chunks. An incompatible block ID or state stops the import and reports the chunk in the console.
+
+### Manual conversion
+
+With the same dependencies installed, run this from a source checkout to convert into a separate, new world folder.
+
+```sh
+python tools/import-bedrock-world.py "path/to/BedrockWorld" "worlds/ImportedWorld"
+```
+
 ## Building from source
 
 Run [Composer](https://getcomposer.org/) with the PHP runtime above and make sure [Rust](https://rustup.rs/) is available in the build shell. Run these commands from the repository root.

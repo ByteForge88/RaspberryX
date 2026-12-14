@@ -1877,6 +1877,8 @@ class Server{
             return;
         }
 
+        $this->worldManager->importBedrockWorld($worldName);
+
         if($this->worldManager->worldExists($worldName)){
             $world = $this->worldManager->loadWorld($worldName);
 
