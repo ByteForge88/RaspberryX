@@ -394,6 +394,12 @@ Call `Player::setSubChunkRequestsEnabled(true)` to advertise new chunks as biome
 
 Full column delivery is the default. The on-demand mode uses the updated native library from `composer make-native` and sends section payloads directly. Full column delivery can use the client blob cache.
 
+## Actor identifiers and XP visuals
+
+Use `Server::getActorIdentifierRegistry()` to look up actor identifiers by name with `get($id)` or list them with `getAll()`. Plugins with matching resource packs can call `register(new ActorIdentifier($id, $runtimeId, $baseId))` before players join. Each identifier and type runtime ID must be unique. The registry is sent at join and describes actor types the client can recognize. The vanilla entries come from the BDS 1.26.70.3 join packet.
+
+Call `Player::sendExperienceOrbVisual($position, $amount)` to send an orb visual to one player. The amount controls the orb size. For collectable XP, use `ExperienceOrb::award($world, $position, $amount)`.
+
 ## Armor trim registry
 
 The vanilla pattern and material registry is sent before crafting recipes on join. Use `Server::getTrimData()` to read it. Call `Player::sendTrimData($data)` to replace it for a connected player. A `TrimDataPacket` takes pattern pairs of item identifier and pattern ID, and material triples of material ID, text color and item identifier. Custom entries also need matching client assets and server recipes.

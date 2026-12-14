@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry;
 
+use raspberry\entity\ActorIdentifierRegistry;
+
 use raspberry\native\Native;
 
 use raspberry\network\mcpe\auth\AuthenticatedLogin;
@@ -18,6 +20,8 @@ use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\CreativeContentPacket;
 use raspberry\network\mcpe\protocol\BiomeDefinitionListPacket;
 use raspberry\network\mcpe\protocol\SyncActorPropertyPacket;
+use raspberry\network\mcpe\protocol\AvailableActorIdentifiersPacket;
+use raspberry\network\mcpe\protocol\SpawnExperienceOrbPacket;
 use raspberry\network\mcpe\protocol\DisconnectPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
@@ -454,6 +458,8 @@ class Server{
 
     private BiomeDefinitionListPacket $biomeDefinitions;
 
+    private ActorIdentifierRegistry $actorIdentifiers;
+
     /** @var list<SyncActorPropertyPacket> */
     private array $entityPropertySync;
 
@@ -533,6 +539,7 @@ class Server{
         $this->craftingManager = new CraftingManager();
         $this->craftingData = $this->itemTranslator->buildCraftingData($this->craftingManager);
         $this->biomeDefinitions = BiomeDefinitionAdapter::createDefinitionList();
+        $this->actorIdentifiers = ActorIdentifierRegistry::loadVanilla();
         $this->entityPropertySync = EntityPropertyAdapter::createSyncPackets();
         $this->trimData = TrimDataPacket::vanilla();
 
@@ -780,6 +787,10 @@ class Server{
 
     public function getCraftingData() : CraftingDataPacket{
         return $this->craftingData;
+    }
+
+    public function getActorIdentifierRegistry() : ActorIdentifierRegistry{
+        return $this->actorIdentifiers;
     }
 
     public function getBiomeDefinitions() : BiomeDefinitionListPacket{
@@ -1268,7 +1279,9 @@ class Server{
             VoxelShapesPacket::class,
             StartGamePacket::class,
             BiomeDefinitionListPacket::class,
+            AvailableActorIdentifiersPacket::class,
             SyncActorPropertyPacket::class,
+            SpawnExperienceOrbPacket::class,
             ItemRegistryPacket::class,
             RequestChunkRadiusPacket::class,
             ChunkRadiusUpdatedPacket::class,

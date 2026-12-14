@@ -130,6 +130,7 @@ use raspberry\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use raspberry\network\mcpe\protocol\UpdateClientInputLocksPacket;
 use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
+use raspberry\network\mcpe\protocol\SpawnExperienceOrbPacket;
 use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
 use raspberry\network\mcpe\protocol\ClientboundPlayAudioContentPacket;
@@ -3852,6 +3853,15 @@ class Player extends Human implements CommandSender{
         $packet = StopSoundPacket::create($sound ?? "");
         $packet->stopAll = $sound === null;
         $this->session->sendDataPacket($packet);
+    }
+
+    public function sendExperienceOrbVisual(Vector3 $position, int $amount = 1) : bool{
+        if(!$this->spawned || !$this->isOnline()){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new SpawnExperienceOrbPacket($position->x, $position->y, $position->z, $amount));
+        return true;
     }
 
     public function sendScriptMessage(string $identifier, string $message) : bool{

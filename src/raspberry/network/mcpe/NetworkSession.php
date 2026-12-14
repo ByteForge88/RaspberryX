@@ -1113,6 +1113,10 @@ class NetworkSession{
             case ProtocolPacketIds::CLIENTBOUND_TEXTURE_SHIFT_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only texture shift packet");
 
+            case ProtocolPacketIds::AVAILABLE_ACTOR_IDENTIFIERS_PACKET:
+            case ProtocolPacketIds::SPAWN_EXPERIENCE_ORB_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only actor packet");
+
             case ProtocolPacketIds::TRIM_DATA_PACKET:
                 throw new UnexpectedValueException("Client sent TrimDataPacket");
 
@@ -2984,6 +2988,7 @@ class NetworkSession{
             new JigsawStructureDataPacket(),
             new VoxelShapesPacket(),
             $startGame,
+            $this->server->getActorIdentifierRegistry()->createPacket(),
             $this->server->getBiomeDefinitions(),
             ...$this->server->getEntityPropertySync(),
             ItemRegistryPacket::create($this->server->getItemTypeDictionary()->getRegistryEntries()),
