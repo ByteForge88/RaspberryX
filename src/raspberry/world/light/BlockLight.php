@@ -48,8 +48,10 @@ class BlockLight{
 
     /**
      * Tells the native side about every block state, once.
+     *
+     * @param array<string, int> $customLightLevels
      */
-    public static function teach(BlockStateRegistry $registry) : void{
+    public static function teach(BlockStateRegistry $registry, array $customLightLevels = []) : void{
         if(self::$taught){
             return;
         }
@@ -89,6 +91,11 @@ class BlockLight{
                 $values[$id] = (self::emission($state, $emission) << 4) | $filter;
                 self::$filters[$id] = $filter;
             }
+        }
+
+        foreach($customLightLevels as $name => $emission){
+            $id = BlockStateIds::get($registry->getDefaultState($name));
+            $values[$id] = ($emission << 4) | 15;
         }
 
         $count = count($values);

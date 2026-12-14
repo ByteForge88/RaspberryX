@@ -203,6 +203,13 @@ class BlockPlacer{
 
         $useBlock = !$player->isSneaking() || $held->isNull();
         $waterBucketUse = $held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET;
+        $content = $player->getNetworkSession()->getServer()->getCustomContent();
+
+        if($useBlock && $content->interactWithBlock($event)){
+            $player->swingArm(AnimatePacket::SWING_INTERACT);
+            $this->resend($x, $y, $z, $face, $lilyPad);
+            return;
+        }
 
         if(!$useBlock && $waterBucketUse){
             //a direct click with a bucket still operates these blocks while sneaking
@@ -250,6 +257,12 @@ class BlockPlacer{
         }
 
         if($held->isNull()){
+            return;
+        }
+
+        if($content->useItemOnBlock($event)){
+            $player->swingArm(AnimatePacket::SWING_INTERACT);
+            $this->resend($x, $y, $z, $face, $lilyPad);
             return;
         }
 

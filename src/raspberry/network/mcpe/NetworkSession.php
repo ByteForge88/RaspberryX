@@ -2494,7 +2494,7 @@ class NetworkSession{
         if($packet->action === InteractPacket::ACTION_MOUSE_OVER_ENTITY){
             $target = $player->getWorld()->getEntity($packet->targetActorRuntimeId);
             $player->setInteractText(match(true){
-                $target instanceof Mob && $this->canInteractWith($player, $target) => $target->getLeashInteractText($player) ?? $target->getInteractText($player),
+                $target instanceof Mob && $this->canInteractWith($player, $target) => $this->getMobInteractText($player, $target),
                 $target instanceof LeashKnot && $this->canInteractWith($player, $target) => "action.interact.unleash",
                 $target instanceof NPC && $this->canInteractWith($player, $target) => "action.interact.talk",
                 $target instanceof Vehicle => $target->getInteractText($player),
@@ -2696,13 +2696,19 @@ class NetworkSession{
                 return;
             }
 
-            $handled = $target instanceof LeashKnot ? $target->interact($player) : ($target->onLeashInteract($player) || $target->onInteract($player));
+            $handled = $target instanceof LeashKnot ? $target->interact($player) : ($target->onLeashInteract($player) ||
+                $this->server->getCustomContent()->interactWithEntity($event) || $target->onInteract($player));
 
             if($handled){
                 $player->swingArm(AnimatePacket::SWING_INTERACT);
-                $player->setInteractText($target instanceof Mob ? ($target->getLeashInteractText($player) ?? $target->getInteractText($player)) : "");
+                $player->setInteractText($target instanceof Mob ? $this->getMobInteractText($player, $target) : "");
             }
         }
+    }
+
+    private function getMobInteractText(Player $player, Mob $mob) : string{
+        return $mob->getLeashInteractText($player) ?? $this->server->getCustomContent()->getEntityInteractText($mob->getNetworkTypeId()) ??
+            $mob->getInteractText($player);
     }
 
     private function interactWithNpc(Player $player, NPC $npc) : void{

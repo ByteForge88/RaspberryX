@@ -326,6 +326,16 @@ class ItemUser{
             return;
         }
 
+        $onUse = $player->getNetworkSession()->getServer()->getCustomContent()->getItemUseHandler($id);
+
+        if($onUse !== null){
+            if(!$simulationTick){
+                $onUse($event);
+            }
+
+            return;
+        }
+
         if($armorSlot !== null){
             $this->equipArmor($held, $armorSlot);
             return;

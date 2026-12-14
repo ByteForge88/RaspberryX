@@ -21,7 +21,8 @@ class LightEngine{
     private bool $closed = false;
 
     public function __construct(){
-        BlockLight::teach(Server::getInstance()->getBlockStateRegistry());
+        $server = Server::getInstance();
+        BlockLight::teach($server->getBlockStateRegistry(), $server->getCustomContent()->getBlockLightLevels());
 
         $this->ffi = Native::get();
         $this->handle = $this->ffi->rx_light_new();

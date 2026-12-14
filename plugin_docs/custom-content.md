@@ -49,6 +49,42 @@ $content->registerBlock("arena:pillar", "Arena Pillar", ["*" => "arena_pillar", 
 
 A texture map accepts `up`, `down`, `north`, `south`, `east`, and `west`. Use `*` for the remaining faces or supply all six. `blastResistance` controls how the block responds to server explosions. The default uses the usual fallback resistance for custom blocks.
 
+### Interactions and light
+
+```php
+use raspberry\event\player\PlayerInteractEvent;
+use raspberry\event\player\PlayerItemUseEvent;
+
+$content->registerItem("arena:wand", "Arena Wand", "arena_wand",
+    onUse: static function(PlayerItemUseEvent $event) : void{
+        $event->getPlayer()->sendMessage("The wand glows.");
+    },
+    onUseOn: static function(PlayerInteractEvent $event) : bool{
+        if($event->getBlock()->getName() !== "arena:lamp"){
+            return false;
+        }
+
+        $event->getPlayer()->sendMessage("The lamp answers.");
+        return true;
+    }
+);
+
+$content->registerBlock("arena:lamp", "Arena Lamp", "arena_lamp", lightLevel: 12,
+    onInteract: static function(PlayerInteractEvent $event) : bool{
+        if(!$event->getItem()->isNull()){
+            return false;
+        }
+
+        $event->getPlayer()->sendMessage("This lamp lights the arena.");
+        return true;
+    }
+);
+```
+
+`onUse` handles an initial use-in-air action. `onUseOn` handles use on a block when the block leaves the click available to the item. The event exposes the clicked block state, coordinates, face, and held item. `onInteract` on a block runs before the held item's callback. Sneaking while holding an item bypasses the block callback. Return `true` to handle the click or `false` to allow the usual interaction to continue.
+
+RaspberryX runs these callbacks after the corresponding cancellable player event. Callbacks can update the held slot through the player's inventory when they need to consume or replace an item. `lightLevel` accepts 0 through 15 and emits world light as soon as the block is placed.
+
 ## Entities
 
 Register a factory that constructs a plugin mob. Its `getNetworkTypeId()` and the `description.identifier` in its client entity JSON must match the registered identifier.
@@ -67,3 +103,15 @@ $mob = EntityFactory::spawn("arena:mascot", $position);
 `Mascot` is your plugin's `Mob` subclass. In the client entity JSON, reference its texture as `textures/entity/arena_mascot` and its geometry identifier from the model JSON. Define any custom animations or render controllers in the same resource pack. The PHP mob and existing Rust worker handle the entity's server behavior. Keep the plugin installed when loading worlds with its custom content.
 
 Pass `spawnEggIcon` to register a spawn egg using an item atlas key. The egg above is `arena:mascot_spawn_egg` in Creative and `/give`. You can also summon the mob with `/summon arena:mascot`.
+
+Pass an `onInteract` callback to handle player interaction on every instance of the registered mob, including mobs loaded from disk. Add these named arguments to the same `registerEntity()` call.
+
+```php
+onInteract: static function(\raspberry\event\player\PlayerInteractEntityEvent $event) : bool{
+    $event->getPlayer()->sendMessage("Welcome to the arena!");
+    return true;
+},
+interactText: "Talk to mascot"
+```
+
+The callback receives the player, the targeted entity, and the held item. Return `false` to continue to the mob's normal interaction. `interactText` sets the touch prompt and defaults to the client's Talk label.

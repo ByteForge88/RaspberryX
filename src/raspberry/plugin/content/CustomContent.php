@@ -12,6 +12,10 @@ use raspberry\entity\ActorIdentifier;
 use raspberry\entity\EntityFactory;
 use raspberry\entity\Mob;
 
+use raspberry\event\player\PlayerInteractEntityEvent;
+use raspberry\event\player\PlayerInteractEvent;
+use raspberry\event\player\PlayerItemUseEvent;
+
 use raspberry\item\Item;
 use raspberry\item\ItemNames;
 use raspberry\item\ItemProperties;
@@ -77,6 +81,21 @@ final class CustomContent{
 
     /** @var list<Item> */
     private array $creativeItems = [];
+
+    /** @var array<string, Closure(PlayerItemUseEvent) : void> */
+    private array $itemUseHandlers = [];
+
+    /** @var array<string, Closure(PlayerInteractEvent) : bool> */
+    private array $itemUseOnHandlers = [];
+
+    /** @var array<string, Closure(PlayerInteractEvent) : bool> */
+    private array $blockInteractHandlers = [];
+
+    /** @var array<string, int> */
+    private array $blockLightLevels = [];
+
+    /** @var array<string, array{Closure(PlayerInteractEntityEvent) : bool, string}> */
+    private array $entityInteractions = [];
 
     public function __construct(Server $server){
         $this->server = $server;
@@ -156,22 +175,35 @@ final class CustomContent{
 
     /**
      * Registers an item whose icon is an item_texture.json key from a resource pack.
+     *
+     * @param (Closure(PlayerItemUseEvent) : void)|null $onUse
+     * @param (Closure(PlayerInteractEvent) : bool)|null $onUseOn
      */
-    public function registerItem(string $id, string $name, string $icon, int $stackSize = 64, int $durability = 0, ?int $attackDamage = null, bool $handheld = false) : void{
+    public function registerItem(string $id, string $name, string $icon, int $stackSize = 64, int $durability = 0, ?int $attackDamage = null, bool $handheld = false,
+        ?Closure $onUse = null, ?Closure $onUseOn = null) : void{
         $this->checkId($id);
         $this->addItem($id, $name, $stackSize, $icon, $durability, $attackDamage, $handheld);
+
+        if($onUse !== null){
+            $this->itemUseHandlers[$id] = $onUse;
+        }
+
+        if($onUseOn !== null){
+            $this->itemUseOnHandlers[$id] = $onUseOn;
+        }
     }
 
     /**
      * Registers a solid cube and its placeable item. Textures are terrain_texture.json keys.
      *
      * @param string|array<string, string> $texture one texture or a map of faces and the "*" fallback
+     * @param (Closure(PlayerInteractEvent) : bool)|null $onInteract
      */
-    public function registerBlock(string $id, string $name, string|array $texture, float $hardness = 1.5, ?float $blastResistance = null) : void{
+    public function registerBlock(string $id, string $name, string|array $texture, float $hardness = 1.5, ?float $blastResistance = null, int $lightLevel = 0, ?Closure $onInteract = null) : void{
         $this->checkId($id);
         $registry = $this->server->getBlockStateRegistry();
 
-        if($registry->isRegistered($id) || !is_finite($hardness) || $hardness < 0.0 ||
+        if($registry->isRegistered($id) || !is_finite($hardness) || $hardness < 0.0 || $lightLevel < 0 || $lightLevel > 15 ||
             ($blastResistance !== null && (!is_finite($blastResistance) || $blastResistance < 0.0 || $blastResistance > 3.402823466e38))){
             throw new InvalidArgumentException("Invalid custom block definition for {$id}");
         }
@@ -186,11 +218,23 @@ final class CustomContent{
                 ->setTag("materials", $materials))
             ->setTag("minecraft:destructible_by_mining", new CompoundTag()->setFloat("value", $hardness));
 
+        if($lightLevel > 0){
+            $components->setTag("minecraft:light_emission", new CompoundTag()->setByte("emission", $lightLevel));
+        }
+
         $this->addItem($id, $name, 64, null);
         $registry->registerBlock($state);
         BlockStateIds::get($state);
         BlockBreakInfo::register($id, new BlockBreakInfo($hardness, null, null, [["item" => $id, "min" => 1, "max" => 1]]));
         $this->blocks[$id] = [$components, $blastResistance];
+
+        if($lightLevel > 0){
+            $this->blockLightLevels[$id] = $lightLevel;
+        }
+
+        if($onInteract !== null){
+            $this->blockInteractHandlers[$id] = $onInteract;
+        }
     }
 
     public function getBlastResistance(string $id) : ?float{
@@ -227,8 +271,10 @@ final class CustomContent{
      * The factory must construct a Mob with the registered network type identifier.
      *
      * @param Closure(World, Vector3, float) : Mob $factory
+     * @param (Closure(PlayerInteractEntityEvent) : bool)|null $onInteract
      */
-    public function registerEntity(string $id, Closure $factory, string $baseId = "", ?string $spawnEggIcon = null, ?string $spawnEggName = null) : void{
+    public function registerEntity(string $id, Closure $factory, string $baseId = "", ?string $spawnEggIcon = null, ?string $spawnEggName = null,
+        ?Closure $onInteract = null, string $interactText = "action.interact.talk") : void{
         $this->checkId($id);
         $actors = $this->server->getActorIdentifierRegistry();
 
@@ -266,6 +312,57 @@ final class CustomContent{
 
             return $mob;
         });
+
+        if($onInteract !== null){
+            $this->entityInteractions[$id] = [$onInteract, $interactText];
+        }
+    }
+
+    /**
+     * @internal
+     * @return (Closure(PlayerItemUseEvent) : void)|null
+     */
+    public function getItemUseHandler(string $id) : ?Closure{
+        return $this->itemUseHandlers[$id] ?? null;
+    }
+
+    /**
+     * @internal
+     */
+    public function useItemOnBlock(PlayerInteractEvent $event) : bool{
+        $handler = $this->itemUseOnHandlers[$event->getItem()->getId()] ?? null;
+        return $handler !== null && $handler($event);
+    }
+
+    /**
+     * @internal
+     */
+    public function interactWithBlock(PlayerInteractEvent $event) : bool{
+        $handler = $this->blockInteractHandlers[$event->getBlock()->getName()] ?? null;
+        return $handler !== null && $handler($event);
+    }
+
+    /**
+     * @internal
+     * @return array<string, int>
+     */
+    public function getBlockLightLevels() : array{
+        return $this->blockLightLevels;
+    }
+
+    /**
+     * @internal
+     */
+    public function interactWithEntity(PlayerInteractEntityEvent $event) : bool{
+        $handler = $this->entityInteractions[$event->getEntity()->getNetworkTypeId()][0] ?? null;
+        return $handler !== null && $handler($event);
+    }
+
+    /**
+     * @internal
+     */
+    public function getEntityInteractText(string $id) : ?string{
+        return $this->entityInteractions[$id][1] ?? null;
     }
 
     /**
