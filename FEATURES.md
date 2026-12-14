@@ -1,0 +1,42 @@
+# Features
+
+This list follows the `stable` branch. Downloadable releases can lag behind the features listed here. See the [changelogs](changelogs) for the changes in each release.
+
+## Gameplay and server features
+
+| Area | Features |
+| --- | --- |
+| Worlds and dimensions | `pre-normal`, `old`, `flat`, and `void` Overworld generators. The Nether and End have terrain and working portal entry. Weather, lighting, random block ticks, and ticking areas run in worlds. |
+| Survival | Block breaking and drops, crafting and furnace recipes, enchanting, anvil use, hunger, combat, effects, XP, totems, fishing, beds, boats, minecarts, and firework boosts while gliding. |
+| Blocks and items | Waterlogging, falling blocks, crops, item frames, jukeboxes, cartography, and container and workstation interactions. Redstone includes wire, repeaters, comparators, pistons, and connected components. |
+| Mobs | Natural spawning and a Rust mob engine with pathfinding and combat. Supported mobs include common farm animals, zombies, skeletons, spiders, creepers, and Endermen. Behavior varies by mob. |
+| Server tools | Xbox authentication, resource packs, server transfers, operators, bans, allowlists, and administration commands. Player saves follow a stable UUID across name changes. PHP crash reports are saved to `crashdumps/`. |
+| Plugins | PHAR loading, events, commands, permissions, scheduled tasks, config and resource files, virtual containers, reactive forms, NPC dialogue, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
+
+RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
+
+## World editing
+
+- Structure blocks store their editor settings with the world. Plugins can register `.mcstructure` templates and respond to template requests.
+- Creative operators can edit impulse, repeating, and chain command blocks. RaspberryX saves the settings with the chunk. Command execution and command block minecart editing are still in development.
+
+## Networking and administration
+
+- Compatible clients can reuse chunk blobs. Plugins can opt individual players into on-demand subchunks when the native encoder supports them.
+- Public builds check GitHub for a newer release once at startup. The console and players receive a notice when an update is available.
+- Successful `/op` commands show the source and recipient in the console and in operator chat. `/gamemode` skips players already in the requested mode.
+
+## More plugin APIs
+
+- Mount equipment screens let plugins define accepted items for saddle and armor slots. Merchant screens support plugin-defined offers with one or two payments and optional stock limits.
+- Matchmaking can show queue status, read client-reported party details, and prompt players about a destination. Plugins control queue membership and server transfers.
+- Plugins can read client diagnostics and settings requests, issue movement corrections, and control environment effects, scores, boss bars, and NPC dialogue.
+
+[Browse the plugin documentation](plugin_docs/README.md)
+
+## Alpha limitations
+
+- Worlds use RaspberryX's own format. Existing Bedrock LevelDB worlds are unsupported.
+- Modern Overworld generation, vanilla structure parity, boss fights, and full Nether and End progression are still in development.
+- Mob behavior, block interactions, and command coverage are still being expanded.
+- PHP plugins use the RaspberryX API. Bedrock behavior packs, the Bedrock Script API, and PocketMine-MP plugin compatibility are outside the scope of this release.
