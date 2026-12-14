@@ -25,6 +25,8 @@ Use `PlayerInteractEntityEvent` for use interactions and `EntityDamageEvent` for
 
 The world saves the mob's name and stationary, look, and invulnerability settings. Its runtime ID can change on reload. Call `close()` to remove a mob the plugin no longer needs.
 
+Use [Custom content](custom-content.md#entities) to register a mob type with its own model, spawn egg, interaction prompt, or death rewards.
+
 ## Player skins
 
 Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's appearance for clients in the player list. Listen for `PlayerSkinChangeEvent` to inspect, replace, or cancel changes made through the client's skin picker. A relayed picker update is marked untrusted so the receiving client's trusted-skin preference applies.

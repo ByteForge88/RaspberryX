@@ -2,7 +2,7 @@
 
 [Plugin documentation](README.md)
 
-Set `load: STARTUP` in your plugin.yml and register content in `onEnable()`. RaspberryX builds the content registries before opening worlds and sends them when players connect.
+Set `api: 1.1.0-alpha2` and `load: STARTUP` in `plugin.yml`, then register content in `onEnable()`. RaspberryX builds the content registries before opening worlds and sends them when players connect.
 
 ## Resources
 

@@ -1,6 +1,6 @@
 # Plugin documentation
 
-Start with [Getting started](getting-started.md) for a working example. Use the topic guides to find the API you need.
+These guides cover RaspberryX `1.1.0-alpha2`. Start with [Getting started](getting-started.md) for a working example. [Plugin API changes](../changelogs/1.1.0-alpha2.md#plugin-api)
 
 | Guide | Topics |
 | --- | --- |
@@ -10,8 +10,8 @@ Start with [Getting started](getting-started.md) for a working example. Use the 
 | [Plugin runtime](runtime.md) | Tasks, configuration, resources, and logging |
 | [Server and worlds](worlds.md) | Server APIs, block placement, world settings, structures, command blocks, maps, and GameTests |
 | [Client interface](client-ui.md) | Forms, scoreboards, boss bars, debug drawings, locator bar, and NPC dialogue |
-| [Items and inventories](inventory.md) | Custom items, mount equipment, merchant offers, armor, virtual containers, item picking, and books |
-| [Custom content](custom-content.md) | Plugin resource packs, registered items and blocks, and custom mob factories |
+| [Items and inventories](inventory.md) | Item names, lore, enchantments, saved data, item picking, mount equipment, and merchant offers |
+| [Custom content](custom-content.md) | Resource packs, item and block registration, interactions, cooldowns, lighting, mob factories, spawn eggs, drops, and XP |
 | [Players and entities](players.md) | Lobby mobs, skins, entity properties, client settings, movement, achievements, and emotes |
 | [Networking](networking.md) | Resource packs, chunk delivery, diagnostics, matchmaking, playback, and script messages |
 

@@ -45,11 +45,11 @@ Register `BlockPlaceEvent` to read the chosen position and effective face. `getT
 
 ## Mining and pick block
 
-Use `$block->getBreakInfo()` to inspect the block's hardness or check `canHarvest($tool)`. `$block->getDrops($tool)` rolls the vanilla loot for that tool without breaking the block. It includes the data carried by the dropped item itself, such as a shulker box's contents. Container items that spill separately are handled during the actual break.
+Use `$block->getBreakInfo()` to inspect the block's hardness or check `canHarvest($tool)`. `$block->getDrops($tool)` previews the drops, including configured custom drops and item data such as a shulker box's contents. Container items that spill separately are handled during the actual break.
 
 Use `$block->getPickItem()` to get the same item that the player pick-block action selects, or `null` if the block has no pick item. Pass `true` to include optional block data such as banner patterns or the contents of a shulker box.
 
-Listen for `BlockBreakEvent` to read the live target through `getTargetBlock()`, the tool snapshot through `getTool()`, and the mining face through `getFace()`. Change ordinary survival drops with `setDrops($items)`. Use `getXp()` and `setXp($amount)` to read or replace the XP award. Pass `0` to suppress it or `null` to restore vanilla XP rules. Cancelling the event stops the break and its rewards.
+Listen for `BlockBreakEvent` to read the live target through `getTargetBlock()`, the tool snapshot through `getTool()`, and the mining face through `getFace()`. Change survival drops with `setDrops($items)`. Use `getXp()` and `setXp($amount)` to read or replace the XP award. Pass `0` to suppress it or `null` to restore the default award for that block. Cancelling the event stops the break and its rewards. [Custom block drops and XP](custom-content.md#block-drops-and-xp)
 
 ## GameTests
 

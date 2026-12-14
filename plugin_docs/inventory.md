@@ -2,7 +2,7 @@
 
 [Plugin documentation](README.md)
 
-## Custom items
+## Editing item stacks
 
 ```php
 use raspberry\item\Item;
@@ -36,6 +36,8 @@ $name = $sword->getPluginData("Arena")?->getString("kit");
 ```
 
 The getter and setter both copy the compound. The data travels with the stack through item serialization and participates in stack comparisons. Use `$item->toNbt()` and `Item::fromNbt($tag)` to save or restore the whole item. Commit inventory changes with the inventory's setter after editing the item.
+
+For new item identifiers, icons, use callbacks, and cooldowns, see [Custom content](custom-content.md#items-and-blocks).
 
 ## Mount equipment
 

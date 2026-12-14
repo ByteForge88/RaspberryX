@@ -6,6 +6,8 @@
 
 RaspberryX is a vanilla-first server for **Minecraft Bedrock 1.26.70 (protocol 2259)** with a PHP plugin API. PHP handles gameplay, networking, and plugins. Rust workers handle chunk generation, lighting, and mob simulation.
 
+**Release version `1.1.0-alpha2`** adds custom items, blocks, and mobs with plugin resource packs. Plugins can define interactions, item cooldowns, block lighting, and loot and XP rewards. [Release changelog](changelogs/1.1.0-alpha2.md)
+
 | Guide | Contents |
 | --- | --- |
 | [Installation](INSTALLATION.md) | Install, update, or build the server on Windows or Linux |
@@ -14,7 +16,7 @@ RaspberryX is a vanilla-first server for **Minecraft Bedrock 1.26.70 (protocol 2
 | [Security](SECURITY.md) | Report a security issue privately |
 | [Changelogs](changelogs) | Changes by release |
 
-[GitHub releases](https://github.com/ByteForge88/RaspberryX/releases)
+[Server releases](https://github.com/ByteForge88/RaspberryX/releases) · [PHP and native runtime bundles](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases)
 
 ## Reporting issues
 

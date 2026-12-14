@@ -1,6 +1,6 @@
 # Features
 
-This list follows the `stable` branch. Downloadable releases can lag behind the features listed here. See the [changelogs](changelogs) for the changes in each release.
+This list follows the `stable` branch. See the [1.1.0-alpha2 changelog](changelogs/1.1.0-alpha2.md) for the features added in that release.
 
 ## Gameplay and server features
 
@@ -28,6 +28,8 @@ RaspberryX also has server-side achievements with saved progress and chat announ
 
 ## More plugin APIs
 
+- Plugins can set item names, lore, enchantments, durability, and saved item data. They can edit block placement faces and states, inspect mining drops, and change mining XP. [Plugin API guides](plugin_docs/README.md)
+- Registered mobs can serve as stationary lobby actors. The Rust worker turns them toward nearby players when the plugin enables that behavior. [Players and entities](plugin_docs/players.md#interactive-lobby-mobs)
 - Mount equipment screens let plugins define accepted items for saddle and armor slots. Merchant screens support plugin-defined offers with one or two payments and optional stock limits.
 - Matchmaking can show queue status, read client-reported party details, and prompt players about a destination. Plugins control queue membership and server transfers.
 - Plugins can read client diagnostics and settings requests, issue movement corrections, and control environment effects, scores, boss bars, and NPC dialogue.
