@@ -43,7 +43,7 @@ abstract class Vehicle extends Entity implements Rideable{
     abstract public function interact(Player $player) : void;
 
     protected function addMobPassenger(Mob $mob) : bool{
-        if($this->closed || count($this->passengers) >= $this->getMaxPassengers() || $mob->isClosed() || !$mob->isAlive() || $mob->getVehicle() !== null ||
+        if($this->closed || count($this->passengers) >= $this->getMaxPassengers() || $mob->isClosed() || !$mob->isAlive() || $mob->isStationary() || $mob->getVehicle() !== null ||
             $mob->getWorld() !== $this->world || $mob->hasTautLeash() || ($mob instanceof Rideable && $mob->getDriver() !== null)){
             return false;
         }

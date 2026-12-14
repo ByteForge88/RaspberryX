@@ -8,6 +8,7 @@ use raspberry\Server;
 
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
+use raspberry\block\Block;
 use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
 use raspberry\block\Cakes;
@@ -930,6 +931,10 @@ class World{
         }
 
         return $this->loadChunk($x >> 4, $z >> 4)->getBlock($x & 15, $y, $z & 15);
+    }
+
+    public function getBlockAt(int $x, int $y, int $z) : Block{
+        return new Block(new Position($x, $y, $z, $this));
     }
 
     public function getSecondaryBlock(int $x, int $y, int $z) : BlockState{

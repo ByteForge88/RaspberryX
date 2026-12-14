@@ -2,6 +2,29 @@
 
 [Plugin documentation](README.md)
 
+## Custom items
+
+```php
+use raspberry\item\Item;
+use raspberry\item\ItemIds;
+use raspberry\item\enchantment\Enchantment;
+
+$sword = (new Item(ItemIds::DIAMOND_SWORD))
+    ->setCustomName("Arena Sword")
+    ->setLore(["Awarded for winning a duel"])
+    ->setCount(1)
+    ->setEnchantment(Enchantment::SHARPNESS, 3)
+    ->setRemainingDurability(500);
+
+$player->getInventory()->setItemInHand($sword);
+```
+
+`setEnchantments([Enchantment::SHARPNESS->value => 3, Enchantment::UNBREAKING->value => 2])` replaces the whole enchantment list. Use `setEnchantment()` to update just one level, `removeEnchantment()` to remove one, and `setCustomName(null)` or `setLore([])` to clear the display text.
+
+Use `getMaxStackSize()`, `getMaxDurability()`, and `getRemainingDurability()` to read item limits. `setMeta()` changes the item variant when applicable. `getBlockState(Facing::NORTH)` returns the default placement state for that side, or `null` for an item like a sword. Actual placement applies the orientation and support rules at the target.
+
+Store plugin NBT under a plugin-specific key in `getExtraTags()`. Use `$item->toNbt()` and `Item::fromNbt($tag)` to save or restore the whole item. Commit inventory changes with the inventory's setter after editing the item.
+
 ## Mount equipment
 
 Use `Player::openMountInventory($mount, $inventory)` to show two equipment slots for a nearby, spawned mount with a horse-compatible client actor type. The call takes a rideable entity and a `raspberry\inventory\MountInventory`. The inventory defaults to a saddle slot and a horse armor slot. Pass lists of accepted item IDs to its constructor to change what each slot accepts. An empty list disables new items in that slot. Use `Player::closeMountInventory()` to close the equipment screen.

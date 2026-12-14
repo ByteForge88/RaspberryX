@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace raspberry\item;
 
+use raspberry\block\BlockState;
+use raspberry\block\ItemBlocks;
+
 use raspberry\item\enchantment\Enchantment;
+
+use raspberry\math\Facing;
 
 use raspberry\nbt\NbtSerializer;
 use raspberry\nbt\tag\CompoundTag;
+
+use raspberry\Server;
 
 use InvalidArgumentException;
 
 use function array_values;
 use function count;
+use function is_int;
 use function ksort;
 use function max;
 use function min;
@@ -56,13 +64,9 @@ class Item{
             throw new InvalidArgumentException("Item ID cannot be empty");
         }
 
-        if($meta < 0 || $meta > 32767){
-            throw new InvalidArgumentException("Item data value must be between 0 and 32767, got {$meta}");
-        }
-
         $this->id = $id;
-        $this->meta = $meta;
         $this->extraTags = new CompoundTag();
+        $this->setMeta($meta);
         $this->setCount($count);
     }
 
@@ -96,6 +100,34 @@ class Item{
 
     public function getMeta() : int{
         return $this->meta;
+    }
+
+    public function setMeta(int $meta) : self{
+        if($meta < 0 || $meta > 32767){
+            throw new InvalidArgumentException("Item data value must be between 0 and 32767, got {$meta}");
+        }
+
+        $this->meta = $meta;
+        return $this;
+    }
+
+    /**
+     * The default block state this item places on the given face, before orientation.
+     */
+    public function getBlockState(int $face = Facing::UP) : ?BlockState{
+        if($face < Facing::DOWN || $face > Facing::EAST){
+            throw new InvalidArgumentException("Unknown face {$face}");
+        }
+
+        $registry = Server::getInstance()->getBlockStateRegistry();
+        $blocks = $this->isNull() ? null : ItemBlocks::get($this->id, $registry);
+
+        if($blocks === null){
+            return null;
+        }
+
+        $name = Facing::isHorizontal($face) ? ($blocks[1] ?? $blocks[0]) : $blocks[0];
+        return $registry->isRegistered($name) ? $registry->getDefaultState($name) : null;
     }
 
     /**
@@ -158,6 +190,15 @@ class Item{
     public function setDamage(int $damage) : self{
         $this->damage = max(0, min($damage, $this->getMaxDurability()));
         return $this;
+    }
+
+    public function getRemainingDurability() : int{
+        return $this->getMaxDurability() - $this->damage;
+    }
+
+    public function setRemainingDurability(int $durability) : self{
+        $maximum = $this->getMaxDurability();
+        return $this->setDamage($maximum - max(0, min($durability, $maximum)));
     }
 
     /**
@@ -238,13 +279,39 @@ class Item{
      * Adds an enchantment, or changes its level when the item already has it.
      */
     public function addEnchantment(Enchantment $enchantment, int $level) : self{
-        if($level < 1 || $level > self::MAX_ENCHANTMENT_LEVEL){
-            throw new InvalidArgumentException("Enchantment level must be between 1 and " . self::MAX_ENCHANTMENT_LEVEL . ", got {$level}");
-        }
+        return $this->setEnchantment($enchantment, $level);
+    }
 
+    public function setEnchantment(Enchantment $enchantment, int $level) : self{
+        self::validateEnchantmentLevel($level);
         $this->enchantments[$enchantment->value] = $level;
         ksort($this->enchantments);
         return $this;
+    }
+
+    /**
+     * Replaces the enchantment list with an enchantment ID to level map.
+     *
+     * @param array<int, int> $enchantments
+     */
+    public function setEnchantments(array $enchantments) : self{
+        foreach($enchantments as $id => $level){
+            if(!is_int($id) || Enchantment::tryFrom($id) === null || !is_int($level)){
+                throw new InvalidArgumentException("Expected an enchantment ID mapped to an integer level");
+            }
+
+            self::validateEnchantmentLevel($level);
+        }
+
+        ksort($enchantments);
+        $this->enchantments = $enchantments;
+        return $this;
+    }
+
+    private static function validateEnchantmentLevel(int $level) : void{
+        if($level < 1 || $level > self::MAX_ENCHANTMENT_LEVEL){
+            throw new InvalidArgumentException("Enchantment level must be between 1 and " . self::MAX_ENCHANTMENT_LEVEL . ", got {$level}");
+        }
     }
 
     public function removeEnchantment(Enchantment $enchantment) : self{
@@ -262,6 +329,14 @@ class Item{
      */
     public function getExtraTags() : CompoundTag{
         return $this->extraTags;
+    }
+
+    public function toNbt() : CompoundTag{
+        return ItemSerializer::serialize($this);
+    }
+
+    public static function fromNbt(CompoundTag $tag) : self{
+        return ItemSerializer::deserialize($tag);
     }
 
     /**

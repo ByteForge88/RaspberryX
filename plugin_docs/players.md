@@ -2,6 +2,29 @@
 
 [Plugin documentation](README.md)
 
+## Interactive lobby mobs
+
+```php
+use raspberry\entity\EntityFactory;
+use raspberry\entity\EntityIds;
+use raspberry\world\Position;
+
+$mob = EntityFactory::spawn(EntityIds::VILLAGER_V2, new Position($x + 0.5, $y, $z + 0.5, $world));
+
+if($mob !== null){
+    $mob->setNameTag("Arena Duels");
+    $mob->setStationary();
+    $mob->setInvulnerable();
+    $mob->setLookAtPlayers();
+}
+```
+
+The factory spawns registered mob types and returns `null` for an unknown identifier. A stationary mob stays in place and can turn, teleport, and receive interaction events. With `setLookAtPlayers()`, the worker turns it toward the closest non-spectator player within eight blocks. For a specific target, call `setLookAtPlayers(false)` and `lookAt($player->getEyePosition())`. Use `setNameTag("", false)` to clear the name or `setStationary(false)` to restore movement.
+
+Use `PlayerInteractEntityEvent` for use interactions and `EntityDamageEvent` for hits. In the latter, read `getSource()->getAttacker()` to find the player, and check which mob was clicked before running your minigame logic. Invulnerable mobs still raise the event. The lobby villager uses the Bedrock villager model and supports plugin-defined actions, including opening a merchant screen through `Player::openTrade()`.
+
+The world saves the mob's name and stationary, look, and invulnerability settings. Its runtime ID can change on reload. Call `close()` to remove a mob the plugin no longer needs.
+
 ## Player skins
 
 Use `Player::setSkin($skin)` with a `raspberry\entity\Skin` to update a player's appearance for clients in the player list. Listen for `PlayerSkinChangeEvent` to inspect, replace, or cancel changes made through the client's skin picker. A relayed picker update is marked untrusted so the receiving client's trusted-skin preference applies.

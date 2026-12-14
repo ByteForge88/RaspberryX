@@ -40,11 +40,14 @@ use raspberry\math\Vector3;
 
 use raspberry\nbt\tag\CompoundTag;
 
+use raspberry\world\Position;
 use raspberry\world\World;
 
 use Closure;
+use InvalidArgumentException;
 
 use function array_keys;
+use function is_finite;
 use function str_ends_with;
 use function strlen;
 use function substr;
@@ -70,6 +73,7 @@ class EntityFactory{
             EntityIds::PIG => fn(World $world, Vector3 $position, float $yaw) : Mob => new Pig($world, $position, $yaw),
             EntityIds::SHEEP => fn(World $world, Vector3 $position, float $yaw) : Mob => new Sheep($world, $position, $yaw),
             EntityIds::SNOW_GOLEM => fn(World $world, Vector3 $position, float $yaw) : Mob => new SnowGolem($world, $position, $yaw),
+            EntityIds::VILLAGER_V2 => fn(World $world, Vector3 $position, float $yaw) : Mob => new Villager($world, $position, $yaw),
             EntityIds::ZOMBIE => fn(World $world, Vector3 $position, float $yaw) : Mob => new Zombie($world, $position, $yaw),
             EntityIds::HUSK => fn(World $world, Vector3 $position, float $yaw) : Mob => new Husk($world, $position, $yaw),
             EntityIds::DROWNED => fn(World $world, Vector3 $position, float $yaw) : Mob => new Drowned($world, $position, $yaw),
@@ -110,6 +114,14 @@ class EntityFactory{
         $create = self::mobs()[$networkTypeId] ?? null;
 
         return $create === null ? null : $create($world, $position, $yaw);
+    }
+
+    public static function spawn(string $networkTypeId, Position $position, float $yaw = 0.0) : ?Mob{
+        if(!is_finite($position->x) || !is_finite($position->y) || !is_finite($position->z) || !is_finite($yaw)){
+            throw new InvalidArgumentException("Mob spawn requires finite coordinates and yaw");
+        }
+
+        return self::create($networkTypeId, $position->getWorld(), $position, $yaw);
     }
 
     public static function load(World $world, CompoundTag $tag) : ?Entity{

@@ -48,12 +48,16 @@ use raspberry\event\entity\EntityDeathEvent;
 
 use JsonException;
 
+use function atan2;
 use function ceil;
 use function crc32;
 use function floor;
+use function hypot;
+use function is_finite;
 use function max;
 use function mt_getrandmax;
 use function mt_rand;
+use function rad2deg;
 use function round;
 
 abstract class Mob extends Living{
@@ -86,6 +90,8 @@ abstract class Mob extends Living{
     public const int AI_MONSTER = 4096;
     public const int AI_FLYING = 8192;
     public const int AI_LADDER_CLIMBER = 16384;
+    public const int AI_STATIONARY = 32768;
+    public const int AI_LOOK_AT_PLAYERS = 65536;
 
     public const int EVENT_FALL = 1;
     public const int EVENT_EAT_START = 2;
@@ -136,6 +142,12 @@ abstract class Mob extends Living{
     private string $nameTag = "";
 
     private bool $nameTagVisible = true;
+
+    private bool $stationary = false;
+
+    private bool $lookAtPlayers = false;
+
+    private bool $invulnerable = false;
 
     private int $ambientDelay;
 
@@ -191,7 +203,8 @@ abstract class Mob extends Living{
 
     public function getEngineFlags() : int{
         return $this->getAiFlags() | ($this->baby ? self::AI_BABY : 0) | ($this->isOnFire() ? self::AI_ON_FIRE : 0) |
-            (SpawnRules::canClimbLadders($this->getNetworkTypeId()) ? self::AI_LADDER_CLIMBER : 0);
+            (SpawnRules::canClimbLadders($this->getNetworkTypeId()) ? self::AI_LADDER_CLIMBER : 0) |
+            ($this->stationary ? self::AI_STATIONARY : 0) | ($this->lookAtPlayers ? self::AI_LOOK_AT_PLAYERS : 0);
     }
 
     public function getKind() : int{
@@ -270,6 +283,72 @@ abstract class Mob extends Living{
             $this->nameTagVisible = $visible;
             $this->sendMetadata();
         }
+    }
+
+    public function isStationary() : bool{
+        return $this->stationary;
+    }
+
+    /**
+     * Keeps the mob at its position while allowing rotation and player interaction.
+     */
+    public function setStationary(bool $stationary = true) : void{
+        if($this->stationary === $stationary){
+            return;
+        }
+
+        $this->stationary = $stationary;
+        $this->target = null;
+        parent::setMotion(new Vector3(0, 0, 0));
+
+        if($stationary){
+            $this->vehicle?->removeMobPassenger($this, true);
+        }
+
+        $engine = $this->world->getMobEngine();
+        $engine->update($this);
+        $engine->teleport($this);
+        $this->sendMetadata();
+    }
+
+    public function isLookingAtPlayers() : bool{
+        return $this->lookAtPlayers;
+    }
+
+    /**
+     * Lets a stationary mob turn toward the closest player within eight blocks.
+     */
+    public function setLookAtPlayers(bool $enabled = true) : void{
+        $this->lookAtPlayers = $enabled;
+        $this->world->getMobEngine()->update($this);
+    }
+
+    public function lookAt(Vector3 $point) : void{
+        $eyes = $this->getEyePosition();
+        [$dx, $dy, $dz] = [$point->x - $eyes->x, $point->y - $eyes->y, $point->z - $eyes->z];
+
+        if(!is_finite($dx) || !is_finite($dy) || !is_finite($dz) || ($dx == 0.0 && $dy == 0.0 && $dz == 0.0)){
+            return;
+        }
+
+        $yaw = $dx == 0.0 && $dz == 0.0 ? $this->yaw : rad2deg(atan2(-$dx, $dz));
+        $pitch = -rad2deg(atan2($dy, hypot($dx, $dz)));
+        $previousHeadYaw = $this->headYaw;
+        $this->headYaw = $yaw;
+
+        if(!$this->move($this->position, $yaw, $pitch) && $previousHeadYaw !== $yaw){
+            foreach($this->viewers as $viewer){
+                $viewer->getNetworkSession()->moveEntity($this);
+            }
+        }
+    }
+
+    public function isInvulnerable() : bool{
+        return $this->invulnerable;
+    }
+
+    public function setInvulnerable(bool $invulnerable = true) : void{
+        $this->invulnerable = $invulnerable;
     }
 
     public function getLeashHolder() : Player|LeashKnot|null{
@@ -390,7 +469,7 @@ abstract class Mob extends Living{
 
     public function createMetadata() : EntityMetadata{
         $metadata = new EntityMetadata();
-        $metadata->setFlag(EntityMetadata::FLAG_HAS_GRAVITY);
+        $metadata->setFlag(EntityMetadata::FLAG_HAS_GRAVITY, !$this->stationary);
         $metadata->setFlag(EntityMetadata::FLAG_HAS_COLLISION);
         $metadata->setFlag(EntityMetadata::FLAG_CAN_CLIMB);
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->isOnFire());
@@ -398,6 +477,12 @@ abstract class Mob extends Living{
         $metadata->setFlag(EntityMetadata::FLAG_BABY, $this->baby);
         $metadata->setFlag(EntityMetadata::FLAG_SHOW_NAME, $this->isNameTagVisible());
         $metadata->setString(EntityMetadata::KEY_NAME, $this->nameTag);
+
+        if($this->stationary){
+            $metadata->setFlag(EntityMetadata::FLAG_ALWAYS_SHOW_NAME, $this->isNameTagVisible());
+        }
+
+        $metadata->setByte(EntityMetadata::KEY_ALWAYS_SHOW_NAME_TAG, $this->stationary && $this->isNameTagVisible() ? 1 : 0);
         $metadata->setFlag(EntityMetadata::FLAG_LEASHED, $this->leashHolder !== null);
         $metadata->setLong(EntityMetadata::KEY_LEASH_HOLDER, $this->leashHolder?->getId() ?? -1);
         $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);
@@ -577,11 +662,17 @@ abstract class Mob extends Living{
             return;
         }
 
-        $this->position = new Vector3($x, $y, $z);
+        $this->state = $state;
+
+        if(!$this->stationary){
+            $this->position = new Vector3($x, $y, $z);
+        }elseif(!$this->lookAtPlayers){
+            return;
+        }
+
         $this->yaw = $yaw;
         $this->headYaw = $headYaw;
         $this->pitch = $pitch;
-        $this->state = $state;
 
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->moveEntity($this);
@@ -592,6 +683,10 @@ abstract class Mob extends Living{
      * @internal
      */
     public function onEngineEvent(int $kind, float $value, int $x, int $y, int $z, int $other) : void{
+        if($this->stationary){
+            return;
+        }
+
         if($kind === self::EVENT_TARGET){
             $target = $other === 0 ? null : $this->world->getEntity($other);
             $this->target = $target instanceof Living ? $target : null;
@@ -660,6 +755,10 @@ abstract class Mob extends Living{
     }
 
     public function setMotion(Vector3 $motion) : void{
+        if($this->stationary){
+            return;
+        }
+
         parent::setMotion($motion);
         $this->world->getMobEngine()->setMotion($this, $motion);
     }
@@ -879,6 +978,19 @@ abstract class Mob extends Living{
         $tag->setShort("Air", $this->air);
         $tag->setByte("IsBaby", $this->baby ? 1 : 0);
 
+        if($this->stationary){
+            $tag->setByte("Stationary", 1);
+            $tag->setFloat("Pitch", $this->pitch);
+        }
+
+        if($this->lookAtPlayers){
+            $tag->setByte("LookAtPlayers", 1);
+        }
+
+        if($this->invulnerable){
+            $tag->setByte("Invulnerable", 1);
+        }
+
         if($this->nameTag !== ""){
             $tag->setString("CustomName", $this->nameTag);
             $tag->setByte("ShowNameTag", $this->nameTagVisible ? 1 : 0);
@@ -912,6 +1024,10 @@ abstract class Mob extends Living{
         $this->fireTicks = $tag->getShort("Fire", 0);
         $this->air = $tag->getShort("Air", self::MAX_AIR);
         $this->baby = $tag->getByte("IsBaby", 0) === 1;
+        $this->stationary = $tag->getByte("Stationary", 0) === 1;
+        $this->lookAtPlayers = $tag->getByte("LookAtPlayers", 0) === 1;
+        $this->invulnerable = $tag->getByte("Invulnerable", 0) === 1;
+        $this->pitch = $tag->getFloat("Pitch", 0.0);
         $this->nameTag = $tag->getString("CustomName", "") ?? "";
         $this->nameTagVisible = $tag->getByte("ShowNameTag", 1) === 1;
 

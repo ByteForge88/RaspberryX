@@ -34,6 +34,10 @@ pub const JUMPER: u32 = 2048;
 pub const MONSTER: u32 = 4096;
 pub const FLYING: u32 = 8192;
 pub const LADDER_CLIMBER: u32 = 16384;
+pub const STATIONARY: u32 = 32768;
+pub const LOOK_AT_PLAYERS: u32 = 65536;
+
+const STATIONARY_LOOK_RANGE_SQUARED: f64 = 64.0;
 
 pub const ON_GROUND: u32 = 1;
 pub const IN_WATER: u32 = 2;
@@ -497,6 +501,35 @@ impl Mob {
             self.head_yaw = self.yaw + off.clamp(-75.0, 75.0);
         } else if off.abs() > 50.0 {
             self.yaw = turn(self.yaw, self.head_yaw, 10.0);
+        }
+    }
+
+    fn tick_stationary(&mut self, players: &[Player]) {
+        (self.mx, self.my, self.mz) = (0.0, 0.0, 0.0);
+        self.motion_changed = false;
+        self.nav.stop();
+
+        if self.has(LOOK_AT_PLAYERS) {
+            let nearest = players.iter()
+                .filter(|player| player.flags & PLAYER_SPECTATOR == 0)
+                .map(|player| (self.distance_sq(player.x, player.y, player.z), player))
+                .filter(|(distance, _)| *distance <= STATIONARY_LOOK_RANGE_SQUARED)
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+
+            if let Some((_, player)) = nearest {
+                self.look = Some([player.x, player.y + player.eye, player.z]);
+                self.turn_head(false);
+                self.yaw = self.head_yaw;
+            }
+        }
+    }
+
+    fn record_move(&mut self, moves: &mut Vec<u64>) {
+        let now = ([self.x, self.y, self.z], [self.yaw, self.head_yaw, self.pitch], self.state);
+
+        if self.sent != Some(now) {
+            self.sent = Some(now);
+            moves.push(self.id);
         }
     }
 
@@ -1108,6 +1141,13 @@ impl World {
             }
 
             mob.update_state(view);
+
+            if mob.has(STATIONARY) {
+                mob.tick_stationary(&self.players);
+                mob.record_move(&mut moves);
+                continue;
+            }
+
             if mob.nav.swimming && !mob.is(IN_WATER) {
                 mob.nav.stop();
             }
@@ -1214,12 +1254,7 @@ impl World {
                 }
             }
 
-            let now = ([mob.x, mob.y, mob.z], [mob.yaw, mob.head_yaw, mob.pitch], mob.state);
-
-            if mob.sent != Some(now) {
-                mob.sent = Some(now);
-                moves.push(mob.id);
-            }
+            mob.record_move(&mut moves);
         }
 
         for id in out_of_love {

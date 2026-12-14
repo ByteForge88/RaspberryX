@@ -328,7 +328,8 @@ abstract class Living extends Entity{
         $event = new EntityDamageEvent($this, $source);
         $event->call();
 
-        if($event->isCancelled() || $source->getAmount() <= 0){
+        if($event->isCancelled() || $source->getAmount() <= 0 ||
+            ($this instanceof Mob && $this->isInvulnerable() && !$source->bypassesGameMode())){
             return false;
         }
 

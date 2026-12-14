@@ -54,6 +54,7 @@ use raspberry\entity\object\Painting;
 use raspberry\entity\object\Cushion;
 
 use raspberry\event\block\BlockPlaceEvent;
+use raspberry\event\block\BlockPlacementEvent;
 use raspberry\event\block\SignChangeEvent;
 use raspberry\event\player\PlayerInteractEvent;
 
@@ -78,6 +79,7 @@ use raspberry\network\mcpe\protocol\types\inventory\UseItemData;
 
 use raspberry\world\Chunk;
 use raspberry\world\Difficulty;
+use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
 use function abs;
@@ -362,8 +364,19 @@ class BlockPlacer{
             return;
         }
 
-        if(!$player->getGameMode()->allowsBuilding() || !$this->place($x, $y, $z, $face, $data->clickY, $clicked, $blocks[0], $blocks[1], $held)){
+        if(!$player->getGameMode()->allowsBuilding()){
             $this->resend($x, $y, $z, $face, $lilyPad);
+            return;
+        }
+
+        $bed = $blocks[0] === BlockIds::BED;
+        $slot = $player->getInventory()->getHeldSlot();
+        $placement = new BlockPlacementEvent($player, $world->getBlockAt($x, $y, $z), $face, new Vector3($data->clickX, $data->clickY, $data->clickZ), $held);
+        $placement->call();
+
+        if($placement->isCancelled() || !$this->canContinuePlacement($world, $slot, $held) ||
+            !$this->place($x, $y, $z, $placement->getFace(), $data->clickY, $world->getBlock($x, $y, $z), $blocks[0], $blocks[1], $held, $placement)){
+            $this->resend($x, $y, $z, $face, $lilyPad, $bed);
             return;
         }
 
@@ -371,8 +384,8 @@ class BlockPlacer{
 
         $this->useUpHeld($held);
 
-        if($lilyPad){
-            $this->resend($x, $y, $z, $face, true);
+        if($lilyPad || $face !== $placement->getFace()){
+            $this->resend($x, $y, $z, $face, $lilyPad, $bed);
         }
     }
 
@@ -695,16 +708,18 @@ class BlockPlacer{
      * Places $blockName (or $wallBlockName on a wall) against the clicked block. False when it
      * cannot go there.
      */
-    private function place(int $x, int $y, int $z, int $face, float $clickY, BlockState $clicked, string $blockName, ?string $wallBlockName, Item $held) : bool{
+    private function place(int $x, int $y, int $z, int $face, float $clickY, BlockState $clicked, string $blockName, ?string $wallBlockName, Item $held, BlockPlacementEvent $placement) : bool{
         $world = $this->player->getWorld();
         $registry = $this->player->getNetworkSession()->getServer()->getBlockStateRegistry();
 
-        if($this->mergeSlab($x, $y, $z, $face, $clicked, $blockName)){
-            return true;
+        $merged = $this->mergeSlab($x, $y, $z, $face, $clicked, $blockName, $held, $placement);
+
+        if($merged !== null){
+            return $merged;
         }
 
         if($blockName === BlockIds::SCAFFOLDING){
-            return $this->placeScaffolding($x, $y, $z, $face, $clicked, $held);
+            return $this->placeScaffolding($x, $y, $z, $face, $clicked, $held, $placement);
         }
 
         //lily pads go next to the clicked face, including when the clicked block is water
@@ -761,7 +776,7 @@ class BlockPlacer{
             $state = BigDripleaf::getPlacedState($world, $x, $y, $z, $state);
         }
 
-        if($state === null || !$registry->isValid($state) || !$this->hasSupport($state, $x, $y, $z)){
+        if($state === null || !$registry->isValid($state)){
             return false;
         }
 
@@ -778,11 +793,6 @@ class BlockPlacer{
         }
 
         $replaced = $world->getBlock($x, $y, $z);
-
-        if(LiquidEngine::isWater($replaced) && ($blockName === BlockIds::REDSTONE_WIRE || $state->hasProperty(BlockProperties::CANDLES) ||
-            (!LiquidEngine::isWaterSource($replaced) && ($blockName === BlockIds::SEA_PICKLE || Coral::canWaterlog($blockName))))){
-            return false;
-        }
 
         if($blockName === BlockIds::SEA_PICKLE || Coral::isLivingFan($blockName)){
             $wet = LiquidEngine::isWaterSource($replaced) || LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z));
@@ -802,40 +812,102 @@ class BlockPlacer{
             $state = $state->withProperty(BlockProperties::EXTINGUISHED, true);
         }
 
-        $blocks = [[$x, $y, $z, $state]];
-
         if($state->hasProperty(BlockProperties::DOOR_HINGE_BIT)){
             //the hinge goes on the right when there is a door on the left
             [$lx, , $lz] = Facing::offset(Facing::rotateLeft($facing));
 
             if($this->getBlockOrAir($x + $lx, $y, $z + $lz)->hasProperty(BlockProperties::DOOR_HINGE_BIT)){
                 $state = $state->withProperty(BlockProperties::DOOR_HINGE_BIT, true);
-                $blocks = [[$x, $y, $z, $state]];
             }
         }
 
-        if($state->hasProperty(BlockProperties::DOOR_HINGE_BIT) || preg_match(self::TALL, $blockName) === 1){
+        return $this->commitPlacement($placement, $state, $x, $y, $z, $face, $held);
+    }
+
+    private function canContinuePlacement(World $world, int $slot, Item $item) : bool{
+        $player = $this->player;
+        $inventory = $player->getInventory();
+
+        return !$player->isDead() && $player->getGameMode()->allowsBuilding() && !$world->isClosed() &&
+            $world === $player->getWorld() && $inventory->getHeldSlot() === $slot && $inventory->getItemInHand()->equals($item);
+    }
+
+    /**
+     * @return list<array{int, int, int, BlockState}>|null
+     */
+    private function getPlacementBlocks(BlockState $state, int $x, int $y, int $z) : ?array{
+        $world = $this->player->getWorld();
+        $registry = $this->player->getNetworkSession()->getServer()->getBlockStateRegistry();
+        $name = $state->getName();
+
+        if($name === BlockIds::AIR || !$registry->isValid($state) || !$this->isLoaded($x, $y, $z)){
+            return null;
+        }
+
+        $blocks = [[$x, $y, $z, $state]];
+
+        if($state->hasProperty(BlockProperties::DOOR_HINGE_BIT) || preg_match(self::TALL, $name) === 1){
+            if($state->getProperty(BlockProperties::UPPER_BLOCK_BIT)){
+                return null;
+            }
+
             $blocks[] = [$x, $y + 1, $z, $state->withProperty(BlockProperties::UPPER_BLOCK_BIT, true)];
         }elseif($state->hasProperty(BlockProperties::HEAD_PIECE_BIT)){
-            [$fx, , $fz] = Facing::offset($facing);
+            if($state->getProperty(BlockProperties::HEAD_PIECE_BIT)){
+                return null;
+            }
+
+            [$fx, , $fz] = Facing::offset(Facing::fromLegacyDirection($state->getProperty(BlockProperties::DIRECTION)));
             $blocks[] = [$x + $fx, $y, $z + $fz, $state->withProperty(BlockProperties::HEAD_PIECE_BIT, true)];
         }
 
         foreach($blocks as $i => [$bx, $by, $bz, $block]){
-            if($i > 0 && (!$this->isLoaded($bx, $by, $bz) || !$this->isReplaceable($world->getBlock($bx, $by, $bz)) || !$this->hasSupport($block, $bx, $by, $bz))){
-                return false;
+            if(!$this->isLoaded($bx, $by, $bz) || !$this->hasSupport($block, $bx, $by, $bz) || $this->isInsidePlayer($block, $bx, $by, $bz)){
+                return null;
             }
 
-            if($this->isInsidePlayer($block, $bx, $by, $bz)){
-                return false;
+            $replaced = $world->getBlock($bx, $by, $bz);
+
+            if($i > 0 && !$this->isReplaceable($replaced)){
+                return null;
+            }
+
+            if(LiquidEngine::isWater($replaced) && ($name === BlockIds::REDSTONE_WIRE || $block->hasProperty(BlockProperties::CANDLES) ||
+                (!LiquidEngine::isWaterSource($replaced) && ($name === BlockIds::SEA_PICKLE || Coral::canWaterlog($name))))){
+                return null;
             }
         }
 
-        $event = new BlockPlaceEvent($this->player, $state, new Vector3($x, $y, $z), $held);
-        $event->call();
+        return $blocks;
+    }
 
-        if($event->isCancelled()){
+    private function commitPlacement(BlockPlacementEvent $placement, BlockState $state, int $x, int $y, int $z, int $face, Item $held) : bool{
+        $world = $this->player->getWorld();
+        $blocks = $this->getPlacementBlocks($state, $x, $y, $z);
+
+        if($blocks === null){
             return false;
+        }
+
+        $originalPart = $blocks[1] ?? null;
+
+        if(BlockPlaceEvent::hasHandlers()){
+            $slot = $this->player->getInventory()->getHeldSlot();
+            $before = $world->getBlock($x, $y, $z);
+            $event = new BlockPlaceEvent($this->player, $state, new Vector3($x, $y, $z), $held, $placement->getClickedBlock(), $face);
+            $event->call();
+
+            if($event->isCancelled() || !$this->canContinuePlacement($world, $slot, $held) || !$this->isLoaded($x, $y, $z) ||
+                !$before->equals($world->getBlock($x, $y, $z))){
+                return false;
+            }
+
+            $state = $event->getBlock();
+            $blocks = $this->getPlacementBlocks($state, $x, $y, $z);
+
+            if($blocks === null){
+                return false;
+            }
         }
 
         foreach($blocks as [$bx, $by, $bz, $block]){
@@ -849,6 +921,11 @@ class BlockPlacer{
                 $entity->onPlace($held, $this->player, $face);
                 $world->addBlockEntity($entity);
             }
+        }
+
+        if($originalPart !== null && ($originalPart[0] !== ($blocks[1][0] ?? null) || $originalPart[1] !== ($blocks[1][1] ?? null) ||
+            $originalPart[2] !== ($blocks[1][2] ?? null))){
+            $this->resendBlock($originalPart[0], $originalPart[1], $originalPart[2]);
         }
 
         $entity = $world->getBlockEntity($x, $y, $z);
@@ -873,7 +950,7 @@ class BlockPlacer{
     /**
      * Clicking the bottom of scaffolding, or where scaffolding already is, builds the column up.
      */
-    private function placeScaffolding(int $x, int $y, int $z, int $face, BlockState $clicked, Item $held) : bool{
+    private function placeScaffolding(int $x, int $y, int $z, int $face, BlockState $clicked, Item $held, BlockPlacementEvent $placement) : bool{
         $world = $this->player->getWorld();
         $target = Scaffolding::getPlacement($world, $x, $y, $z, $face, $this->isReplaceable($clicked));
 
@@ -891,19 +968,9 @@ class BlockPlacer{
 
         $state = Scaffolding::getPlacedState($world, $x, $y, $z);
 
-        if($state === null){
+        if($state === null || !$this->commitPlacement($placement, $state, $x, $y, $z, $face, $held)){
             return false;
         }
-
-        $event = new BlockPlaceEvent($this->player, $state, new Vector3($x, $y, $z), $held);
-        $event->call();
-
-        if($event->isCancelled()){
-            return false;
-        }
-
-        $world->setBlock($x, $y, $z, $state);
-        $this->playSound(LevelSoundEvent::PLACE, $x, $y, $z, $state);
 
         //the client may have put its piece where the click was, not on top of the column
         $this->resend($clickedX, $clickedY, $clickedZ, $face);
@@ -1266,9 +1333,9 @@ class BlockPlacer{
     /**
      * A slab put on a slab of the same kind makes a double slab.
      */
-    private function mergeSlab(int $x, int $y, int $z, int $face, BlockState $clicked, string $blockName) : bool{
+    private function mergeSlab(int $x, int $y, int $z, int $face, BlockState $clicked, string $blockName, Item $held, BlockPlacementEvent $placement) : ?bool{
         if(!$clicked->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) || !str_ends_with($blockName, "_slab") || BlockCollision::isDoubleSlab($blockName)){
-            return false;
+            return null;
         }
 
         $world = $this->player->getWorld();
@@ -1278,7 +1345,7 @@ class BlockPlacer{
             str_replace("_slab", "_double_slab", $blockName);
 
         if(!$registry->isRegistered($double)){
-            return false;
+            return null;
         }
 
         $half = $clicked->getName() === $blockName ? $clicked->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) : null;
@@ -1289,7 +1356,7 @@ class BlockPlacer{
             [$dx, $dy, $dz] = Facing::offset($face);
 
             if(!$this->isLoaded($x + $dx, $y + $dy, $z + $dz) || $world->getBlock($x + $dx, $y + $dy, $z + $dz)->getName() !== $blockName || $this->isReplaceable($clicked)){
-                return false;
+                return null;
             }
 
             $target = [$x + $dx, $y + $dy, $z + $dz];
@@ -1297,14 +1364,7 @@ class BlockPlacer{
 
         $state = $registry->getDefaultState($double);
 
-        if($this->isInsidePlayer($state, ...$target)){
-            return false;
-        }
-
-        $world->setBlock($target[0], $target[1], $target[2], $state);
-        $this->playSound(LevelSoundEvent::PLACE, $target[0], $target[1], $target[2], $state);
-
-        return true;
+        return $this->commitPlacement($placement, $state, $target[0], $target[1], $target[2], $face, $held);
     }
 
     /**
@@ -1387,9 +1447,7 @@ class BlockPlacer{
     /**
      * Undoes what the client predicted: the blocks around the click and the held item.
      */
-    private function resend(int $x, int $y, int $z, int $face, bool $lilyPad = false) : void{
-        $session = $this->player->getNetworkSession();
-        $world = $this->player->getWorld();
+    private function resend(int $x, int $y, int $z, int $face, bool $lilyPad = false, bool $bed = false) : void{
         [$dx, $dy, $dz] = Facing::offset($face);
         $positions = [[$x, $y, $z], [$x + $dx, $y + $dy, $z + $dz], [$x + $dx, $y + $dy + 1, $z + $dz]];
 
@@ -1397,16 +1455,28 @@ class BlockPlacer{
             $positions[] = [$x + $dx, $y + $dy - 1, $z + $dz];
         }
 
-        foreach($positions as [$bx, $by, $bz]){
-            if(!$this->isLoaded($bx, $by, $bz)){
-                continue;
-            }
-
-            $session->sendBlock($bx, $by, $bz, $world->getBlock($bx, $by, $bz));
-            $session->sendBlockLayer($bx, $by, $bz, $world->getSecondaryBlock($bx, $by, $bz), 1);
+        if($bed){
+            [$fx, , $fz] = Facing::offset(Facing::fromYaw($this->player->getYaw()));
+            $positions[] = [$x + $fx, $y, $z + $fz];
+            $positions[] = [$x + $dx + $fx, $y + $dy, $z + $dz + $fz];
         }
 
-        $session->resendHeldItem();
+        foreach($positions as [$bx, $by, $bz]){
+            $this->resendBlock($bx, $by, $bz);
+        }
+
+        $this->player->getNetworkSession()->resendHeldItem();
+    }
+
+    private function resendBlock(int $x, int $y, int $z) : void{
+        if(!$this->isLoaded($x, $y, $z)){
+            return;
+        }
+
+        $session = $this->player->getNetworkSession();
+        $world = $this->player->getWorld();
+        $session->sendBlock($x, $y, $z, $world->getBlock($x, $y, $z));
+        $session->sendBlockLayer($x, $y, $z, $world->getSecondaryBlock($x, $y, $z), 1);
     }
 
     /**

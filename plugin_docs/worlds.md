@@ -20,6 +20,29 @@
 | Show a boss bar | `Player::getBossBar()` manages a title, progress, color and overlay for that viewer. |
 | Apply a stage of anvil wear | `raspberry\crafting\Anvil::damageBlock($world, $x, $y, $z)` returns the new block state, or `null` when no anvil could be changed. |
 
+## Placed blocks
+
+`World::getBlockAt($x, $y, $z)` returns a live `raspberry\block\Block` at integer coordinates. Use `getPosition()`, `getWorld()`, or `getSide(Facing::NORTH)` to work with its location and neighbors. `getState()` returns the current primary state, `getSecondaryState()` reads the waterlogging layer, and `getBlockEntity()` accesses data such as a chest's inventory.
+
+```php
+use raspberry\block\BlockIds;
+use raspberry\block\BlockProperties;
+use raspberry\math\Facing;
+
+$block = $world->getBlockAt($x, $y, $z);
+$block->setType(BlockIds::OAK_LOG)
+    ->setProperty(BlockProperties::PILLAR_AXIS, "x");
+$above = $block->getSide(Facing::UP)->getState();
+```
+
+Use `setState($state)` to apply several properties in a single edit. Build a validated state with `Server::getBlockStateRegistry()->get($id, $properties)`. A live block edit uses world updates and creates a default block entity where required. For structures with several parts, supply each part's state or let the player placement path build the parts.
+
+## Player block placement
+
+Register `BlockPlacementEvent` to read the item, clicked block, original face, and hit position relative to the clicked block. Use `setFace(Facing::UP)` to change which side RaspberryX plans against. The block's usual support and orientation rules still apply.
+
+Register `BlockPlaceEvent` to read the chosen position and effective face. `getTargetBlock()` reads the block currently at that position. `getBlock()` returns the proposed new state. Call `setBlock($state)` to replace it or `setBlockProperty($property, $value)` to change an individual property. RaspberryX validates the resulting state and checks support and collision before commit. It builds paired parts such as a bed's head from the updated state. Cancel either event to keep the held item and resync the client.
+
 ## GameTests
 
 Use `Server::getGameTests()->register($plugin, $name, $test)` to register a test that an operator can request from a GameTest client. The callback receives the requesting `Player`, a `GameTestRequestPacket`, and the repetition number starting at 1. Return `null` for success or a string that describes the failure. Read the origin, rotation and row settings from the request when laying out the test.
