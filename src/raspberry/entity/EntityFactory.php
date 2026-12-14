@@ -73,7 +73,6 @@ class EntityFactory{
             EntityIds::PIG => fn(World $world, Vector3 $position, float $yaw) : Mob => new Pig($world, $position, $yaw),
             EntityIds::SHEEP => fn(World $world, Vector3 $position, float $yaw) : Mob => new Sheep($world, $position, $yaw),
             EntityIds::SNOW_GOLEM => fn(World $world, Vector3 $position, float $yaw) : Mob => new SnowGolem($world, $position, $yaw),
-            EntityIds::VILLAGER_V2 => fn(World $world, Vector3 $position, float $yaw) : Mob => new Villager($world, $position, $yaw),
             EntityIds::ZOMBIE => fn(World $world, Vector3 $position, float $yaw) : Mob => new Zombie($world, $position, $yaw),
             EntityIds::HUSK => fn(World $world, Vector3 $position, float $yaw) : Mob => new Husk($world, $position, $yaw),
             EntityIds::DROWNED => fn(World $world, Vector3 $position, float $yaw) : Mob => new Drowned($world, $position, $yaw),
