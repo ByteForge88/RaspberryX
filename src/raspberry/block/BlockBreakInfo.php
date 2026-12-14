@@ -60,6 +60,14 @@ class BlockBreakInfo{
         return self::$blocks[$name] ?? new self(0.0, null, null, []);
     }
 
+    /**
+     * @internal
+     */
+    public static function register(string $name, self $info) : void{
+        self::$blocks ??= self::load(dirname(__DIR__, 3) . "/resources/vanilla/block_breaking.json");
+        self::$blocks[$name] = $info;
+    }
+
     public function getHardness() : float{
         return $this->hardness;
     }

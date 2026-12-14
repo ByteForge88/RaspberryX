@@ -311,6 +311,7 @@ use raspberry\player\PlayerDataStorage;
 use raspberry\plugin\PluginLoadOrder;
 use raspberry\plugin\PluginManager;
 use raspberry\plugin\PluginCommand;
+use raspberry\plugin\content\CustomContent;
 
 use raspberry\crafting\CraftingManager;
 use raspberry\inventory\CreativeInventory;
@@ -460,6 +461,8 @@ class Server{
 
     private ResourcePackRegistry $resourcePacks;
 
+    private CustomContent $customContent;
+
     private ?Lodestones $lodestones = null;
 
     private ?MapManager $mapManager = null;
@@ -593,9 +596,17 @@ class Server{
         $this->registerCommands();
 
         $this->resourcePacks = new ResourcePackRegistry;
+        $this->customContent = new CustomContent($this);
         $this->pluginManager = new PluginManager($this, Path::join($this->dataPath, "plugin_data"));
         $this->pluginManager->loadPlugins(Path::join($this->dataPath, "plugins"));
         $this->pluginManager->enablePlugins(PluginLoadOrder::STARTUP);
+        $this->customContent->closeRegistration();
+
+        $customItems = $this->customContent->getCreativeItems();
+
+        if($customItems !== []){
+            $this->creativeContent = $this->itemTranslator->buildCreativeContent(new CreativeInventory(), $this->creativeItems, $customItems);
+        }
     }
 
     public function getPermissionManager() : PermissionManager{
@@ -684,6 +695,10 @@ class Server{
     public function getPluginCommand(string $name) : ?PluginCommand{
         $command = $this->commandMap->getCommand($name);
         return $command instanceof PluginCommand ? $command : null;
+    }
+
+    public function getCustomContent() : CustomContent{
+        return $this->customContent;
     }
 
     public function getResourcePacks() : ResourcePackRegistry{

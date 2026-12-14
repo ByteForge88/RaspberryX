@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\item;
 
+use function array_keys;
 use function in_array;
 use function preg_match;
 use function str_ends_with;
@@ -115,6 +116,9 @@ class ItemProperties{
         ItemIds::WHITE_CUSHION => true
     ];
 
+    /** @var array<string, array{string, int}> */
+    private static array $custom = [];
+
     private function __construct(){
     }
 
@@ -128,7 +132,27 @@ class ItemProperties{
         };
     }
 
+    /**
+     * @internal
+     */
+    public static function register(string $id, string $name, int $stackSize) : void{
+        self::$custom[$id] = [$name, $stackSize];
+    }
+
+    /** @return list<string> */
+    public static function getCustomIds() : array{
+        return array_keys(self::$custom);
+    }
+
+    public static function getCustomName(string $id) : ?string{
+        return self::$custom[$id][0] ?? null;
+    }
+
     public static function getMaxStackSize(string $name) : int{
+        if(isset(self::$custom[$name])){
+            return self::$custom[$name][1];
+        }
+
         if(self::getMaxDurability($name) > 0 || isset(self::UNSTACKABLE[$name]) || self::isUnstackableFamily($name)){
             return 1;
         }

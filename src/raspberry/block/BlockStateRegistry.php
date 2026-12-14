@@ -57,6 +57,20 @@ class BlockStateRegistry{
         }
     }
 
+    /**
+     * Registers a block with one state.
+     */
+    public function registerBlock(BlockState $state) : void{
+        $name = $state->getName();
+
+        if($this->isRegistered($name) || $state->getProperties() !== []){
+            throw new InvalidArgumentException("Cannot register single-state block {$name}");
+        }
+
+        $this->blocks[$name] = [];
+        $this->defaults[$name] = $state;
+    }
+
     public function getVersion() : string{
         return $this->version;
     }

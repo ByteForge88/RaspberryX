@@ -71,12 +71,18 @@ class ItemTranslator{
 
     /**
      * @param list<Item>|null $items
+     * @param list<Item> $customItems
      */
-    public function buildCreativeContent(CreativeInventory $creative, ?array &$items = null) : CreativeContentPacket{
+    public function buildCreativeContent(CreativeInventory $creative, ?array &$items = null, array $customItems = []) : CreativeContentPacket{
         $items = [];
         $packet = new CreativeContentPacket();
+        $groups = $creative->getGroups();
 
-        foreach($creative->getGroups() as [$category, $name, $icon, $groupItems]){
+        if($customItems !== []){
+            $groups[] = [CreativeInventory::CATEGORY_ITEMS, "", null, $customItems];
+        }
+
+        foreach($groups as [$category, $name, $icon, $groupItems]){
             $index = null;
 
             foreach($groupItems as $item){

@@ -11,6 +11,7 @@ Start with [Getting started](getting-started.md) for a working example. Use the 
 | [Server and worlds](worlds.md) | Server APIs, block placement, world settings, structures, command blocks, maps, and GameTests |
 | [Client interface](client-ui.md) | Forms, scoreboards, boss bars, debug drawings, locator bar, and NPC dialogue |
 | [Items and inventories](inventory.md) | Custom items, mount equipment, merchant offers, armor, virtual containers, item picking, and books |
+| [Custom content](custom-content.md) | Plugin resource packs, registered items and blocks, and custom mob factories |
 | [Players and entities](players.md) | Lobby mobs, skins, entity properties, client settings, movement, achievements, and emotes |
 | [Networking](networking.md) | Resource packs, chunk delivery, diagnostics, matchmaking, playback, and script messages |
 

@@ -37,8 +37,7 @@ class ItemNames{
      */
     public static function get(string $id) : string{
         self::$names ??= self::load(dirname(__DIR__, 3) . "/resources/vanilla/item_names.json");
-
-        return self::$names[$id] ?? self::fromId($id);
+        return ItemProperties::getCustomName($id) ?? self::$names[$id] ?? self::fromId($id);
     }
 
     public static function fromId(string $id) : string{

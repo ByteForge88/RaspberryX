@@ -3206,7 +3206,7 @@ class NetworkSession{
         $startGame->lightningLevel = $world->getDimension()->hasWeather() ? $world->getWeather()->getThunderLevel() : 0.0;
         $startGame->serverChunkTickRadius = $this->server->getTickDistance();
         $startGame->playerPermissions = $this->player->getBedrockPermissionLevel()->value;
-        $startGame->blockDefinitions = BlockDefinitions::get();
+        $startGame->blockDefinitions = [...BlockDefinitions::get(), ...$this->server->getCustomContent()->getBlockDefinitions()];
 
         $this->dimension = $world->getDimension();
 

@@ -7,6 +7,7 @@ namespace raspberry\command;
 use raspberry\entity\effect\Effect;
 
 use raspberry\item\ItemIds;
+use raspberry\item\ItemProperties;
 
 use ReflectionClass;
 use InvalidArgumentException;
@@ -71,13 +72,17 @@ class CommandEnum{
             }
         }
 
-        return new self("Item", $values);
+        return new self("Item", [...$values, ...ItemProperties::getCustomIds()]);
     }
 
     /**
      * "minecraft:diamond" for "diamond" or "minecraft:diamond", or null when there is no such item.
      */
     public static function toItemId(string $name) : ?string{
+        if(ItemProperties::getCustomName($name) !== null){
+            return $name;
+        }
+
         $id = str_starts_with($name, "minecraft:") ? $name : "minecraft:" . $name;
 
         return isset(self::getItemIds()[$id]) && $id !== ItemIds::AIR ? $id : null;

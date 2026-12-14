@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace raspberry\network\mcpe\convert;
 
 use raspberry\nbt\NbtSerializer;
+use raspberry\nbt\tag\CompoundTag;
 
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\serializer\NetworkNbtWriter;
 
+use InvalidArgumentException;
 use RuntimeException;
 use UnexpectedValueException;
 
 use function base64_decode;
 use function dirname;
 use function file_get_contents;
+use function in_array;
 use function is_array;
 use function is_bool;
 use function is_int;
@@ -24,6 +27,8 @@ use function json_decode;
 class ItemTypeDictionary{
 
     private string $version;
+
+    private int $nextCustomId = 10000;
 
     /** @var array<string, int> */
     private array $items = [];
@@ -86,6 +91,31 @@ class ItemTypeDictionary{
         }
 
         return $entries;
+    }
+
+    /**
+     * Registers a component-based item and allocates an unused signed-short network ID.
+     */
+    public function register(string $name, CompoundTag $components) : void{
+        if(isset($this->items[$name])){
+            throw new InvalidArgumentException("Item {$name} is already registered");
+        }
+
+        $id = $this->nextCustomId;
+
+        while(in_array($id, $this->items, true)){
+            ++$id;
+        }
+
+        if($id > 32767){
+            throw new RuntimeException("No custom item network IDs remain");
+        }
+
+        $tag = new CompoundTag()->setString("name", $name)->setInt("id", $id)->setTag("components", $components);
+        $nbt = NbtSerializer::network()->write($tag);
+        $this->items[$name] = $id;
+        $this->components[$name] = [true, ItemRegistryPacket::VERSION_DATA_DRIVEN, $nbt];
+        $this->nextCustomId = $id + 1;
     }
 
     private function loadComponents(string $path) : void{
