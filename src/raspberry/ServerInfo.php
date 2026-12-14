@@ -21,7 +21,8 @@ class ServerInfo{
 
     public static function isDevelopmentBuild() : bool{
         if(self::IS_DEVELOPMENT){
-            Server::getInstance()->getLogger()->warning("This is a development build, bugs may be present so please refer to a stable release.");
+            $server = Server::getInstance();
+            $server->getLogger()->warning($server->getLanguage()->translate("server.build.development"));
             return true;
         }
 

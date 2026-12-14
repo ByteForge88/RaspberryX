@@ -330,6 +330,7 @@ use raspberry\lang\Translation;
 use raspberry\utils\Config;
 use raspberry\utils\Logger;
 use raspberry\utils\TextFormat;
+use raspberry\utils\UpdateChecker;
 
 use raspberry\block\BlockStateRegistry;
 use raspberry\block\Lodestones;
@@ -414,6 +415,8 @@ class Server{
     private int $autoSaveTicks = 0;
 
     private bool $autoSaveEnabled = true;
+
+    private ?UpdateChecker $updateChecker = null;
 
     private bool $running = false;
     private int $currentTick = 0;
@@ -1107,6 +1110,12 @@ class Server{
         $event = new PlayerJoinEvent($player, new Translation("multiplayer.player.joined", [$player->getName()]));
         $event->call();
         $this->broadcastEventMessage($event->getJoinMessage(), TextFormat::YELLOW);
+
+        if(ServerInfo::IS_DEVELOPMENT){
+            $player->sendMessage(TextFormat::YELLOW . $this->language->translate("server.build.development"));
+        }else{
+            $this->updateChecker?->notifyPlayer($player);
+        }
     }
 
     public function onPlayerQuit(Player $player, string $reason = "") : void{
@@ -1793,8 +1802,8 @@ class Server{
 
             $this->logger->info($this->language->translate("server.software", ["name" => ServerInfo::NAME, "version" => ServerInfo::VERSION]));
             $this->logger->info($this->language->translate("server.license", ["name" => ServerInfo::NAME, "license" => ServerInfo::LICENSE]));
-            ServerInfo::isDevelopmentBuild();
             $this->logger->info($this->language->translate("server.done", ["time" => sprintf("%.3f", (hrtime(true) - $this->startTime) / 1e9)]));
+            ServerInfo::isDevelopmentBuild();
 
             $this->consoleReader = new ConsoleReader($this->logger, function(string $line) : void{
                 $event = new ServerCommandEvent($this->consoleSender, $line);
@@ -1972,10 +1981,17 @@ class Server{
         );
 
         try{
+            if(!ServerInfo::IS_DEVELOPMENT){
+                $this->updateChecker = new UpdateChecker($this);
+                $this->updateChecker->check();
+            }
+
             $loop->run();
         }finally{
             $loop->cancelTimer($networkTimer);
             $loop->cancelTimer($tickTimer);
+            $this->updateChecker?->cancel();
+            $this->updateChecker = null;
         }
 
         if($failure !== null){
