@@ -121,9 +121,9 @@ class UpdateChecker{
                 continue;
             }
 
-            $version = strtolower($matches[1]);
+            $version = $matches[1];
 
-            if(version_compare($version, $latestVersion, ">")){
+            if(version_compare(strtolower($version), strtolower($latestVersion), ">")){
                 $latestVersion = $version;
                 $latestTag = $tag;
             }

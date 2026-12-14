@@ -405,6 +405,10 @@ abstract class Command{
         return Server::getInstance()->getLanguage()->translate($key, $params);
     }
 
+    protected function setOperatorAnnouncement(string $consoleMessage, string $operatorMessage) : void{
+        $this->getFeedback()->setOperatorAnnouncement($consoleMessage, $operatorMessage);
+    }
+
     private function getFeedback() : CommandFeedback{
         return $this->feedback ?? throw new LogicException("/{$this->getName()} can only give feedback while it runs");
     }

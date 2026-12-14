@@ -39,7 +39,20 @@ class GamemodeCommand extends CommandBuilder{
         $name = new Translation("createWorldScreen.gameMode." . $mode->getName());
 
         foreach($this->filterPermittedTargets($sender, $this->targetsOrSelf($sender, $args, "player")) as $player){
+            if($player->getGameMode() === $mode){
+                $this->failure($this->text("command.gamemode.already", [
+                    "target" => $player->getName(),
+                    "mode" => $this->text($mode->getTranslationKey())
+                ]));
+                continue;
+            }
+
             $player->setGameMode($mode);
+
+            if($player->getGameMode() !== $mode){
+                $this->failure($this->text("command.gamemode.unchanged", ["target" => $player->getName()]));
+                continue;
+            }
 
             if($player === $sender){
                 $this->success(new Translation("commands.gamemode.success.self", [$name]));

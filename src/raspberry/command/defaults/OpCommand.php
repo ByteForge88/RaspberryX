@@ -7,6 +7,7 @@ namespace raspberry\command\defaults;
 use raspberry\command\CommandBuilder;
 use raspberry\command\CommandException;
 use raspberry\command\CommandSender;
+use raspberry\command\ConsoleCommandSender;
 use raspberry\command\ParameterBuilder;
 
 use raspberry\command\argument\StringArgument;
@@ -14,6 +15,8 @@ use raspberry\command\argument\StringArgument;
 use raspberry\player\AccessControl;
 
 use raspberry\Server;
+
+use raspberry\utils\TextFormat;
 
 class OpCommand extends CommandBuilder{
 
@@ -47,12 +50,18 @@ class OpCommand extends CommandBuilder{
 
         if($player !== null){
             $player->setOp(true);
-            $player->sendTranslation("%commands.op.message");
+            $player->sendTranslation(TextFormat::GRAY . "%commands.op.message");
             $name = $player->getName();
         }else{
             $operators->add($xuid, $name);
         }
 
-        $this->success($this->text("command.op.granted", ["target" => $name]));
+        $fromConsole = $sender instanceof ConsoleCommandSender;
+        $source = $fromConsole ? "CONSOLE" : $sender->getName();
+        $consoleMessage = "[" . $source . ": " . $this->text("command.op.granted", ["target" => $name]) . "]";
+        $message = $this->text("commands.op.success", [$name]);
+
+        $this->success($fromConsole ? $consoleMessage : $message);
+        $this->setOperatorAnnouncement($consoleMessage, TextFormat::GRAY . TextFormat::ITALIC . "[{$source}: {$message}]");
     }
 }

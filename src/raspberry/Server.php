@@ -718,6 +718,24 @@ class Server{
             $sender->sendCommandFeedback($feedback);
         }
 
+        $announcement = $feedback->getOperatorAnnouncement();
+
+        if($announcement !== null){
+            [$consoleMessage, $operatorMessage] = $announcement;
+
+            if(!$sender instanceof ConsoleCommandSender || !$sendFeedback){
+                $this->consoleSender->sendMessage($consoleMessage);
+            }
+
+            foreach($this->getInGamePlayers() as $player){
+                if($player !== $sender && $player->isOp()){
+                    $player->sendMessage($operatorMessage);
+                }
+            }
+
+            return $feedback;
+        }
+
         if($sender instanceof Player || $sender === $this->consoleSender){
             $label = CommandWords::split(ltrim(trim($commandLine), "/"))[0] ?? "";
 

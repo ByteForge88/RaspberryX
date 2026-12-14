@@ -16,6 +16,9 @@ class CommandFeedback{
 
     private int $successCount = 0;
 
+    /** @var array{string, string}|null */
+    private ?array $operatorAnnouncement = null;
+
     public function add(Translation|string $message, bool $success) : void{
         $this->messages[] = [$message, $success];
 
@@ -33,5 +36,14 @@ class CommandFeedback{
 
     public function getSuccessCount() : int{
         return $this->successCount;
+    }
+
+    public function setOperatorAnnouncement(string $consoleMessage, string $operatorMessage) : void{
+        $this->operatorAnnouncement = [$consoleMessage, $operatorMessage];
+    }
+
+    /** @return array{string, string}|null */
+    public function getOperatorAnnouncement() : ?array{
+        return $this->operatorAnnouncement;
     }
 }
