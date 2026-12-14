@@ -94,6 +94,9 @@ use raspberry\network\mcpe\protocol\LocatorBarPacket;
 use raspberry\network\mcpe\protocol\PlayerLocationPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\ShowProfilePacket;
+use raspberry\network\mcpe\protocol\ServerPresenceInfoPacket;
+use raspberry\network\mcpe\protocol\ServerStoreInfoPacket;
+use raspberry\network\mcpe\protocol\ShowStoreOfferPacket;
 use raspberry\network\mcpe\protocol\CameraInstructionPacket;
 use raspberry\network\mcpe\protocol\CameraPresetsPacket;
 use raspberry\network\mcpe\protocol\CameraAimAssistPacket;
@@ -1352,6 +1355,9 @@ class Server{
             PlayerLocationPacket::class,
             ShowCreditsPacket::class,
             ShowProfilePacket::class,
+            ServerPresenceInfoPacket::class,
+            ServerStoreInfoPacket::class,
+            ShowStoreOfferPacket::class,
             CameraInstructionPacket::class,
             CameraPresetsPacket::class,
             CameraAimAssistPacket::class,

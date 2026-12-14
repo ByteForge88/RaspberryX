@@ -677,6 +677,14 @@ Give each prompt a fresh opaque cookie of up to 2048 bytes and a destination nam
 
 Listen for `PlayerPartyDestinationResponseEvent` to read the original cookie, intent and destination name, and the client's answer through `isAccepted()`. A matching response is consumed once. Your plugin controls the queue and calls `Player::transfer()` when the destination is ready.
 
+## Server presence and Marketplace
+
+Call `Player::setRichPresence($presenceId)` after the player joins to send a configured Xbox rich presence ID of up to 50 bytes. Pass `null` to restore the client's default presence.
+
+On a partnered server, call `Player::setStoreEntryPoint($storeId, $storeName)` to set the store entry for this player. Pass `null` for the store ID to restore the default. Use `Player::showStoreOffer($offerId, $redirectType)` to ask the client to open a Marketplace offer, Dressing Room offer, or third-party server page. Pass a `raspberry\utils\UUID` and a `raspberry\network\mcpe\protocol\types\StoreOfferRedirectType`. Marketplace is the default redirect type.
+
+These methods return whether the packet was queued. The client and its configured services determine which presence IDs and store offers are available.
+
 ## Online music playback
 
 Listen for `raspberry\event\player\PlayerOnlineMusicRequestEvent` to handle a client's request for a named sound event. Read `getSoundEventName()` and call `setResponse(MusicPlaybackState::LOCAL)` if the sound is installed on the client. To use online content, call `setResponse(MusicPlaybackState::ONLINE, $track)` with an `OnlineMusicTrack` containing the shared metadata and playback JWTs issued by the audio service. RaspberryX returns `NOT_FOUND` when no listener supplies playback.

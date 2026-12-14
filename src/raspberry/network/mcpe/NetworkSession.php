@@ -975,6 +975,11 @@ class NetworkSession{
                 }
                 return;
 
+            case ProtocolPacketIds::SERVER_PRESENCE_INFO_PACKET:
+            case ProtocolPacketIds::SERVER_STORE_INFO_PACKET:
+            case ProtocolPacketIds::SHOW_STORE_OFFER_PACKET:
+                throw new UnexpectedValueException("Client sent a server-only presence or store packet");
+
             case ProtocolPacketIds::SERVERBOUND_MATCHMAKING_CANCEL_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
                     $this->decode($buffer, ServerboundMatchmakingCancelPacket::class);

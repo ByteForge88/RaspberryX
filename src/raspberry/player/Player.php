@@ -143,6 +143,10 @@ use raspberry\network\mcpe\protocol\ClientboundUpdateSoundDataPacket;
 use raspberry\network\mcpe\protocol\SetHudPacket;
 use raspberry\network\mcpe\protocol\ShowCreditsPacket;
 use raspberry\network\mcpe\protocol\ShowProfilePacket;
+use raspberry\network\mcpe\protocol\ServerPresenceInfoPacket;
+use raspberry\network\mcpe\protocol\ServerStoreInfoPacket;
+use raspberry\network\mcpe\protocol\ShowStoreOfferPacket;
+use raspberry\network\mcpe\protocol\types\StoreOfferRedirectType;
 use raspberry\network\mcpe\protocol\SetCommandsEnabledPacket;
 use raspberry\network\mcpe\protocol\ClientboundMatchmakingStatePacket;
 use raspberry\network\mcpe\protocol\SendPartyDestinationCookiePacket;
@@ -3626,6 +3630,33 @@ class Player extends Human implements CommandSender{
         }
 
         $this->session->sendDataPacket(new ShowProfilePacket($xuid));
+        return true;
+    }
+
+    public function setRichPresence(?string $richPresenceId) : bool{
+        if(!$this->isOnline() || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ServerPresenceInfoPacket($richPresenceId));
+        return true;
+    }
+
+    public function setStoreEntryPoint(?string $storeId, string $storeName = "") : bool{
+        if(!$this->isOnline() || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ServerStoreInfoPacket($storeId, $storeName));
+        return true;
+    }
+
+    public function showStoreOffer(UUID $offerId, StoreOfferRedirectType $redirectType = StoreOfferRedirectType::MARKETPLACE_OFFER) : bool{
+        if(!$this->isOnline() || $this->session->getState() !== NetworkSession::STATE_IN_GAME){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new ShowStoreOfferPacket($offerId, $redirectType));
         return true;
     }
 
