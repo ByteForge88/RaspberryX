@@ -15,6 +15,8 @@ use raspberry\network\encoding\BinaryReader;
 use raspberry\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\block\BlockIds;
+use raspberry\block\entity\CommandBlock;
+use raspberry\block\entity\CommandBlockMode;
 use raspberry\block\entity\StructureBlock;
 use raspberry\network\mcpe\protocol\ContainerClosePacket;
 use raspberry\network\mcpe\protocol\ServerboundCursorItemDragPacket;
@@ -55,6 +57,7 @@ use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
+use raspberry\network\mcpe\protocol\CommandBlockUpdatePacket;
 use raspberry\network\mcpe\protocol\StructureBlockUpdatePacket;
 use raspberry\network\mcpe\protocol\GameTestRequestPacket;
 use raspberry\network\mcpe\protocol\types\StructureTemplateRequestOperation;
@@ -202,6 +205,7 @@ use raspberry\item\Potion;
 use raspberry\lang\Translation;
 
 use raspberry\event\player\PlayerCommandEvent;
+use raspberry\event\player\PlayerCommandBlockUpdateEvent;
 use raspberry\event\player\PlayerStructureBlockUpdateEvent;
 use raspberry\event\player\PlayerStructureTemplateRequestEvent;
 use raspberry\event\player\PlayerCommandToggleRequestEvent;
@@ -1208,6 +1212,13 @@ class NetworkSession{
 
             case ProtocolPacketIds::GAME_TEST_RESULTS_PACKET:
                 throw new UnexpectedValueException("Client sent GameTestResultsPacket");
+
+            case ProtocolPacketIds::COMMAND_BLOCK_UPDATE_PACKET:
+                if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME &&
+                    $this->player?->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){
+                    $this->handleCommandBlockUpdate($this->player, $this->decode($buffer, CommandBlockUpdatePacket::class));
+                }
+                return;
 
             case ProtocolPacketIds::STRUCTURE_BLOCK_UPDATE_PACKET:
                 if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME &&
@@ -3199,6 +3210,50 @@ class NetworkSession{
 
         if($this->gameTestRun === null){
             $player->sendGameTestResult($request->name, "Unknown GameTest");
+        }
+    }
+
+    private function handleCommandBlockUpdate(Player $player, CommandBlockUpdatePacket $packet) : void{
+        $x = $packet->x;
+        $y = $packet->y;
+        $z = $packet->z;
+        $world = $player->getWorld();
+        $center = new Vector3($x + 0.5, $y + 0.5, $z + 0.5);
+        $reachSquared = BlockBreaker::CREATIVE_REACH ** 2;
+
+        if($packet->minecartRuntimeId !== null || !$packet->settings->isValid() || $player->isDead() ||
+            !$world->isChunkLoaded($x >> 4, $z >> 4) || $player->getEyePosition()->distanceSquared($center) > $reachSquared ||
+            CommandBlockMode::fromBlockName($world->getBlock($x, $y, $z)->getName()) === null){
+            return;
+        }
+
+        $current = $world->getBlockEntity($x, $y, $z);
+
+        if($current !== null && !$current instanceof CommandBlock){
+            return;
+        }
+
+        $event = new PlayerCommandBlockUpdateEvent($player, new Position($x, $y, $z, $world), $packet->settings);
+        $event->call();
+
+        if($this->state !== self::STATE_IN_GAME || $player->getWorld() !== $world || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+            return;
+        }
+
+        $block = $current ?? new CommandBlock($x, $y, $z);
+
+        if(!$event->isCancelled() && $player->isOp() && !$player->isDead() && $player->getGameMode() === GameMode::CREATIVE &&
+            $player->getEyePosition()->distanceSquared($center) <= $reachSquared && $world->getBlockEntity($x, $y, $z) === $current &&
+            $block->setSettings($world, $event->getSettings())){
+            return;
+        }
+
+        $state = $world->getBlock($x, $y, $z);
+        $this->sendBlock($x, $y, $z, $state);
+        $current = $world->getBlockEntity($x, $y, $z);
+
+        if($current instanceof CommandBlock){
+            $this->sendDataPacket(BlockActorDataPacket::create($x, $y, $z, $current->getSpawnData()));
         }
     }
 

@@ -40,6 +40,8 @@ use raspberry\block\entity\Campfire;
 use raspberry\block\entity\Spawner;
 use raspberry\block\entity\BlockEntity;
 use raspberry\block\entity\BlockEntityFactory;
+use raspberry\block\entity\CommandBlock;
+use raspberry\block\entity\CommandBlockMode;
 use raspberry\block\entity\StructureBlock;
 
 use raspberry\entity\Human;
@@ -440,6 +442,19 @@ class BlockPlacer{
             $world->setBlock($x, $y, $z, $cake);
             $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), new Item($candle));
             return $this->eatCake($x, $y, $z, $cake);
+        }
+
+        if(CommandBlockMode::fromBlockName($name) !== null && $this->player->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){
+            $world = $this->player->getWorld();
+
+            if($entity === null){
+                $entity = new CommandBlock($x, $y, $z);
+                $entity->setSettings($world, $entity->getSettings($world));
+            }elseif($entity instanceof CommandBlock){
+                $world->sendBlockEntity($entity);
+            }
+
+            return true;
         }
 
         if($name === BlockIds::STRUCTURE_BLOCK && $this->player->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){

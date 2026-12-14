@@ -418,6 +418,12 @@ Listen for `PlayerStructureBlockUpdateEvent` to inspect or cancel an edit. `getP
 
 Listen for `PlayerStructureTemplateRequestEvent` to supply a template with `setTemplate($template)` for a query or export, including an export from Save mode. Use `getRequest()` to read the name, position, settings, and operation. Pass `null` to reply that the template is unavailable.
 
+## Command block editor
+
+Creative operators can edit nearby impulse, repeating, and chain command blocks. The settings are saved with the chunk. Use `CommandBlock::getSettings($world)` to read them and `setSettings($world, $settings)` to update the block and sync viewers. `CommandBlockSettings` and `CommandBlockMode` are in `raspberry\block\entity`.
+
+Listen for `PlayerCommandBlockUpdateEvent` to inspect, replace, or cancel a proposed edit. Use `getPosition()` for the block and `getSettings()` or `setSettings($settings)` for the proposed settings. Command execution and command block minecart editing are pending.
+
 ## Actor identifiers and XP visuals
 
 Use `Server::getActorIdentifierRegistry()` to look up actor identifiers by name with `get($id)` or list them with `getAll()`. Plugins with matching resource packs can call `register(new ActorIdentifier($id, $runtimeId, $baseId))` before players join. Each identifier and type runtime ID must be unique. The registry is sent at join and describes actor types the client can recognize. The vanilla entries come from the BDS 1.26.70.3 join packet.
