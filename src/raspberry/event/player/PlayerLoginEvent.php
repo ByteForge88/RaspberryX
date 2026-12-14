@@ -18,9 +18,19 @@ class PlayerLoginEvent extends PlayerEvent implements Cancellable{
 
     private string $kickMessage;
 
+    private bool $movementRewindEnabled = false;
+
     public function __construct(Player $player, string $kickMessage){
         $this->player = $player;
         $this->kickMessage = $kickMessage;
+    }
+
+    public function isMovementRewindEnabled() : bool{
+        return $this->movementRewindEnabled;
+    }
+
+    public function setMovementRewindEnabled(bool $enabled) : void{
+        $this->movementRewindEnabled = $enabled;
     }
 
     public function getKickMessage() : string{

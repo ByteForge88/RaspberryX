@@ -2516,6 +2516,14 @@ class Player extends Human implements CommandSender{
         return $elytra->getId() === ItemIds::ELYTRA && $elytra->getDamage() < $elytra->getMaxDurability() - 1;
     }
 
+    public function isMovementRewindEnabled() : bool{
+        return $this->session->isMovementRewindEnabled();
+    }
+
+    public function sendMovementCorrection(?Vector3 $velocity = null) : bool{
+        return $this->session->sendMovementCorrection($velocity ?? Vector3::zero());
+    }
+
     public function sendMovementEffect(MovementEffectType $effect, int $duration) : void{
         if($duration < 0 || $duration > 0x7fffffff){
             throw new InvalidArgumentException("Movement effect duration is outside the range for ticks");

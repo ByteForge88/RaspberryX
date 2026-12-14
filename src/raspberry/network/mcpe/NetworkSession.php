@@ -124,6 +124,7 @@ use raspberry\network\mcpe\protocol\ServerboundDataStorePacket;
 use raspberry\network\mcpe\protocol\ServerSettingsRequestPacket;
 use raspberry\network\mcpe\protocol\DeathInfoPacket;
 use raspberry\network\mcpe\protocol\MovePlayerPacket;
+use raspberry\network\mcpe\protocol\CorrectPlayerMovePredictionPacket;
 use raspberry\network\mcpe\protocol\RespawnPacket;
 use raspberry\network\mcpe\protocol\SetSpawnPositionPacket;
 use raspberry\network\mcpe\protocol\SetDefaultGameTypePacket;
@@ -301,6 +302,8 @@ class NetworkSession{
     /** how long to wait for a client to arrive after a teleport before sending it again (5 seconds) */
     private const int TELEPORT_RESEND_TICKS = 100;
 
+    private const int MOVEMENT_REWIND_HISTORY_TICKS = 40;
+
     /** chunks being encoded for this client at once */
     private const int CHUNKS_IN_FLIGHT = 16;
 
@@ -419,6 +422,8 @@ class NetworkSession{
 
     private int $lastInputTick = 0;
 
+    private bool $movementRewindEnabled = false;
+
     private ?float $lastMovementSpeed = null;
 
     private int $lastOffhandSwapTick = -1;
@@ -455,6 +460,23 @@ class NetworkSession{
 
     public function getLastInputTick() : int{
         return $this->lastInputTick;
+    }
+
+    public function isMovementRewindEnabled() : bool{
+        return $this->movementRewindEnabled;
+    }
+
+    public function sendMovementCorrection(Vector3 $velocity) : bool{
+        $player = $this->player;
+
+        if(!$this->movementRewindEnabled || $this->state !== self::STATE_IN_GAME || $this->lastInputTick <= 0 ||
+            $player === null || !$player->isOnline() || $player->isDead() || $player->isSleeping() || $player->getVehicle() !== null ||
+            $this->pendingTeleport !== null || $this->isChangingDimension()){
+            return false;
+        }
+
+        $this->sendDataPacket(new CorrectPlayerMovePredictionPacket($player->getEyePosition(), $velocity, $player->isOnGround(), $this->lastInputTick));
+        return true;
     }
 
     public function isGliding() : bool{
@@ -633,6 +655,9 @@ class NetworkSession{
         }
 
         switch($packetId){
+            case ProtocolPacketIds::CORRECT_PLAYER_MOVE_PREDICTION_PACKET:
+                throw new UnexpectedValueException("Client sent CorrectPlayerMovePredictionPacket");
+
             case ProtocolPacketIds::NETWORK_STACK_LATENCY_PACKET:
                 if($this->state === self::STATE_IN_GAME && $reliable && $fromPrimaryClient){
                     $this->handleLatencyResponse($this->decode($buffer, NetworkStackLatencyPacket::class));
@@ -3102,6 +3127,8 @@ class NetworkSession{
         $startGame->texturePacksRequired = $this->resourcePacksRequired;
         $startGame->serverAuthoritativeInventory = true;
         $startGame->serverAuthoritativeBlockBreaking = true;
+        $this->movementRewindEnabled = $event->isMovementRewindEnabled();
+        $startGame->movementRewindHistorySize = $this->movementRewindEnabled ? self::MOVEMENT_REWIND_HISTORY_TICKS : 0;
         $startGame->gameRules = $world->getGameRules()->getAll();
         $startGame->yaw = $yaw;
         $startGame->pitch = $pitch;
@@ -3320,7 +3347,11 @@ class NetworkSession{
             $event->call();
 
             if($event->isCancelled()){
-                $player->teleport($from);
+                if($player->getPosition()->equals($from) && $this->sendMovementCorrection(Vector3::zero())){
+                    $player->getMovementCheck()->reset(0);
+                }else{
+                    $player->teleport($from);
+                }
                 return;
             }
 

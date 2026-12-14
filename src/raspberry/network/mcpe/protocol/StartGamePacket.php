@@ -92,6 +92,8 @@ class StartGamePacket implements Packet{
     public bool $serverAuthoritativeInventory = false;
     public bool $serverAuthoritativeBlockBreaking = false;
 
+    public int $movementRewindHistorySize = 0;
+
     /** clients compute block network IDs as hashes, so no block palette must be shared */
     public bool $useBlockNetworkIdHashes = true;
 
@@ -175,7 +177,7 @@ class StartGamePacket implements Packet{
         $writer->writeString($this->worldName);
         $writer->writeString(""); //template content identity
         $writer->writeBool(false); //trial
-        $writer->writeVarInt(0); //movement rewind history size
+        $writer->writeVarInt($this->movementRewindHistorySize);
         $writer->writeBool($this->serverAuthoritativeBlockBreaking);
         $writer->writeLong($this->time);
         $writer->writeVarInt(0); //enchantment seed

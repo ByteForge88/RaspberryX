@@ -626,6 +626,12 @@ Use `$entity->moveWithInterpolation($position, $yaw, $pitch, $ticks)` to move a 
 
 Use `$player->setMovementDebugEnabled(true)` to send the server's position to that player after each accepted movement update on foot. This is a session setting for clients with movement debug rendering. Pass `false` to stop sending the updates.
 
+## Movement rewind
+
+Call `$event->setMovementRewindEnabled(true)` from `PlayerLoginEvent` to request a 40-tick input history for that session. Read the negotiated setting with `Player::isMovementRewindEnabled()`. An opted-in player's cancelled `PlayerMoveEvent` uses a correction at the current input tick when the player stays on foot and in the same position. Ordinary movement checks and actual teleports continue to use the teleport path.
+
+Call `Player::sendMovementCorrection($velocity)` to send the player's current server position and a corrected velocity to the client. Omit the velocity to send zero. The method returns whether a correction was queued. It needs a joined player with rewind enabled, a client input tick, and no pending teleport, mount or dimension transition.
+
 ## Client diagnostics
 
 Listen for `raspberry\event\player\PlayerClientDiagnosticsEvent` to read measurements sent by a player who enables **Creator > Enable Client Diagnostics**. Use `$event->getReport()->averages["framesPerSecond"]` for FPS. The report also includes frame and tick timings, memory counters, and profiler data.
