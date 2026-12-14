@@ -132,6 +132,7 @@ use raspberry\network\mcpe\protocol\PlayerFogPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\SpawnExperienceOrbPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataResponsePacket;
+use raspberry\network\mcpe\protocol\GameTestResultsPacket;
 use raspberry\network\mcpe\protocol\types\StructureTemplateResponseType;
 use raspberry\network\mcpe\protocol\ClientboundOnlineMusicPlaybackResponsePacket;
 use raspberry\network\mcpe\protocol\ClientboundMusicPlaybackFailurePacket;
@@ -3856,6 +3857,15 @@ class Player extends Human implements CommandSender{
         $packet = StopSoundPacket::create($sound ?? "");
         $packet->stopAll = $sound === null;
         $this->session->sendDataPacket($packet);
+    }
+
+    public function sendGameTestResult(string $name, ?string $error = null) : bool{
+        if(!$this->spawned || !$this->isOnline()){
+            return false;
+        }
+
+        $this->session->sendDataPacket(new GameTestResultsPacket($name, $error));
+        return true;
     }
 
     public function sendStructureTemplate(string $name, StructureTemplateResponseType $type, ?StructureTemplate $template = null) : bool{

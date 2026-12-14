@@ -7,6 +7,8 @@ namespace raspberry\network\mcpe;
 use raspberry\block\entity\ItemFrame;
 use raspberry\block\entity\Jukebox;
 
+use raspberry\gametest\GameTestRun;
+
 use raspberry\native\Native;
 
 use raspberry\network\encoding\BinaryReader;
@@ -49,6 +51,7 @@ use raspberry\network\mcpe\protocol\EmoteListPacket;
 use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
+use raspberry\network\mcpe\protocol\GameTestRequestPacket;
 use raspberry\network\mcpe\protocol\types\StructureTemplateRequestOperation;
 use raspberry\network\mcpe\protocol\types\StructureTemplateResponseType;
 use raspberry\network\mcpe\protocol\LoginPacket;
@@ -321,6 +324,8 @@ class NetworkSession{
     private ?AuthenticatedLogin $identity = null;
 
     private ?ResourcePackNegotiation $resourcePacks = null;
+
+    private ?GameTestRun $gameTestRun = null;
 
     /**
      * @var array<string, ResourcePack>
@@ -1120,6 +1125,15 @@ class NetworkSession{
             case ProtocolPacketIds::SPAWN_EXPERIENCE_ORB_PACKET:
                 throw new UnexpectedValueException("Client sent a server-only actor packet");
 
+            case ProtocolPacketIds::GAME_TEST_REQUEST_PACKET:
+                if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME && $this->player?->isOp()){
+                    $this->handleGameTestRequest($this->player, $this->decode($buffer, GameTestRequestPacket::class));
+                }
+                return;
+
+            case ProtocolPacketIds::GAME_TEST_RESULTS_PACKET:
+                throw new UnexpectedValueException("Client sent GameTestResultsPacket");
+
             case ProtocolPacketIds::STRUCTURE_TEMPLATE_DATA_REQUEST_PACKET:
                 if($reliable && $fromPrimaryClient && $this->state === self::STATE_IN_GAME &&
                     $this->player?->getGameMode() === GameMode::CREATIVE && $this->player->isOp()){
@@ -1373,6 +1387,11 @@ class NetworkSession{
 
         $this->sendQueuedChunks();
         $this->sendQueuedSubChunks();
+
+        if($this->gameTestRun !== null && ($result = $this->gameTestRun->tick()) !== null){
+            $this->gameTestRun = null;
+            $this->sendDataPacket($result);
+        }
     }
 
     /**
@@ -1387,6 +1406,7 @@ class NetworkSession{
         $reason = $this->closeReason ?? $transportReason;
 
         $this->state = self::STATE_CLOSED;
+        $this->gameTestRun = null;
         $this->npcDialogue = null;
         $this->player?->updateCursorItemDrag(false);
 
@@ -3009,6 +3029,32 @@ class NetworkSession{
         ]);
 
         $this->state = self::STATE_SPAWNING;
+    }
+
+    private function handleGameTestRequest(Player $player, GameTestRequestPacket $request) : void{
+        if($this->gameTestRun !== null){
+            $player->sendGameTestResult($request->name, "A GameTest is already running");
+            return;
+        }
+
+        if($request->repetitions < 1 || $request->repetitions > GameTestRun::MAX_REPETITIONS ||
+            $request->maxTestsPerBatch < 0 || $request->testsPerRow < 0){
+            $player->sendGameTestResult($request->name, "Invalid GameTest repetition or batch settings");
+            return;
+        }
+
+        $world = $player->getWorld();
+
+        if($request->y < $world->getMinY() || $request->y > $world->getMaxY() || !$world->isChunkLoaded($request->x >> 4, $request->z >> 4)){
+            $player->sendGameTestResult($request->name, "GameTest position is outside a loaded chunk");
+            return;
+        }
+
+        $this->gameTestRun = $this->server->getGameTests()->createRun($player, $request);
+
+        if($this->gameTestRun === null){
+            $player->sendGameTestResult($request->name, "Unknown GameTest");
+        }
     }
 
     private function handleStructureTemplateRequest(StructureTemplateDataRequestPacket $packet) : void{

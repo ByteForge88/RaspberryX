@@ -394,6 +394,14 @@ Call `Player::setSubChunkRequestsEnabled(true)` to advertise new chunks as biome
 
 Full column delivery is the default. The on-demand mode uses the updated native library from `composer make-native` and sends section payloads directly. Full column delivery can use the client blob cache.
 
+## GameTests
+
+Use `Server::getGameTests()->register($plugin, $name, $test)` to register a test that an operator can request from a GameTest client. The callback receives the requesting `Player`, a `GameTestRequestPacket`, and the repetition number starting at 1. Return `null` for success or a string that describes the failure. Read the origin, rotation and row settings from the request when laying out the test.
+
+The origin must be in a loaded chunk. RaspberryX runs up to 128 repetitions, with at most eight per server tick and one by default. If the client requests stop on failure, the first failure ends the run. Otherwise RaspberryX finishes the repetitions and reports the first failure. Use `unregister($plugin, $name)` to remove a test from future requests.
+
+Use `Player::sendGameTestResult($name, $error)` when a plugin supplies the reply. Pass `null` for success.
+
 ## Structure templates
 
 Use `Server::getStructureTemplates()` to register templates for creative operators to query and export from Load mode. Construct a `StructureTemplate` from a compound tag or call `StructureTemplate::fromFileData($bytes)` with the bytes of a `.mcstructure` file. Both classes are in `raspberry\world\structure`.

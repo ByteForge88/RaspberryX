@@ -6,6 +6,8 @@ namespace raspberry;
 
 use raspberry\entity\ActorIdentifierRegistry;
 
+use raspberry\gametest\GameTests;
+
 use raspberry\native\Native;
 
 use raspberry\network\mcpe\auth\AuthenticatedLogin;
@@ -27,6 +29,8 @@ use raspberry\network\mcpe\protocol\ItemRegistryPacket;
 use raspberry\network\mcpe\protocol\JigsawStructureDataPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataRequestPacket;
 use raspberry\network\mcpe\protocol\StructureTemplateDataResponsePacket;
+use raspberry\network\mcpe\protocol\GameTestRequestPacket;
+use raspberry\network\mcpe\protocol\GameTestResultsPacket;
 use raspberry\network\mcpe\protocol\LevelChunkPacket;
 use raspberry\network\mcpe\protocol\SubChunkPacket;
 use raspberry\network\mcpe\protocol\SubChunkRequestPacket;
@@ -465,6 +469,8 @@ class Server{
 
     private StructureTemplates $structureTemplates;
 
+    private GameTests $gameTests;
+
     /** @var list<SyncActorPropertyPacket> */
     private array $entityPropertySync;
 
@@ -546,6 +552,7 @@ class Server{
         $this->biomeDefinitions = BiomeDefinitionAdapter::createDefinitionList();
         $this->actorIdentifiers = ActorIdentifierRegistry::loadVanilla();
         $this->structureTemplates = new StructureTemplates();
+        $this->gameTests = new GameTests();
         $this->entityPropertySync = EntityPropertyAdapter::createSyncPackets();
         $this->trimData = TrimDataPacket::vanilla();
 
@@ -793,6 +800,10 @@ class Server{
 
     public function getCraftingData() : CraftingDataPacket{
         return $this->craftingData;
+    }
+
+    public function getGameTests() : GameTests{
+        return $this->gameTests;
     }
 
     public function getStructureTemplates() : StructureTemplates{
@@ -1288,6 +1299,8 @@ class Server{
             JigsawStructureDataPacket::class,
             StructureTemplateDataRequestPacket::class,
             StructureTemplateDataResponsePacket::class,
+            GameTestRequestPacket::class,
+            GameTestResultsPacket::class,
             VoxelShapesPacket::class,
             StartGamePacket::class,
             BiomeDefinitionListPacket::class,
