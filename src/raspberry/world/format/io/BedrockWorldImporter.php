@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\world\format\io;
 
+use raspberry\entity\EntityFactory;
 use raspberry\utils\Logger;
 
 use Symfony\Component\Filesystem\Filesystem;
@@ -16,6 +17,7 @@ use function fclose;
 use function fgets;
 use function function_exists;
 use function getenv;
+use function implode;
 use function is_file;
 use function proc_close;
 use function proc_open;
@@ -57,7 +59,8 @@ final class BedrockWorldImporter{
             $filesystem->copy(Path::join($root, "tools", "import-bedrock-world.py"), $script, true);
             $filesystem->copy(Path::join($root, "resources", "vanilla", "block_states.json"), $registry, true);
             $logger->info("Detected Bedrock LevelDB world at {$path}. Converting before startup.");
-            $process = @proc_open([...$command, "-u", $script, "--startup", "--registry", $registry, $path], [
+            $mobs = implode(",", EntityFactory::getRegistered());
+            $process = @proc_open([...$command, "-u", $script, "--startup", "--registry", $registry, "--mob-types", $mobs, $path], [
                 0 => ["pipe", "r"],
                 1 => ["pipe", "w"],
                 2 => ["redirect", 1]

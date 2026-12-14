@@ -8,6 +8,8 @@ use raspberry\nbt\NbtException;
 use raspberry\nbt\NbtSerializer;
 use raspberry\nbt\tag\CompoundTag;
 
+use raspberry\network\mcpe\auth\AuthenticatedLogin;
+
 use raspberry\utils\UUID;
 
 use Ramsey\Uuid\Uuid as RamseyUuid;
@@ -27,6 +29,7 @@ use function preg_match;
 use function rawurlencode;
 use function rename;
 use function strlen;
+use function strtolower;
 use function substr;
 use function time;
 use function zlib_decode;
@@ -87,6 +90,25 @@ class PlayerDataStorage{
         }
 
         $this->checkOwner($name, $xuid, $data);
+        return $data;
+    }
+
+    /**
+     * @internal
+     */
+    public function loadBedrockImport(string $worldPath, AuthenticatedLogin $identity) : ?CompoundTag{
+        if(!$this->isXuid($identity->xuid)){
+            return null;
+        }
+
+        $path = Path::join($worldPath, "bedrock-players");
+        $data = $this->readFile(Path::join($path, "xuid", $identity->xuid . ".dat"));
+
+        if($data === null && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $identity->minecraftId) === 1){
+            $data = $this->readFile(Path::join($path, "msa", strtolower($identity->minecraftId) . ".dat"));
+        }
+
+        $this->checkOwner($identity->username, $identity->xuid, $data);
         return $data;
     }
 

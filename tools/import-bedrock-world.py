@@ -2,7 +2,9 @@
 """Import a saved Bedrock LevelDB world into a new RaspberryX world folder."""
 
 import argparse
+import hashlib
 import json
+import math
 import re
 import shutil
 import struct
@@ -17,7 +19,7 @@ from pathlib import Path
 
 try:
     from leveldb import LevelDB, LevelDBException
-    from nbtlib import Byte, File, Int, String
+    from nbtlib import Byte, Compound, Double, File, Float, Int, List, String
 except ModuleNotFoundError:
     sys.exit("Install the importer dependencies with python -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4")
 
@@ -30,8 +32,10 @@ DIMENSIONS = {
     1: ("nether", "nether", 0, 7, 8),
     2: ("the_end", "the_end", 0, 15, 9),
 }
-DATA_3D, SUBCHUNK, LEGACY_TERRAIN, BLOCK_ENTITIES = 0x2B, 0x2F, 0x30, 0x31
+DATA_3D, SUBCHUNK, LEGACY_TERRAIN, BLOCK_ENTITIES, LEGACY_ACTORS = 0x2B, 0x2F, 0x30, 0x31, 0x32
 PALETTE_BITS = {0, 1, 2, 3, 4, 5, 6, 8, 16}
+PLAYER_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+PLAYER_XUID = re.compile(r"[1-9][0-9]{0,19}")
 
 
 def read_exact(stream, size):
@@ -206,6 +210,177 @@ def read_block_entities(raw, x, z, min_y, max_y):
     return write_varint(count) + raw
 
 
+def read_vector(tag, key, length):
+    values = tag.get(key)
+    if isinstance(values, List) and len(values) == length and all(
+        isinstance(value, (int, float)) and math.isfinite(value) for value in values
+    ):
+        return list(map(float, values))
+    return None
+
+
+def attributes(tag):
+    return {
+        str(entry["Name"]): entry.get("Current", entry.get("Base"))
+        for entry in tag.get("Attributes", ())
+        if isinstance(entry, Compound) and "Name" in entry
+    }
+
+
+def encode_nbt(tag):
+    stream = BytesIO()
+    File(tag).write(stream, byteorder="little")
+    return stream.getvalue()
+
+
+def read_actor_records(db, chunk_key, legacy):
+    try:
+        digest = db[b"digp" + chunk_key]
+    except KeyError:
+        stream = BytesIO(legacy)
+        while stream.tell() < len(legacy):
+            yield File.parse(stream, byteorder="little")
+        return
+
+    if len(digest) % 8 != 0:
+        raise ValueError("Invalid Bedrock actor digest length")
+    for offset in range(0, len(digest), 8):
+        try:
+            raw = db[b"actorprefix" + digest[offset:offset + 8]]
+        except KeyError:
+            continue  # The digest can still refer to a removed actor.
+        yield File.parse(BytesIO(raw), byteorder="little")
+
+
+def convert_mob(actor, x, z, seen, mob_types):
+    identifier = str(actor.get("identifier", ""))
+    if mob_types is not None and identifier not in mob_types:
+        return None
+    if not identifier or identifier == "minecraft:player" or "Attributes" not in actor:
+        return None
+
+    position = read_vector(actor, "Pos", 3)
+    if position is None or (math.floor(position[0]) >> 4, math.floor(position[2]) >> 4) != (x, z):
+        return None
+    unique_id = actor.get("UniqueID")
+    if unique_id is not None and unique_id in seen:
+        return None
+
+    stats = attributes(actor)
+    health = stats.get("minecraft:health", actor.get("Health"))
+    if isinstance(health, (int, float)) and (not math.isfinite(health) or health <= 0):
+        return None
+    yaw, pitch = read_vector(actor, "Rotation", 2) or (0.0, 0.0)
+    age = int(actor.get("Age", 0))
+    baby = age < 0 or actor.get("IsBaby", 0) or any(
+        value.startswith("+") and value.endswith("_baby") for value in map(str, actor.get("definitions", ()))
+    )
+    result = Compound({
+        "BedrockMob": Byte(1), "identifier": String(identifier),
+        "X": Double(position[0]), "Y": Double(position[1]), "Z": Double(position[2]),
+        "Yaw": Float(yaw), "Pitch": Float(pitch), "IsBaby": Byte(bool(baby)),
+        "Age": Int(min(-1, age) if age else -24000) if baby else Int(max(0, age)),
+    })
+    if isinstance(health, (int, float)):
+        result["Health"] = Float(health)
+    for key in ("Air", "Fire", "CustomName", "Color", "Sheared", "Saddled", "powered"):
+        if key in actor:
+            result[key] = actor[key]
+    if identifier == "minecraft:slime" and actor.get("Size") in (0, 1, 3):
+        result["Variant"] = Int(int(actor["Size"]) + 1)
+    armor = actor.get("Armor", ())
+    if armor and isinstance(armor[0], Compound) and armor[0].get("Name"):
+        result["HeadItem"] = armor[0]
+    if unique_id is not None:
+        seen.add(unique_id)
+    return result
+
+
+def convert_player(tag, name):
+    result = Compound({"DataVersion": Int(1), "World": String(name)})
+    dimension = int(tag.get("DimensionId", 0))
+    position = read_vector(tag, "Pos", 3)
+    if position is not None and dimension in DIMENSIONS:
+        position[1] -= 1.62  # Bedrock saves the player's eye position.
+        result["Pos"] = List[Double](position)
+        result["DimensionId"] = Int(dimension)
+        result["Rotation"] = List[Float](read_vector(tag, "Rotation", 2) or (0.0, 0.0))
+
+    for target, source in (
+        ("XpLevel", "PlayerLevel"), ("XpP", "PlayerLevelProgress"), ("SeenCredits", "HasSeenCredits"),
+        ("PlayerGameType", "PlayerGameMode"), ("Armor", "Armor"), ("Inventory", "Inventory"),
+        ("Offhand", "Offhand"), ("EnderChestInventory", "EnderChestInventory"), ("Air", "Air"),
+        ("Fire", "Fire"), ("SelectedInventorySlot", "SelectedInventorySlot"), ("EnchantmentSeed", "EnchantmentSeed"),
+        ("FallDistance", "FallDistance"), ("ActiveEffects", "ActiveEffects"),
+    ):
+        if source in tag:
+            result[target] = tag[source]
+    stats = attributes(tag)
+    for field, attribute, kind in (
+        ("Health", "minecraft:health", Float), ("FoodLevel", "minecraft:player.hunger", Int),
+        ("FoodSaturationLevel", "minecraft:player.saturation", Float),
+        ("FoodExhaustionLevel", "minecraft:player.exhaustion", Float),
+    ):
+        value = stats.get(attribute, tag.get(field))
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            result[field] = kind(value)
+    spawn_dimension = int(tag.get("SpawnDimension", -1))
+    spawn_keys = ("SpawnX", "SpawnY", "SpawnZ")
+    if spawn_dimension in DIMENSIONS and all(isinstance(tag.get(key), Int) for key in spawn_keys):
+        _, _, low, high, _ = DIMENSIONS[spawn_dimension]
+        if low * 16 <= tag["SpawnY"] < (high + 1) * 16:
+            result.update({key: tag[key] for key in spawn_keys})
+            result["SpawnWorld"] = String(name)
+            result["SpawnDimension"] = Int(spawn_dimension)
+            result["SpawnBed"] = Byte(spawn_dimension == 0 and all(
+                isinstance(tag.get(f"SpawnBlockPosition{axis}"), Int) and tag[f"SpawnBlockPosition{axis}"] != -2147483648
+                for axis in "XYZ"
+            ))
+    return result
+
+
+def export_players(db, stage, name):
+    links = {}
+    records = []
+    for key in db.keys():
+        if key == b"~local_player" or key.startswith(b"player_server_"):
+            records.append(key)
+        elif key.startswith(b"player_") and PLAYER_UUID.fullmatch(key[7:].decode("ascii", errors="replace")):
+            link = File.parse(BytesIO(db[key]), byteorder="little")
+            msa = str(link.get("MsaId", "")).lower()
+            target = str(link.get("ServerId", "")).encode()
+            if not target and link.get("identifier") == "minecraft:player":
+                target = key
+                records.append(key)
+            if PLAYER_UUID.fullmatch(msa) and key[7:].lower() == msa.encode() and (target == key or target.startswith(b"player_server_")):
+                links.setdefault(target, set()).add(msa)
+
+    root = stage / "bedrock-players"
+    if records:
+        (root / "xuid").mkdir(parents=True)
+
+    for key in records:
+        player = File.parse(BytesIO(db[key]), byteorder="little")
+        result = convert_player(player, name)
+        xuid = str(player.get("Xuid", player.get("XUID", "")))
+        accounts = links.get(key, set())
+
+        if PLAYER_XUID.fullmatch(xuid):
+            result["Xuid"] = String(xuid)
+            folder, identity = "xuid", xuid
+        elif len(accounts) == 1:
+            folder, identity = "msa", next(iter(accounts))
+        else:
+            folder, identity = "unassigned", key.decode("ascii", errors="replace")
+
+        path = root / folder / (identity + ".dat")
+        if re.fullmatch(r"[A-Za-z0-9_~-]{1,128}", identity) is None or path.exists():
+            path = root / "unassigned" / (hashlib.sha256(key).hexdigest() + ".dat")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(zlib.compress(encode_nbt(result)))
+    return len(records)
+
+
 def chunk_records(db):
     # All records for the same X/Z sort together, including records with a dimension suffix.
     current = None
@@ -216,7 +391,7 @@ def chunk_records(db):
             continue
         section_key = size in (10, 14)
         tag = key[-2] if section_key else key[-1]
-        if (section_key and tag != SUBCHUNK) or (not section_key and tag not in (DATA_3D, LEGACY_TERRAIN, BLOCK_ENTITIES)):
+        if (section_key and tag != SUBCHUNK) or (not section_key and tag not in (DATA_3D, LEGACY_TERRAIN, BLOCK_ENTITIES, LEGACY_ACTORS)):
             continue
         dimension = struct.unpack_from("<i", key, 8)[0] if size >= 13 else 0
         if dimension not in DIMENSIONS:
@@ -234,7 +409,7 @@ def chunk_records(db):
         yield current, records
 
 
-def convert_chunk(x, z, records, dimension, states, spawn_column):
+def convert_chunk(x, z, records, dimension, states, spawn_column, mobs):
     _, _, min_y, max_y, default_biome = DIMENSIONS[dimension]
     if (LEGACY_TERRAIN, None) in records:
         raise ValueError("Legacy terrain must be upgraded in Bedrock before importing")
@@ -267,13 +442,15 @@ def convert_chunk(x, z, records, dimension, states, spawn_column):
                     break
 
     body += read_block_entities(records.get((BLOCK_ENTITIES, None), b""), x, z, min_y, max_y)
-    body.append(0)  # No Bedrock actors are written to the RaspberryX entity list.
+    body += write_varint(len(mobs))
+    for mob in mobs:
+        body += encode_nbt(mob)
     if len(body) > 64 * 1024 * 1024:
         raise ValueError("Chunk exceeds RaspberryX's size limit")
     return b"RXCH\x01" + zlib.compress(body), spawn_y
 
 
-def import_world(source, destination, name, registry_path):
+def import_world(source, destination, name, registry_path, mob_types):
     if not (source / "db" / "CURRENT").is_file():
         raise ValueError("Expected a Bedrock world folder with level.dat and db/CURRENT")
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,63}", name) is None:
@@ -290,6 +467,8 @@ def import_world(source, destination, name, registry_path):
     spawn = None
     fallback = None
     counts = Counter()
+    seen = set()
+    mob_count = 0
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix=".bedrock-import-", dir=destination.parent) as tmp:
@@ -307,7 +486,14 @@ def import_world(source, destination, name, registry_path):
                     if column is None and dimension == 0 and fallback is None:
                         column = (8, 8)
                     try:
-                        data, surface = convert_chunk(x, z, records, dimension, registry["blocks"], column)
+                        chunk_key = struct.pack("<iii", x, z, dimension) if dimension else struct.pack("<ii", x, z)
+                        mobs = []
+                        for actor in read_actor_records(db, chunk_key, records.get((LEGACY_ACTORS, None), b"")):
+                            mob = convert_mob(actor, x, z, seen, mob_types)
+                            if mob is not None:
+                                mobs.append(mob)
+                        data, surface = convert_chunk(x, z, records, dimension, registry["blocks"], column, mobs)
+                        mob_count += len(mobs)
                     except (ValueError, KeyError, struct.error) as error:
                         raise ValueError(f"Dimension {dimension}, chunk {x}, {z}: {error}") from error
 
@@ -320,6 +506,7 @@ def import_world(source, destination, name, registry_path):
                     region.mkdir(parents=True, exist_ok=True)
                     (region / f"{x}.{z}.chunk").write_bytes(data)
                     counts[dimension] += 1
+            player_count = export_players(db, stage, name)
 
         if counts[0] == 0 or (spawn is None and fallback is None):
             raise ValueError("No spawn position or usable terrain found in the Overworld")
@@ -341,6 +528,7 @@ def import_world(source, destination, name, registry_path):
 
     for dimension, count in sorted(counts.items()):
         print(f"{DIMENSIONS[dimension][0] or 'overworld'}: {count} chunks")
+    print(f"Converted {mob_count} mob records and {player_count} player records")
     print(f"Imported {destination}")
 
 
@@ -350,6 +538,7 @@ def main():
     parser.add_argument("destination", nargs="?", type=Path, help="new folder inside RaspberryX's worlds directory")
     parser.add_argument("--startup", action="store_true", help="convert the configured world into its .raspberryx folder")
     parser.add_argument("--registry", type=Path, default=BLOCK_STATES, help="RaspberryX block state registry")
+    parser.add_argument("--mob-types", help="comma-separated registered RaspberryX mob identifiers")
     args = parser.parse_args()
     if args.startup and args.destination is not None:
         parser.error("--startup takes only the source world folder")
@@ -360,7 +549,8 @@ def main():
     destination = source / CONVERTED_DIRECTORY if args.startup else args.destination.parent.resolve() / args.destination.name
     name = args.source.name if args.startup else destination.name
     try:
-        import_world(source, destination, name, args.registry)
+        mob_types = set(args.mob_types.split(",")) if args.mob_types is not None else None
+        import_world(source, destination, name, args.registry, mob_types)
     except (OSError, ValueError, KeyError, struct.error, LevelDBException) as error:
         parser.exit(1, f"error: {error}\n")
 

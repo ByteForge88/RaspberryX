@@ -3131,7 +3131,9 @@ class NetworkSession{
         $data = null;
 
         try{
-            $data = $this->server->getPlayerDataStorage()->load($identity->username, $identity->xuid);
+            $storage = $this->server->getPlayerDataStorage();
+            $data = $storage->load($identity->username, $identity->xuid) ??
+                $storage->loadBedrockImport($world->getProvider()->getPath(), $identity);
         }catch(NbtException $error){
             $this->server->getLogger()->warning($this->server->getLanguage()->translate("player.data.broken", ["player" => $identity->username, "reason" => $error->getMessage()]));
         }

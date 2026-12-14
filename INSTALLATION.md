@@ -168,7 +168,15 @@ RaspberryX detects a modern Bedrock LevelDB world at startup when it is selected
 
 The converted world is stored in a `.raspberryx/` subfolder inside the selected world. Future starts load that copy directly. Back up the whole world folder to keep both saves. If Python is installed in a virtual environment or at a custom path, set `RASPBERRY_LEVELDB_PYTHON` to that Python executable before starting.
 
-The importer converts saved Overworld, Nether, and End chunks, including block states, waterlogging, biomes, and compatible block-entity NBT. It also imports the seed, spawn, and time. Player data, mobs, and Bedrock add-ons require separate migration. RaspberryX uses void terrain outside the imported Overworld chunks and its own generators for new Nether and End chunks. An incompatible block ID or state stops the import and reports the chunk in the console.
+The importer converts saved Overworld, Nether, and End chunks, including block states, waterlogging, biomes, compatible block entities, and supported mobs. It preserves the seed, spawn, and time, and converts mob position, health, names, and supported age and equipment data. RaspberryX uses void terrain outside the imported Overworld chunks and its own generators for new Nether and End chunks. An incompatible block ID or state stops the import and reports the chunk in the console.
+
+### Player saves
+
+Imported profiles carry compatible inventories, armor, offhand items, ender chests, XP, position, and personal spawn. RaspberryX uses an imported profile on first login when its Xbox XUID or authenticated Microsoft account ID matches. An existing RaspberryX player file takes precedence.
+
+Records without a verified account link, including the local Bedrock player, go in `.raspberryx/bedrock-players/unassigned/` for an automatic import. To assign a record, verify who owns it and place a copy in `.raspberryx/bedrock-players/xuid/` named `<XUID>.dat`. Use the player's numeric Xbox XUID. For a manual import, `bedrock-players/` is directly inside the destination world.
+
+These additions apply when converting from LevelDB. To migrate mobs and players from a source world you already converted, import the original Bedrock save under a new world name. Your earlier converted world and its edits stay in their own folder.
 
 ### Manual conversion
 

@@ -126,6 +126,10 @@ class EntityFactory{
     public static function load(World $world, CompoundTag $tag) : ?Entity{
         $name = $tag->getString("identifier", "");
 
+        if($tag->getByte("BedrockMob", 0) === 1 && !self::isRegistered($name)){
+            return null;
+        }
+
         if($name === ItemEntity::NETWORK_ID){
             return ItemEntity::fromSave($world, $tag);
         }

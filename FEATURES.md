@@ -38,7 +38,7 @@ RaspberryX also has server-side achievements with saved progress and chat announ
 
 ## Alpha limitations
 
-- RaspberryX detects and converts a Bedrock LevelDB world when it is selected as the default world. The [Bedrock importer](INSTALLATION.md#importing-a-bedrock-leveldb-world) preserves the source database and loads the converted world on later starts.
+- RaspberryX detects and converts a Bedrock LevelDB world when it is selected as the default world. The [Bedrock importer](INSTALLATION.md#importing-a-bedrock-leveldb-world) converts terrain, supported mobs, and player saves while preserving the source database.
 - Modern Overworld generation, vanilla structure parity, boss fights, and full Nether and End progression are still in development.
 - Mob behavior, block interactions, and command coverage are still being expanded.
 - PHP plugins use the RaspberryX API. Bedrock behavior packs, the Bedrock Script API, and PocketMine-MP plugin compatibility are outside the scope of this release.
