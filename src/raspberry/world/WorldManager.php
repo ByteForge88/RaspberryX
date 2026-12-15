@@ -16,12 +16,16 @@ use raspberry\world\generator\GeneratorFactory;
 
 use Symfony\Component\Filesystem\Path;
 
+use FilesystemIterator;
 use InvalidArgumentException;
 use LogicException;
 
 use function array_values;
+use function basename;
 use function count;
+use function is_dir;
 use function preg_match;
+use function strcasecmp;
 use function strtolower;
 use function time;
 
@@ -63,7 +67,7 @@ class WorldManager{
      * Whether a saved world with this name exists on disk.
      */
     public function worldExists(string $name) : bool{
-        return self::isValidName($name) && RaspberryWorldProvider::exists($this->worldStoragePath($name));
+        return self::isValidName($name) && RaspberryWorldProvider::exists($this->worldStoragePath($this->worldPath($name)));
     }
 
     /**
@@ -84,10 +88,13 @@ class WorldManager{
     public function loadWorld(string $name) : World{
         $this->checkNotLoaded($name);
 
-        $provider = new RaspberryWorldProvider($this->worldStoragePath($name), $this->logger);
+        $path = $this->worldPath($name);
+        $folderName = basename($path);
+        $provider = new RaspberryWorldProvider($this->worldStoragePath($path), $this->logger);
         $metadata = $provider->loadMetadata();
         $generator = $this->generatorFactory->create($metadata->generator, $metadata->generatorSettings, $metadata->seed);
-        $world = $this->worlds[strtolower($name)] = new World($metadata, $generator, $provider);
+        $this->syncWorldName($provider, $metadata, $folderName);
+        $world = $this->worlds[strtolower($folderName)] = new World($metadata, $generator, $provider, folderName: $folderName);
         $world->preloadTickingAreas();
 
         (new WorldLoadEvent($world))->call();
@@ -113,13 +120,14 @@ class WorldManager{
         //create the generator first, so invalid settings fail before anything is written
         $generator = $this->generatorFactory->create($generatorName, $generatorSettings, $seed);
 
-        $metadata = new WorldMetadata($name, $generatorName, $generatorSettings, time(), $this->blockDataVersion);
+        $folderName = basename($path);
+        $metadata = new WorldMetadata($folderName, $generatorName, $generatorSettings, time(), $this->blockDataVersion);
         $metadata->seed = $seed;
 
         $provider = new RaspberryWorldProvider($path, $this->logger);
         $provider->saveMetadata($metadata);
 
-        $world = $this->worlds[strtolower($name)] = new World($metadata, $generator, $provider);
+        $world = $this->worlds[strtolower($folderName)] = new World($metadata, $generator, $provider, folderName: $folderName);
 
         (new WorldLoadEvent($world))->call();
 
@@ -137,7 +145,8 @@ class WorldManager{
             return $overworld;
         }
 
-        $key = strtolower($overworld->getName());
+        $folderName = $overworld->getFolderName();
+        $key = strtolower($folderName);
 
         if(isset($this->dimensions[$key][$dimension->value])){
             return $this->dimensions[$key][$dimension->value];
@@ -152,8 +161,9 @@ class WorldManager{
 
         if(RaspberryWorldProvider::exists($provider->getPath())){
             $metadata = $provider->loadMetadata();
+            $this->syncWorldName($provider, $metadata, $folderName);
         }else{
-            $metadata = new WorldMetadata($overworld->getName(), GeneratorFactory::forDimension($dimension), "", time(), $this->blockDataVersion);
+            $metadata = new WorldMetadata($folderName, GeneratorFactory::forDimension($dimension), "", time(), $this->blockDataVersion);
             $metadata->seed = $seed;
             $provider->saveMetadata($metadata);
         }
@@ -171,7 +181,7 @@ class WorldManager{
      */
     public function getLoadedDimensions(World $world) : array{
         $overworld = $world->getOverworld();
-        return [$overworld, ...array_values($this->dimensions[strtolower($overworld->getName())] ?? [])];
+        return [$overworld, ...array_values($this->dimensions[strtolower($overworld->getFolderName())] ?? [])];
     }
 
     public function isWorldLoaded(string $name) : bool{
@@ -206,7 +216,7 @@ class WorldManager{
     }
 
     public function setDefaultWorld(World $world) : void{
-        if(($this->worlds[strtolower($world->getName())] ?? null) !== $world){
+        if(($this->worlds[strtolower($world->getFolderName())] ?? null) !== $world){
             throw new InvalidArgumentException("World '{$world->getName()}' is not managed by this WorldManager");
         }
 
@@ -234,7 +244,7 @@ class WorldManager{
      * @return int number of chunks written
      */
     public function unloadWorld(World $world) : int{
-        $key = strtolower($world->getName());
+        $key = strtolower($world->getFolderName());
 
         if($world->getDimension() !== Dimension::OVERWORLD){
             if(($this->dimensions[$key][$world->getDimension()->value] ?? null) !== $world){
@@ -308,13 +318,35 @@ class WorldManager{
     }
 
     private function worldPath(string $name) : string{
-        return Path::join($this->worldsPath, $name);
+        $path = Path::join($this->worldsPath, $name);
+
+        if(PHP_OS_FAMILY === "Windows" && is_dir($path)){
+            foreach(new FilesystemIterator($this->worldsPath) as $entry){
+                $folderName = $entry->getFilename();
+
+                if($folderName === $name){
+                    return Path::join($this->worldsPath, $name);
+                }
+
+                if(strcasecmp($folderName, $name) === 0 && $entry->isDir()){
+                    $path = Path::join($this->worldsPath, $folderName);
+                }
+            }
+        }
+
+        return $path;
     }
 
-    private function worldStoragePath(string $name) : string{
-        $path = $this->worldPath($name);
+    private function worldStoragePath(string $path) : string{
         $converted = BedrockWorldImporter::convertedPath($path);
 
         return !RaspberryWorldProvider::exists($path) && RaspberryWorldProvider::exists($converted) ? $converted : $path;
+    }
+
+    private function syncWorldName(RaspberryWorldProvider $provider, WorldMetadata $metadata, string $folderName) : void{
+        if($metadata->name !== $folderName){
+            $metadata->name = $folderName;
+            $provider->saveMetadata($metadata);
+        }
     }
 }

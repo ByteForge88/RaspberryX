@@ -80,6 +80,7 @@ use Closure;
 use JsonException;
 use InvalidArgumentException;
 
+use function basename;
 use function cos;
 use function count;
 use function floor;
@@ -120,6 +121,8 @@ class World{
     private const int FROZEN_DELAY = 20;
 
     private WorldMetadata $metadata;
+
+    private string $folderName;
 
     private WorldMetadata $level;
 
@@ -189,8 +192,9 @@ class World{
 
     private GameRules $gameRules;
 
-    public function __construct(WorldMetadata $metadata, Generator $generator, WorldProvider $provider, Dimension $dimension = Dimension::OVERWORLD, ?World $overworld = null){
+    public function __construct(WorldMetadata $metadata, Generator $generator, WorldProvider $provider, Dimension $dimension = Dimension::OVERWORLD, ?World $overworld = null, ?string $folderName = null){
         $this->metadata = $metadata;
+        $this->folderName = $overworld?->getFolderName() ?? $folderName ?? basename($provider->getPath());
         $this->level = $overworld?->getMetadata() ?? $metadata;
         $this->dimension = $dimension;
         $this->overworld = $overworld;
@@ -561,7 +565,11 @@ class World{
     }
 
     public function getName() : string{
-        return $this->metadata->name;
+        return $this->getFolderName();
+    }
+
+    public function getFolderName() : string{
+        return $this->folderName;
     }
 
     public function getSeed() : int{

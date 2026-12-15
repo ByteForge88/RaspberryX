@@ -671,7 +671,7 @@ class Player extends Human implements CommandSender{
             ->setString("Name", $this->getName())
             ->setLong("FirstPlayed", $this->firstPlayed)
             ->setLong("LastPlayed", (int) (microtime(true) * 1000))
-            ->setString("World", $world->getName())
+            ->setString("World", $world->getFolderName())
             ->setInt("DimensionId", $world->getDimension()->value)
             ->setTag("Pos", new ListTag([new DoubleTag($position->x), new DoubleTag($position->y), new DoubleTag($position->z)]))
             ->setTag("Rotation", new ListTag([new FloatTag($this->yaw), new FloatTag($this->pitch)]))
@@ -1702,7 +1702,7 @@ class Player extends Human implements CommandSender{
             $this->spawnAtBed = false;
         }else{
             $this->spawnPosition = new Vector3($position->getFloorX() + 0.5, (float) $position->getFloorY(), $position->getFloorZ() + 0.5);
-            $this->spawnWorldName = ($world ?? $this->world)->getName();
+            $this->spawnWorldName = ($world ?? $this->world)->getFolderName();
             $this->spawnDimension = ($world ?? $this->world)->getDimension();
             $this->spawnAtBed = $bed;
         }
@@ -1948,7 +1948,7 @@ class Player extends Human implements CommandSender{
 
         $position = $this->getEyePosition();
         $this->lastDeathPosition = new Vector3($position->getFloorX(), $position->getFloorY(), $position->getFloorZ());
-        $this->lastDeathWorldName = $this->world->getOverworld()->getName();
+        $this->lastDeathWorldName = $this->world->getFolderName();
         $this->lastDeathDimension = $this->world->getDimension();
 
         $this->leaveBed(false);

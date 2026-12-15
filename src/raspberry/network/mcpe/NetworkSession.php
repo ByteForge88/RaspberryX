@@ -1637,7 +1637,7 @@ class NetworkSession{
         $metadata = self::createHumanMetadata($human);
 
         if($human instanceof Player && $human === $this->player){
-            $position = $human->getLastDeathWorldName() === $human->getWorld()->getOverworld()->getName() ? $human->getLastDeathPosition() : null;
+            $position = $human->getLastDeathWorldName() === $human->getWorld()->getFolderName() ? $human->getLastDeathPosition() : null;
             $metadata->setBlockPosition(EntityMetadata::KEY_PLAYER_LAST_DEATH_POSITION, $position?->getFloorX() ?? 0, $position?->getFloorY() ?? 0, $position?->getFloorZ() ?? 0);
             $metadata->setInt(EntityMetadata::KEY_PLAYER_LAST_DEATH_DIMENSION, $position !== null ? $human->getLastDeathDimension()->value : 0);
             $metadata->setByte(EntityMetadata::KEY_PLAYER_HAS_DIED, $position !== null ? 1 : 0);
@@ -3132,8 +3132,16 @@ class NetworkSession{
 
         try{
             $storage = $this->server->getPlayerDataStorage();
-            $data = $storage->load($identity->username, $identity->xuid) ??
-                $storage->loadBedrockImport($world->getProvider()->getPath(), $identity);
+            $data = $storage->load($identity->username, $identity->xuid);
+
+            if($data === null && ($data = $storage->loadBedrockImport($world->getProvider()->getPath(), $identity)) !== null){
+                $folderName = $world->getFolderName();
+                $data->setString("World", $folderName);
+
+                if($data->getString("SpawnWorld") !== null){
+                    $data->setString("SpawnWorld", $folderName);
+                }
+            }
         }catch(NbtException $error){
             $this->server->getLogger()->warning($this->server->getLanguage()->translate("player.data.broken", ["player" => $identity->username, "reason" => $error->getMessage()]));
         }
@@ -3206,8 +3214,8 @@ class NetworkSession{
         $startGame->spawnY = $spawn->getFloorY();
         $startGame->spawnZ = $spawn->getFloorZ();
         $startGame->generator = $world->getGenerator()->getName() === GeneratorFactory::FLAT ? StartGamePacket::GENERATOR_FLAT : StartGamePacket::GENERATOR_INFINITE;
-        $startGame->worldName = $this->server->getServerName();
-        $startGame->levelId = $world->getName();
+        $startGame->worldName = $world->getName();
+        $startGame->levelId = $world->getFolderName();
         $startGame->time = $world->getTime();
         $startGame->dimension = $world->getDimension()->value;
         $startGame->rainLevel = $world->getDimension()->hasWeather() ? $world->getWeather()->getRainLevel() : 0.0;

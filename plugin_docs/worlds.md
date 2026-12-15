@@ -11,6 +11,7 @@
 | Change the advertised message | `Server::setMotd()` updates the running server. `server-name` sets the startup default. |
 | Change difficulty or default game mode | `Server::setDifficulty()` and `setDefaultGameMode()` save the setting and synchronize it to clients. |
 | Find worlds and dimensions | `Server::getWorldManager()`, then `getDefaultWorld()`, `getWorld()`, or `getDimensionWorld()` |
+| Get the world folder name | `World::getFolderName()` and `getName()` both return the name of the folder directly under `worlds/`, including when called from the Nether or End. |
 | Identify a player | `Player::getUniqueId()` returns a Ramsey `UuidInterface` with `toString()` and `getBytes()`. `getXuid()` returns the Xbox ID. |
 | Check a session or play history | `isConnected()`, `isOnline()`, `getFirstPlayed()`, `getLastPlayed()`, `hasPlayedBefore()` |
 | Access inventories | `getInventory()`, `getArmorInventory()`, `getOffHandInventory()` |

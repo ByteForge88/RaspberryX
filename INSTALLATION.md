@@ -78,6 +78,10 @@ RaspberryX-1.1.0-alpha2/
 
 The server creates `server.properties`, `worlds/`, `players/`, `plugins/`, `plugin_data/`, and `data/`. Use `help` in the console to list commands and `stop` to shut down cleanly.
 
+### Select or rename the default world
+
+`world-name=MyWorld` in `server.properties` selects `worlds/MyWorld/`. To rename that world, stop the server, rename its folder, and set `world-name` to the new folder name before starting again. RaspberryX updates the saved world name when it loads the folder. Saved player locations, maps, and lodestone links that still refer to the old folder name may need to be set again.
+
 ### Update an existing installation
 
 Run `version` in the server console to check the installed version. If it is older than the release you want, run `stop` and paste the command for your platform into a terminal inside the folder containing `RaspberryX.phar`. The commands target `1.1.0-alpha2`. Set the version variable to the exact tag of the release you want.
@@ -164,7 +168,7 @@ RaspberryX detects a modern Bedrock LevelDB world at startup when it is selected
 
 1. Install the importer dependencies once using Python 3.14. On Windows, run `py -3.14 -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4`. On Linux, run `python3.14 -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4`.
 2. Close the Bedrock server or game and copy the extracted world folder into your RaspberryX server's `worlds/` directory. It must contain `level.dat` and `db/`.
-3. Set `level-name` in `server.properties` to that folder's name. Start RaspberryX as usual. It converts the world before players can connect.
+3. Set `world-name` in `server.properties` to that folder's name. Start RaspberryX as usual. It converts the world before players can connect.
 
 The converted world is stored in a `.raspberryx/` subfolder inside the selected world. Future starts load that copy directly. Back up the whole world folder to keep both saves. If Python is installed in a virtual environment or at a custom path, set `RASPBERRY_LEVELDB_PYTHON` to that Python executable before starting.
 
