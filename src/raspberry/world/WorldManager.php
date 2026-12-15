@@ -138,6 +138,13 @@ class WorldManager{
         return $this->worlds[strtolower($name)] ?? null;
     }
 
+    /**
+     * Finds a loaded world by its folder name.
+     */
+    public function getWorldByName(string $name) : ?World{
+        return $this->getWorld($name);
+    }
+
     public function getDimensionWorld(World $overworld, Dimension $dimension) : World{
         $overworld = $overworld->getOverworld();
 

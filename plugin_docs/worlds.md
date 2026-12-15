@@ -10,7 +10,8 @@
 | Read tick performance | `Server::getTicksPerSecond()`, `getTickTime()` in milliseconds, and `getTickUsage()` as a percentage of the 50 ms tick budget. Each has an `Average` variant over the last 100 completed ticks. |
 | Change the advertised message | `Server::setMotd()` updates the running server. `server-name` sets the startup default. |
 | Change difficulty or default game mode | `Server::setDifficulty()` and `setDefaultGameMode()` save the setting and synchronize it to clients. |
-| Find worlds and dimensions | `Server::getWorldManager()`, then `getDefaultWorld()`, `getWorld()`, or `getDimensionWorld()` |
+| Find a loaded world | `Server::getWorldManager()->getWorldByName($name)` looks up the folder name and returns `null` if it is unloaded. `getDefaultWorld()` returns the default world. |
+| Access dimensions | `World::getOverworld()`, `getNether()`, `getEnd()`, and `getDimensionWorld()` work from any dimension. RaspberryX loads or creates the Nether and End on demand. |
 | Get the world folder name | `World::getFolderName()` and `getName()` both return the name of the folder directly under `worlds/`, including when called from the Nether or End. |
 | Identify a player | `Player::getUniqueId()` returns a Ramsey `UuidInterface` with `toString()` and `getBytes()`. `getXuid()` returns the Xbox ID. |
 | Check a session or play history | `isConnected()`, `isOnline()`, `getFirstPlayed()`, `getLastPlayed()`, `hasPlayedBefore()` |

@@ -513,6 +513,14 @@ class World{
         return $this->overworld ?? $this;
     }
 
+    public function getNether() : World{
+        return $this->getDimensionWorld(Dimension::NETHER);
+    }
+
+    public function getEnd() : World{
+        return $this->getDimensionWorld(Dimension::THE_END);
+    }
+
     /**
      * The world of $dimension that belongs with this one, loaded or made when it is not yet.
      */
