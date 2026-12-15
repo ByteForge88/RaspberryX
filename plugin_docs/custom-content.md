@@ -2,7 +2,7 @@
 
 [Plugin documentation](README.md)
 
-Set `api: 1.1.0-alpha2` and `load: STARTUP` in `plugin.yml`, then register content in `onEnable()`. RaspberryX builds the content registries before opening worlds and sends them when players connect.
+The custom content API is available starting with `1.1.0-alpha2`. Set `load: STARTUP` in `plugin.yml` and register content in `onEnable()`. RaspberryX builds the content registries before opening worlds and sends them when players connect.
 
 ## Resources
 

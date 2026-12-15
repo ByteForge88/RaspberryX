@@ -1,6 +1,6 @@
 # Features
 
-This list follows the `stable` branch. See the [1.1.0-alpha2 changelog](changelogs/1.1.0-alpha2.md) for the features added in that release.
+This list follows the `stable` branch. See the [1.1.2-alpha2 changelog](changelogs/1.1.2-alpha2.md) for the changes in this release.
 
 ## Gameplay and server features
 
@@ -36,10 +36,13 @@ RaspberryX also has server-side achievements with saved progress and chat announ
 
 [Browse the plugin documentation](plugin_docs/README.md)
 
+## World imports
+
+- The default world can be imported from compatible Bedrock LevelDB, including terrain in all three dimensions, supported mobs, and player data. [Bedrock import setup](INSTALLATION.md#importing-a-bedrock-leveldb-world)
+- Java Anvil and supported legacy PocketMine worlds import with Chunker installed. The server preserves the source files and reuses the converted save on later starts. [Anvil import setup](INSTALLATION.md#importing-a-java-anvil-world-at-startup)
+
 ## Alpha limitations
 
-- RaspberryX detects and converts a Bedrock LevelDB world when it is selected as the default world. The [Bedrock importer](INSTALLATION.md#importing-a-bedrock-leveldb-world) converts terrain, supported mobs, and player saves while preserving the source database.
-- Java Anvil worlds also [convert at startup](INSTALLATION.md#importing-a-java-anvil-world-at-startup) with Chunker installed.
 - Modern Overworld generation, vanilla structure parity, boss fights, and full Nether and End progression are still in development.
 - Mob behavior, block interactions, and command coverage are still being expanded.
 - PHP plugins use the RaspberryX API. Bedrock behavior packs, the Bedrock Script API, and PocketMine-MP plugin compatibility are outside the scope of this release.

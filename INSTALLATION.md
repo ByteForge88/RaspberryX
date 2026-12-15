@@ -2,7 +2,7 @@
 
 Follow this guide to install or update RaspberryX for Minecraft Bedrock 1.26.70 (protocol 2259). Alpha builds can change world data and plugin APIs, so back up your server data before upgrading.
 
-The examples target `1.1.0-alpha2`. Use the same release tag for the PHAR and the runtime bundle. To install another release, set the `version` variable to its GitHub tag.
+The examples target `1.1.2-alpha2`. Use the same release tag for the PHAR and the runtime bundle. To install another release, set the `version` variable to its GitHub tag.
 
 [Server releases](https://github.com/ByteForge88/RaspberryX/releases) · [PHP and native runtime bundles](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases)
 
@@ -17,7 +17,7 @@ The Linux bundle requires **glibc 2.43 or newer**. The install commands use `cur
 ```bash
 (
     set -e
-    version=1.1.0-alpha2
+    version=1.1.2-alpha2
     mkdir "RaspberryX-$version"
     cd "RaspberryX-$version"
     curl -fL -o RaspberryX.phar "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar"
@@ -29,7 +29,7 @@ The Linux bundle requires **glibc 2.43 or newer**. The install commands use `cur
 )
 ```
 
-Start the server with `./RaspberryX-1.1.0-alpha2/start.sh`.
+Start the server with `./RaspberryX-1.1.2-alpha2/start.sh`.
 
 ### Install on Windows (x64)
 
@@ -40,7 +40,7 @@ Run this in PowerShell from the folder where you want to install RaspberryX.
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '1.1.0-alpha2'
+    $version = '1.1.2-alpha2'
     $folder = "RaspberryX-$version"
     New-Item -ItemType Directory -Path $folder | Out-Null
     Invoke-WebRequest -UseBasicParsing "https://github.com/ByteForge88/RaspberryX/releases/download/$version/RaspberryX.phar" -OutFile "$folder\RaspberryX.phar"
@@ -51,11 +51,11 @@ Run this in PowerShell from the folder where you want to install RaspberryX.
 }
 ```
 
-Start the server with `.\RaspberryX-1.1.0-alpha2\start.cmd`.
+Start the server with `.\RaspberryX-1.1.2-alpha2\start.cmd`.
 
 ### First start
 
-Both install commands create a fresh `RaspberryX-1.1.0-alpha2` folder. To install manually, put `RaspberryX.phar` and your platform's launcher from the source archive in the same folder, then extract the matching ZIP there. On Linux, make both the launcher and PHP executable with `chmod +x start.sh bin/php/php`. [1.1.0-alpha2 server](https://github.com/ByteForge88/RaspberryX/releases/tag/1.1.0-alpha2) · [1.1.0-alpha2 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.1.0-alpha2)
+Both install commands create a fresh `RaspberryX-1.1.2-alpha2` folder. To install manually, put `RaspberryX.phar` and your platform's launcher from the source archive in the same folder, then extract the matching ZIP there. On Linux, make both the launcher and PHP executable with `chmod +x start.sh bin/php/php`. [1.1.2-alpha2 server](https://github.com/ByteForge88/RaspberryX/releases/tag/1.1.2-alpha2) · [1.1.2-alpha2 binaries](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.1.2-alpha2)
 
 1. Choose a language, review the license, and complete the setup wizard. Enter `2` or `skip` to use the defaults. The wizard writes `server.properties`.
 2. Once the console says `Done`, use **Add Server** in Bedrock 1.26.70 with your Xbox account signed in. Enter the server's address and port. Use `127.0.0.1` when the game and server are on the same machine.
@@ -65,7 +65,7 @@ By default, the server is named `RaspberryX` and listens on port `19132` with 20
 Keep the PHAR, launcher, and platform binaries in this layout.
 
 ```text
-RaspberryX-1.1.0-alpha2/
+RaspberryX-1.1.2-alpha2/
   RaspberryX.phar
   start.cmd                      Windows launcher
   start.sh                       Linux launcher
@@ -84,16 +84,16 @@ The server creates `server.properties`, `worlds/`, `players/`, `plugins/`, `plug
 
 ### Update an existing installation
 
-Run `version` in the server console to check the installed version. If it is older than the release you want, run `stop` and paste the command for your platform into a terminal inside the folder containing `RaspberryX.phar`. The commands target `1.1.0-alpha2`. Set the version variable to the exact tag of the release you want.
+Run `version` in the server console to check the installed version. If it is older than the release you want, run `stop` and paste the command for your platform into a terminal inside the folder containing `RaspberryX.phar`. The commands target `1.1.2-alpha2`. Set the version variable to the exact tag of the release you want.
 
-The update keeps your worlds, players, plugins, and `server.properties` in place. It saves the previous PHAR, launcher, and `bin/` directory in a `raspberryx-backup.*` folder, including any custom PHP configuration.
+The update keeps your worlds, players, plugins, and `server.properties` in place. It saves the previous PHAR, launcher, and `bin/` directory in a `raspberryx-backup.*` folder, including any custom PHP configuration. If you installed `bin/chunker-cli.jar`, the updater carries it forward.
 
 #### Linux (x86-64)
 
 ```bash
 (
     set -e
-    version=1.1.0-alpha2
+    version=1.1.2-alpha2
 
     if [ ! -f RaspberryX.phar ] || [ ! -f start.sh ] || [ ! -d bin ]; then
         echo 'Run this from your RaspberryX installation folder.' >&2
@@ -113,6 +113,10 @@ The update keeps your worlds, players, plugins, and `server.properties` in place
     fi
 
     chmod +x "$stage/start.sh" "$stage/bin/php/php"
+    if [ -f bin/chunker-cli.jar ] && [ ! -e "$stage/bin/chunker-cli.jar" ]; then
+        cp -p bin/chunker-cli.jar "$stage/bin/"
+    fi
+
     backup=$(mktemp -d ./raspberryx-backup.XXXXXX)
     cp -p RaspberryX.phar start.sh "$backup/"
     mv bin "$backup/"
@@ -126,7 +130,7 @@ The update keeps your worlds, players, plugins, and `server.properties` in place
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '1.1.0-alpha2'
+    $version = '1.1.2-alpha2'
 
     if (!(Test-Path -LiteralPath 'RaspberryX.phar' -PathType Leaf) -or
         !(Test-Path -LiteralPath 'start.cmd' -PathType Leaf) -or
@@ -149,6 +153,11 @@ The update keeps your worlds, players, plugins, and `server.properties` in place
             throw 'The runtime archive is missing PHP or the native library.'
         }
 
+        if ((Test-Path -LiteralPath 'bin\chunker-cli.jar' -PathType Leaf) -and
+            !(Test-Path -LiteralPath "$stage\bin\chunker-cli.jar")) {
+            Copy-Item -LiteralPath 'bin\chunker-cli.jar' -Destination "$stage\bin"
+        }
+
         New-Item -ItemType Directory -Path $backup | Out-Null
         Copy-Item -LiteralPath 'RaspberryX.phar', 'start.cmd' -Destination $backup
         Move-Item -LiteralPath 'bin' -Destination $backup
@@ -167,7 +176,7 @@ Start the server with `./start.sh` on Linux or `.\start.cmd` on Windows.
 RaspberryX detects a modern Bedrock LevelDB world at startup when it is selected as the default world. This works with the server PHAR or a source checkout.
 
 1. Install the importer dependencies once using Python 3.14. On Windows, run `py -3.14 -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4`. On Linux, run `python3.14 -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4`.
-2. Close the Bedrock server or game and copy the extracted world folder into your RaspberryX server's `worlds/` directory. It must contain `level.dat` and `db/`.
+2. Close the Bedrock server or game and copy the extracted world folder into your RaspberryX server's `worlds/` directory. It must contain `level.dat` and `db/CURRENT`.
 3. Set `world-name` in `server.properties` to that folder's name. Start RaspberryX as usual. It converts the world before players can connect.
 
 The converted world is stored in a `.raspberryx/` subfolder inside the selected world. Future starts load that copy directly. Back up the whole world folder to keep both saves. If Python is installed in a virtual environment or at a custom path, set `RASPBERRY_LEVELDB_PYTHON` to that Python executable before starting.

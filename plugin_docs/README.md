@@ -1,6 +1,6 @@
 # Plugin documentation
 
-These guides cover RaspberryX `1.1.0-alpha2`. Start with [Getting started](getting-started.md) for a working example. [Plugin API changes](../changelogs/1.1.0-alpha2.md#plugin-api)
+These guides cover RaspberryX `1.1.2-alpha2`. Start with [Getting started](getting-started.md) for a working example. [Plugin API changes](../changelogs/1.1.2-alpha2.md#plugin-api)
 
 | Guide | Topics |
 | --- | --- |
