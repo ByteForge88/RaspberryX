@@ -8,13 +8,13 @@ class ServerInfo{
 
     public const string NAME = "RaspberryX";
 
-    public const string VERSION = "1.1.2-alpha2";
+    public const string VERSION = "1.1.3-alpha2";
 
     public const string PLUGIN_API = self::VERSION;
 
     public const string LICENSE = "GNU Lesser General Public License v3.0";
 
-    public const bool IS_DEVELOPMENT = false;
+    public const bool IS_DEVELOPMENT = true;
 
     private function __construct(){
     }
