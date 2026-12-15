@@ -1877,7 +1877,7 @@ class Server{
             return;
         }
 
-        $this->worldManager->importBedrockWorld($worldName);
+        $this->worldManager->importWorld($worldName, Path::join($this->dataPath, "bin", "chunker-cli.jar"));
 
         if($this->worldManager->worldExists($worldName)){
             $world = $this->worldManager->loadWorld($worldName);

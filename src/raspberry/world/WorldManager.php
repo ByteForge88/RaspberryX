@@ -9,8 +9,8 @@ use raspberry\utils\Logger;
 use raspberry\event\world\WorldLoadEvent;
 use raspberry\event\world\WorldUnloadEvent;
 
-use raspberry\world\format\io\BedrockWorldImporter;
 use raspberry\world\format\io\RaspberryWorldProvider;
+use raspberry\world\format\io\WorldImporter;
 use raspberry\world\format\io\WorldMetadata;
 use raspberry\world\generator\GeneratorFactory;
 
@@ -73,12 +73,18 @@ class WorldManager{
     /**
      * @internal
      */
-    public function importBedrockWorld(string $name) : void{
+    public function importWorld(string $name, string $chunker) : void{
         $this->checkNotLoaded($name);
-        $path = $this->worldPath($name);
 
-        if(!$this->worldExists($name) && BedrockWorldImporter::exists($path)){
-            BedrockWorldImporter::convert($path, $this->logger);
+        if($this->worldExists($name)){
+            return;
+        }
+
+        $path = $this->worldPath($name);
+        $format = WorldImporter::detect($path);
+
+        if($format !== null){
+            WorldImporter::convert($path, $format, $chunker, $this->logger);
         }
     }
 
@@ -113,8 +119,8 @@ class WorldManager{
 
         $path = $this->worldPath($name);
 
-        if(BedrockWorldImporter::exists($path)){
-            throw new LogicException("World '{$name}' uses Bedrock LevelDB. Set it as the default world to import it at startup.");
+        if(($format = WorldImporter::detect($path)) !== null){
+            throw new LogicException("World '{$name}' uses {$format}. Set it as the default world to import it at startup.");
         }
 
         //create the generator first, so invalid settings fail before anything is written
@@ -345,7 +351,7 @@ class WorldManager{
     }
 
     private function worldStoragePath(string $path) : string{
-        $converted = BedrockWorldImporter::convertedPath($path);
+        $converted = WorldImporter::convertedPath($path);
 
         return !RaspberryWorldProvider::exists($path) && RaspberryWorldProvider::exists($converted) ? $converted : $path;
     }

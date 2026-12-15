@@ -174,6 +174,16 @@ The converted world is stored in a `.raspberryx/` subfolder inside the selected 
 
 The importer converts saved Overworld, Nether, and End chunks, including block states, waterlogging, biomes, compatible block entities, and supported mobs. It preserves the seed, spawn, and time, and converts mob position, health, names, and supported age and equipment data. RaspberryX uses void terrain outside the imported Overworld chunks and its own generators for new Nether and End chunks. An incompatible block ID or state stops the import and reports the chunk in the console.
 
+### Importing a Java Anvil world at startup
+
+Install the same Python dependencies and make sure Java 17 or newer is on your PATH. Download the Chunker CLI JAR once and save it as `bin/chunker-cli.jar` in the server directory. [Chunker CLI 1.22.1](https://github.com/HiveGamesOSS/Chunker/releases/download/1.22.1/chunker-cli-1.22.1.jar)
+
+Copy the extracted world with `level.dat` and `region/*.mca` into a fresh folder such as `worlds/hub-import/`. Set `world-name=hub-import` and start the server. RaspberryX runs Chunker to produce temporary Bedrock data, imports it into `.raspberryx/`, and loads that native save on later starts. The console reports conversion progress and any errors.
+
+The original Anvil files stay in place. Java imports are subject to Chunker's block and entity support. Existing RaspberryX worlds take precedence when a folder already contains a native save.
+
+PocketMine Anvil saves marked by PocketMine World Converter use Bedrock numeric block IDs. RaspberryX translates legacy slabs, rails, fences, and tall plants on a temporary copy before running Chunker.
+
 ### Player saves
 
 Imported profiles carry compatible inventories, armor, offhand items, ender chests, XP, position, and personal spawn. RaspberryX uses an imported profile on first login when its Xbox XUID or authenticated Microsoft account ID matches. An existing RaspberryX player file takes precedence.

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Import a saved Bedrock LevelDB world into a new RaspberryX world folder."""
+"""Import a Bedrock LevelDB or Java Anvil world into a new RaspberryX world folder."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -19,7 +21,7 @@ from pathlib import Path
 
 try:
     from leveldb import LevelDB, LevelDBException
-    from nbtlib import Byte, Compound, Double, File, Float, Int, List, String
+    from nbtlib import Byte, ByteArray, Compound, Double, File, Float, Int, List, String
 except ModuleNotFoundError:
     sys.exit("Install the importer dependencies with python -m pip install amulet-leveldb==1.1.1 nbtlib==2.0.4")
 
@@ -36,6 +38,9 @@ DATA_3D, SUBCHUNK, LEGACY_TERRAIN, BLOCK_ENTITIES, LEGACY_ACTORS = 0x2B, 0x2F, 0
 PALETTE_BITS = {0, 1, 2, 3, 4, 5, 6, 8, 16}
 PLAYER_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 PLAYER_XUID = re.compile(r"[1-9][0-9]{0,19}")
+ANVIL_SECTOR_BYTES = 4096
+POCKETMINE_ANVIL_BLOCK_IDS = {125: 158, 126: 157, 157: 125, 158: 126}
+POCKETMINE_ANVIL_FENCE_IDS = (85, 188, 189, 190, 192, 191)
 
 
 def read_exact(stream, size):
@@ -149,9 +154,9 @@ def read_biomes(raw, min_y):
         bits = header[0] >> 1
         if bits != 127:
             previous = unpack_palette(stream, bits, read_biome_id)
-        if previous is None:
-            raise ValueError("First biome palette cannot refer to a previous section")
-        palettes[min_y + section] = previous
+        # Some converted worlds omit biomes before the first palette. Use the dimension default.
+        if previous is not None:
+            palettes[min_y + section] = previous
     if stream.read(1):
         raise ValueError("Unexpected data after 3D biome palettes")
     return palettes
@@ -532,13 +537,138 @@ def import_world(source, destination, name, registry_path, mob_types):
     print(f"Imported {destination}")
 
 
+def normalize_pocketmine_chunk(chunk):
+    changed = False
+    for section in chunk.get("Level", {}).get("Sections", []):
+        if "Blocks" not in section:
+            continue
+
+        blocks = bytearray(section["Blocks"].tobytes())
+        data = bytearray(section["Data"].tobytes())
+        extended = section.get("Add")
+        if len(blocks) != 4096 or len(data) != 2048 or (extended is not None and len(extended) != 2048):
+            raise ValueError("Invalid PocketMine Anvil section arrays")
+
+        section_changed = False
+        for index, block in enumerate(blocks):
+            if block not in POCKETMINE_ANVIL_BLOCK_IDS and block not in (43, 85, 175):
+                continue
+
+            shift = (index & 1) * 4
+            offset = index >> 1
+            if extended is not None and (int(extended[offset]) >> shift) & 15:
+                continue
+
+            meta = (data[offset] >> shift) & 15
+            java_block = POCKETMINE_ANVIL_BLOCK_IDS.get(block, block)
+            java_meta = meta
+            if block in (43, 157):
+                java_meta = meta & 7
+            elif block == 85 and meta < len(POCKETMINE_ANVIL_FENCE_IDS):
+                java_block = POCKETMINE_ANVIL_FENCE_IDS[meta]
+                java_meta = 0
+            elif block == 175 and (meta & 8):
+                # Java reads the plant type from the lower half.
+                java_meta = 8
+
+            if (java_block, java_meta) != (block, meta):
+                blocks[index] = java_block
+                data[offset] = (data[offset] & ~(15 << shift)) | (java_meta << shift)
+                section_changed = True
+
+        if section_changed:
+            section["Blocks"] = ByteArray(memoryview(blocks).cast("b"))
+            section["Data"] = ByteArray(memoryview(data).cast("b"))
+            changed = True
+    return changed
+
+
+def normalize_pocketmine_region(path):
+    sector_size = ANVIL_SECTOR_BYTES
+    raw = path.read_bytes()
+    if len(raw) < 2 * sector_size:
+        raise ValueError(f"Truncated Anvil region header in {path.name}")
+
+    converted = bytearray(raw[:2 * sector_size])
+    changed = False
+    decompress = {1: gzip.decompress, 2: zlib.decompress, 3: bytes}
+    for index in range(0, sector_size, 4):
+        location, = struct.unpack_from(">I", raw, index)
+        if location == 0:
+            continue
+
+        offset = (location >> 8) * sector_size
+        capacity = (location & 255) * sector_size
+        if offset < 2 * sector_size or capacity < 5 or offset + capacity > len(raw):
+            raise ValueError(f"Invalid chunk location in {path.name}")
+
+        size, = struct.unpack_from(">I", raw, offset)
+        if not 1 <= size <= capacity - 4:
+            raise ValueError(f"Invalid Anvil chunk length in {path.name}")
+
+        codec = raw[offset + 4]
+        if codec not in decompress:
+            raise ValueError(f"Unsupported PocketMine Anvil compression {codec} in {path.name}")
+
+        record = raw[offset:offset + 4 + size]
+        chunk = File.parse(BytesIO(decompress[codec](record[5:])), byteorder="big")
+        if normalize_pocketmine_chunk(chunk):
+            payload = BytesIO()
+            chunk.write(payload, byteorder="big")
+            compressed = zlib.compress(payload.getvalue())
+            record = struct.pack(">IB", len(compressed) + 1, 2) + compressed
+            changed = True
+
+        sectors = (len(record) + sector_size - 1) // sector_size
+        if sectors > 255 or len(converted) // sector_size >= 1 << 24:
+            raise ValueError(f"Anvil chunk exceeds region limits in {path.name}")
+        struct.pack_into(">I", converted, index, (len(converted) // sector_size << 8) | sectors)
+        converted.extend(record)
+        converted.extend(bytes(sectors * sector_size - len(record)))
+
+    if changed:
+        path.write_bytes(converted)
+
+
+def prepare_anvil_source(source, temp):
+    with (source / "level.dat").open("rb") as level:
+        if level.peek(2)[:2] != b"\x1f\x8b":
+            return source
+        with gzip.GzipFile(fileobj=level) as compressed:
+            metadata = File.parse(compressed, byteorder="big")
+
+    if "PMWC_Converted" not in metadata.get("Data", {}):
+        return source
+
+    print("Detected PocketMine Anvil block IDs. Translating legacy slabs, rails, fences, and plants for Chunker.")
+    staged = Path(temp) / "anvil"
+    shutil.copytree(source, staged, ignore=shutil.ignore_patterns(CONVERTED_DIRECTORY + "*"))
+    for region in staged.rglob("region/r.*.*.mca"):
+        normalize_pocketmine_region(region)
+    return staged
+
+
+def convert_anvil(source, destination, chunker):
+    java = shutil.which("java")
+    if java is None:
+        raise ValueError("Java was not found on PATH. Install Java 17 or newer to run Chunker.")
+
+    print("Converting Java Anvil to Bedrock LevelDB with Chunker.")
+    result = subprocess.run([
+        java, "-jar", str(chunker), "-i", str(source), "-f", "BEDROCK_1_26_70", "-o", str(destination)
+    ], check=False)
+    if result.returncode != 0:
+        raise ValueError(f"Chunker exited with status {result.returncode}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Bedrock world folder, with its server or game stopped")
+    parser.add_argument("source", type=Path, help="world folder, with its server or game stopped")
     parser.add_argument("destination", nargs="?", type=Path, help="new folder inside RaspberryX's worlds directory")
     parser.add_argument("--startup", action="store_true", help="convert the configured world into its .raspberryx folder")
     parser.add_argument("--registry", type=Path, default=BLOCK_STATES, help="RaspberryX block state registry")
     parser.add_argument("--mob-types", help="comma-separated registered RaspberryX mob identifiers")
+    parser.add_argument("--chunker", type=Path, help="Chunker CLI JAR for Java Anvil input")
     args = parser.parse_args()
     if args.startup and args.destination is not None:
         parser.error("--startup takes only the source world folder")
@@ -550,8 +680,15 @@ def main():
     name = args.source.name if args.startup else destination.name
     try:
         mob_types = set(args.mob_types.split(",")) if args.mob_types is not None else None
-        import_world(source, destination, name, args.registry, mob_types)
-    except (OSError, ValueError, KeyError, struct.error, LevelDBException) as error:
+        if args.chunker is None:
+            import_world(source, destination, name, args.registry, mob_types)
+        else:
+            with tempfile.TemporaryDirectory(prefix="raspberryx-anvil-") as temp:
+                bedrock = Path(temp) / "bedrock"
+                anvil = prepare_anvil_source(source, temp)
+                convert_anvil(anvil, bedrock, args.chunker.resolve())
+                import_world(bedrock, destination, name, args.registry, mob_types)
+    except (OSError, ValueError, KeyError, struct.error, zlib.error, LevelDBException) as error:
         parser.exit(1, f"error: {error}\n")
 
 
