@@ -58,6 +58,7 @@ use raspberry\world\liquid\LiquidEngine;
 use JsonException;
 
 use function cos;
+use function in_array;
 use function log;
 use function mt_getrandmax;
 use function mt_rand;
@@ -353,13 +354,18 @@ class Dispensing{
      */
     private static function emptyBucket(World $world, Item $item, int $x, int $y, int $z) : ?Item{
         $target = $world->getBlock($x, $y, $z);
+        $name = $target->getName();
         [$block, $sound] = self::FILLED_BUCKETS[$item->getId()];
         $water = $block === BlockIds::WATER;
         $waterlog = $water && Buckets::canFillBlock($world, $x, $y, $z, $target);
         $netherWater = $water && $world->getDimension() === Dimension::NETHER;
+        $wash = $water && (
+            in_array($name, [BlockIds::COCOA, BlockIds::LEAF_LITTER, BlockIds::PINK_PETALS, BlockIds::WILDFLOWERS, BlockIds::FROG_SPAWN], true) ||
+            (!$waterlog && BlockSupport::needsSupport($target) && LiquidEngine::canReplace($target))
+        );
 
-        if(!$waterlog && preg_match(self::REPLACEABLE, $target->getName()) !== 1 &&
-            !($netherWater && LiquidEngine::canReplace($target))){
+        if(!$waterlog && !$wash && !($water && LiquidEngine::isWater($target)) &&
+            preg_match(self::REPLACEABLE, $name) !== 1 && !($netherWater && LiquidEngine::canReplace($target))){
             return null;
         }
 
@@ -370,10 +376,16 @@ class Dispensing{
 
         $state = Server::getInstance()->getBlockStateRegistry()->getDefaultState($block);
 
-        if($waterlog){
+        if($waterlog && !$wash){
             $world->setSecondaryBlock($x, $y, $z, $state);
         }else{
             $world->setBlock($x, $y, $z, $state);
+
+            if($wash && $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS)){
+                foreach(BlockLoot::getWaterDrops($target) as $drop){
+                    $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $drop);
+                }
+            }
         }
 
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x + 0.5, $y + 0.5, $z + 0.5));

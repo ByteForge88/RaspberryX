@@ -152,7 +152,8 @@ class LiquidEngine{
                 Coral::canWaterlog($name), Skull::isSkull($name),
                 $name === BlockIds::AZALEA, $name === BlockIds::FLOWERING_AZALEA,
                 $name === BlockIds::LEAF_LITTER, $name === BlockIds::PINK_PETALS, $name === BlockIds::WILDFLOWERS,
-                $name === BlockIds::UNDERWATER_TORCH => self::WASHES_AWAY_WHEN_DRY,
+                $name === BlockIds::UNDERWATER_TORCH, $name === BlockIds::DEADBUSH, $name === BlockIds::VINE,
+                str_starts_with($name, "minecraft:") && str_ends_with($name, "_carpet") => self::WASHES_AWAY_WHEN_DRY,
                 default => 0
             };
 

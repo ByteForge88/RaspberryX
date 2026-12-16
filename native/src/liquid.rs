@@ -229,13 +229,13 @@ impl<V: View> Batch<'_, V> {
         !matches!(self.flow_kind(self.info(x, y, z), x, y, z), EMPTY | FLOODABLE | WATER | FLOWING_WATER | LAVA | FLOWING_LAVA | WATERY | BUBBLE_COLUMN)
     }
 
+    fn washes_away_when_dry(&self, info: Info, x: i32, y: i32, z: i32) -> bool {
+        (info.kind == SEA_PICKLE || (info.kind == WATERLOGGABLE && info.extra & WASHES_AWAY_WHEN_DRY != 0)) &&
+            self.secondary_water(x, y, z).is_none()
+    }
+
     fn flow_kind(&self, info: Info, x: i32, y: i32, z: i32) -> u8 {
-        if (info.kind == SEA_PICKLE || (info.kind == WATERLOGGABLE && info.extra & WASHES_AWAY_WHEN_DRY != 0)) &&
-            self.secondary_water(x, y, z).is_none() {
-            FLOODABLE
-        } else {
-            info.kind
-        }
+        if self.washes_away_when_dry(info, x, y, z) { FLOODABLE } else { info.kind }
     }
 
     fn write(&mut self, x: i32, y: i32, z: i32, state: u32, flags: u8) {
@@ -583,6 +583,9 @@ impl LiquidWorld {
             if new_level == level {
                 self.settle(batch, x, y, z, fluid, level as u8, flowing, flags);
             } else if new_level < 0 {
+                if fluid == Fluid::Water && flags == 0 {
+                    self.wash_with_receding_water(batch, x, y, z, level as u8, now);
+                }
                 batch.write(x, y, z, batch.table.air, flags);
                 self.wake_around(batch, x, y, z, now);
                 return;
@@ -597,6 +600,26 @@ impl LiquidWorld {
         }
 
         self.spread(batch, x, y, z, fluid, level as u8, now);
+    }
+
+    fn wash_with_receding_water<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, level: u8, now: u64) {
+        if batch.washes_away_when_dry(batch.info(x, y - 1, z), x, y - 1, z) {
+            self.flow_into(batch, x, y - 1, z, Fluid::Water, true, level | 8, now);
+            return;
+        }
+
+        let next = if level >= 8 { 1 } else { level + 1 };
+
+        if next >= 8 || !batch.is_blocked(x, y - 1, z) ||
+            !HORIZONTAL.iter().any(|&(dx, dz)| batch.washes_away_when_dry(batch.info(x + dx, y, z + dz), x + dx, y, z + dz)) {
+            return;
+        }
+
+        for (dx, dz) in self.flow_directions(batch, x, y, z, Fluid::Water) {
+            if batch.washes_away_when_dry(batch.info(x + dx, y, z + dz), x + dx, y, z + dz) {
+                self.flow_into(batch, x + dx, y, z + dz, Fluid::Water, false, next, now);
+            }
+        }
     }
 
     fn settle<V: View>(&mut self, batch: &mut Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid, level: u8, flowing: bool, flags: u8) {
