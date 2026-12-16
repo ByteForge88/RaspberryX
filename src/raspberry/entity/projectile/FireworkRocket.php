@@ -153,7 +153,7 @@ final class FireworkRocket extends Entity{
         $dx = $this->motion->x * 1.05 + $direction->x * 0.03;
         $dy = $this->motion->y * 1.05 + $direction->y * 0.03;
         $dz = $this->motion->z * 1.05 + $direction->z * 0.03;
-        [$x, $y, $z] = $this->collide($dx, $dy, $dz);
+        [$x, $y, $z] = $this->collide($dx, $dy, $dz, useSlabCollision: true);
 
         // Bedrock adds two small forward impulses at the start of a crossbow launch.
         $boost = match($this->age){

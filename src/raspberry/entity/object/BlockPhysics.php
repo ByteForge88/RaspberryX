@@ -76,7 +76,7 @@ trait BlockPhysics{
     /**
      * @return array{float, float, float}
      */
-    private function collide(float $dx, float $dy, float $dz, bool $useSlabCollision) : array{
+    private function collide(float $dx, float $dy, float $dz, bool $useSlabCollision = false) : array{
         $half = $this->getWidth() / 2;
         $box = [$this->position->x - $half, $this->position->y, $this->position->z - $half, $this->position->x + $half, $this->position->y + $this->getHeight(), $this->position->z + $half];
         $blocks = [];
