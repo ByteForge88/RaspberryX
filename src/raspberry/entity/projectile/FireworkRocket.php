@@ -12,6 +12,7 @@ use raspberry\entity\object\BlockPhysics;
 
 use raspberry\item\Item;
 
+use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\nbt\NbtException;
@@ -20,8 +21,10 @@ use raspberry\nbt\tag\ListTag;
 use raspberry\nbt\tag\Tag;
 
 use raspberry\network\mcpe\protocol\ActorEventPacket;
+use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
+use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\Player;
 
@@ -36,6 +39,8 @@ use function sqrt;
 final class FireworkRocket extends Entity{
     use BlockPhysics;
 
+    public const float SIZE = 0.25;
+
     private const float DAMAGE_RADIUS = 5.0;
 
     private int $age = 0;
@@ -48,16 +53,19 @@ final class FireworkRocket extends Entity{
 
     private int $stars;
 
-    private Player $shooter;
+    private ?Player $shooter;
 
     private bool $attached;
 
-    public function __construct(World $world, Vector3 $position, Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true, bool $attached = false){
+    private bool $crossbow;
+
+    public function __construct(World $world, Vector3 $position, ?Player $shooter, Item $item, float $yaw, float $pitch, bool $spawn = true, bool $attached = false, bool $crossbow = true){
         $this->shooter = $shooter;
-        $this->attached = $attached;
+        $this->attached = $attached && $shooter !== null;
+        $this->crossbow = $crossbow;
 
         $this->direction = Projectile::aimFromRotation($yaw, $pitch, 1.0, 0.0);
-        $this->motion = $attached ? Vector3::zero() : Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
+        $this->motion = $this->attached ? Vector3::zero() : Projectile::aimFromRotation($yaw, $pitch, 0.03, 3.0);
 
         try{
             $tag = $item->getExtraTags()->getCompoundTag("Fireworks");
@@ -79,11 +87,26 @@ final class FireworkRocket extends Entity{
         $this->setRotation(-$yaw, -$pitch);
     }
 
+    public static function fromDispenser(World $world, Vector3 $center, Item $item, int $facing) : self{
+        [$dx, $dy, $dz] = Facing::offset($facing);
+        $yaw = match($facing){
+            Facing::NORTH => 180.0,
+            Facing::WEST => 90.0,
+            Facing::EAST => -90.0,
+            default => 0.0
+        };
+        $position = $center->add($dx * 0.375, $dy > 0 ? 0.25 : $dy * 0.5, $dz * 0.375);
+        $rocket = new self($world, $position, null, $item, $yaw, -90.0 * $dy, spawn: false, crossbow: false);
+        [$x, $y, $z] = $rocket->collide($dx * self::SIZE, $dy * self::SIZE, $dz * self::SIZE, useSlabCollision: true);
+        $rocket->setPosition($position->add($x, $y, $z));
+        return $rocket;
+    }
+
     public function getNetworkTypeId() : string{
         return EntityIds::FIREWORKS_ROCKET;
     }
 
-    public function getOwner() : Player{
+    public function getOwner() : ?Player{
         return $this->shooter;
     }
 
@@ -92,11 +115,11 @@ final class FireworkRocket extends Entity{
     }
 
     public function getWidth() : float{
-        return 0.25;
+        return self::SIZE;
     }
 
     public function getHeight() : float{
-        return 0.25;
+        return self::SIZE;
     }
 
     public function createMetadata() : EntityMetadata{
@@ -124,7 +147,7 @@ final class FireworkRocket extends Entity{
         if($this->attached){
             $owner = $this->shooter;
 
-            if($owner->isClosed() || $owner->isDead() || $owner->getWorld() !== $this->world){
+            if($owner === null || $owner->isClosed() || $owner->isDead() || $owner->getWorld() !== $this->world){
                 $this->close();
                 return;
             }
@@ -156,15 +179,20 @@ final class FireworkRocket extends Entity{
         [$x, $y, $z] = $this->collide($dx, $dy, $dz, useSlabCollision: true);
 
         // Bedrock adds two small forward impulses at the start of a crossbow launch.
-        $boost = match($this->age){
+        $boost = $this->crossbow ? match($this->age){
             2 => 0.04,
             3 => 0.0575,
             default => 0.0
-        };
+        } : 0.0;
 
         $this->motion = new Vector3($x === $dx ? $x + $direction->x * $boost : 0.0,
             $y === $dy ? $y + $direction->y * $boost : 0.0, $z === $dz ? $z + $direction->z * $boost : 0.0);
         $this->move($this->position->add($x, $y, $z), $this->yaw, $this->pitch);
+
+        if(!$this->crossbow && $this->age === 1){
+            $at = $this->position;
+            $this->world->broadcastPacket($at->getFloorX(), $at->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::LAUNCH, $at->x, $at->y, $at->z));
+        }
 
         if($x !== $dx || $y !== $dy || $z !== $dz){
             $packet = SetActorMotionPacket::create($this->id, $this->motion->x, $this->motion->y, $this->motion->z, 0);
@@ -185,7 +213,7 @@ final class FireworkRocket extends Entity{
         if($this->stars > 0){
             foreach($this->world->getEntities() as $entity){
                 if(!$entity instanceof Living || $entity->isClosed() || ($entity instanceof Player && (!$entity->isSpawned() ||
-                    ($entity !== $this->shooter && !$this->shooter->getNetworkSession()->getServer()->isPvpEnabled())))){
+                    ($this->shooter !== null && $entity !== $this->shooter && !$this->shooter->getNetworkSession()->getServer()->isPvpEnabled())))){
                     continue;
                 }
 

@@ -7,9 +7,14 @@ namespace raspberry\crafting;
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 
+use raspberry\nbt\tag\CompoundTag;
+use raspberry\nbt\tag\ListTag;
+use raspberry\nbt\tag\Tag;
+
 use RuntimeException;
 use UnexpectedValueException;
 
+use function array_fill;
 use function array_search;
 use function in_array;
 use function dirname;
@@ -141,6 +146,19 @@ class CraftingManager{
         foreach(DyeRecipe::generate($this->nextNetworkId) as $recipe){
             $this->addCraftingRecipe($recipe);
             ++$this->nextNetworkId;
+        }
+
+        $paper = new RecipeIngredient(ItemIds::PAPER, 0, null, [], 1);
+        $gunpowder = new RecipeIngredient(ItemIds::GUNPOWDER, 0, null, [], 1);
+        $unlock = new RecipeUnlock(RecipeUnlock::CONTEXT_NONE, [$paper]);
+
+        for($flight = 1; $flight <= 3; ++$flight){
+            $rocket = new Item(ItemIds::FIREWORK_ROCKET, 3);
+            $rocket->getExtraTags()->setTag("Fireworks", (new CompoundTag())
+                ->setByte("Flight", $flight)
+                ->setTag("Explosions", new ListTag([], Tag::TAG_COMPOUND)));
+            $input = [$paper, ...array_fill(0, $flight, $gunpowder)];
+            $this->addCraftingRecipe(new ShapelessRecipe("minecraft:firework_rocket_{$flight}", CraftingRecipe::BLOCK_CRAFTING_TABLE, 0, $input, [$rocket], $unlock, $this->nextNetworkId++));
         }
     }
 

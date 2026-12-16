@@ -283,6 +283,7 @@ class BlockPlacer{
                 RedstoneOre::light($world, $x, $y, $z);
 
                 if($held->getId() !== ItemIds::TRIDENT && $held->getId() !== ItemIds::EXPERIENCE_BOTTLE && $held->getId() !== ItemIds::EMPTY_MAP &&
+                    $held->getId() !== ItemIds::FIREWORK_ROCKET &&
                     ($held->isNull() || ItemBlocks::get($held->getId(), $player->getNetworkSession()->getServer()->getBlockStateRegistry()) === null)){
                     $player->swingArm(AnimatePacket::SWING_INTERACT);
                     return;
@@ -311,6 +312,14 @@ class BlockPlacer{
             }
 
             $this->resend($x, $y, $z, $face, $lilyPad);
+            return;
+        }
+
+        if($held->getId() === ItemIds::FIREWORK_ROCKET){
+            if($player->getWorld() === $world && $player->getItemUser()->useFirework($held, $data)){
+                $player->swingArm(AnimatePacket::SWING_INTERACT);
+            }
+
             return;
         }
 

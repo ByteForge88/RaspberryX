@@ -38,6 +38,7 @@ use raspberry\item\Potion;
 use raspberry\item\ToolInfo;
 use raspberry\item\enchantment\Enchantment;
 
+use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\CompletedUsingItemPacket;
@@ -45,6 +46,7 @@ use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\PlayerStartItemCooldownPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\MovementEffectType;
+use raspberry\network\mcpe\protocol\types\inventory\UseItemData;
 
 use raspberry\world\Chunk;
 use raspberry\world\biome\ClimateVariant;
@@ -55,6 +57,8 @@ use function cos;
 use function deg2rad;
 use function floor;
 use function intdiv;
+use function is_finite;
+use function max;
 use function min;
 use function mt_getrandmax;
 use function mt_rand;
@@ -732,28 +736,57 @@ class ItemUser{
         }
     }
 
-    private function useFirework(Item $held) : void{
+    /**
+     * @internal
+     */
+    public function useFirework(Item $held, ?UseItemData $block = null) : bool{
         $player = $this->player;
         $inventory = $player->getInventory();
+        $world = $player->getWorld();
+        $attached = $block === null;
 
-        if(!$player->isGliding() || !$held->equals($inventory->getItemInHand())){
-            return;
+        if($player->isDead() || !$player->getGameMode()->allowsInteraction() || $held->getId() !== ItemIds::FIREWORK_ROCKET ||
+            !$held->equals($inventory->getItemInHand()) || ($attached && !$player->isGliding())){
+            return false;
         }
 
-        $rocket = new FireworkRocket(
-            $player->getWorld(), $player->getPosition(), $player, $held, $player->getYaw(), $player->getPitch(), spawn: false, attached: true
-        );
+        if($block === null){
+            $rocket = new FireworkRocket($world, $player->getPosition(), $player, $held, $player->getYaw(), $player->getPitch(), spawn: false, attached: true);
+        }else{
+            if($block->face < Facing::DOWN || $block->face > Facing::EAST ||
+                !is_finite($block->clickX) || !is_finite($block->clickY) || !is_finite($block->clickZ)){
+                return false;
+            }
 
-        if(!$this->launchThrownItem($rocket)){
-            return;
+            [$dx, $dy, $dz] = Facing::offset($block->face);
+            $edge = 0.5 + FireworkRocket::SIZE / 2;
+            $position = new Vector3(
+                $block->x + ($dx === 0 ? max(0.0, min(1.0, $block->clickX)) : 0.5 + $dx * $edge),
+                $block->y + max(0.0, min(1.0, $block->clickY)) + min(0, $dy) * FireworkRocket::SIZE,
+                $block->z + ($dz === 0 ? max(0.0, min(1.0, $block->clickZ)) : 0.5 + $dz * $edge)
+            );
+
+            if($position->y < $world->getMinY() || $position->y >= $world->getMaxY() + 1 || !$world->isChunkLoaded($position->getChunkX(), $position->getChunkZ())){
+                return false;
+            }
+
+            $rocket = new FireworkRocket($world, $position, $player, $held, 0.0, -90.0, spawn: false, crossbow: false);
+        }
+
+        if(!$this->launchThrownItem($rocket, requiresGliding: $attached)){
+            return false;
         }
 
         if(!$player->getGameMode()->hasInstantBuild()){
             $inventory->setItemInHand($held->getCount() > 1 ? (clone $held)->setCount($held->getCount() - 1) : Item::air());
         }
 
-        $player->sendMovementEffect(MovementEffectType::GLIDE_BOOST, $rocket->getLifetime());
-        $this->playSound(LevelSoundEvent::LAUNCH);
+        if($attached){
+            $player->sendMovementEffect(MovementEffectType::GLIDE_BOOST, $rocket->getLifetime());
+            $this->playSound(LevelSoundEvent::LAUNCH);
+        }
+
+        return true;
     }
 
     private function useFishingRod(Item $held) : void{
@@ -946,7 +979,7 @@ class ItemUser{
         $this->playSound(LevelSoundEvent::ITEM_TRIDENT_THROW);
     }
 
-    private function launchThrownItem(Projectile|ThrownPotion|FireworkRocket $projectile) : bool{
+    private function launchThrownItem(Projectile|ThrownPotion|FireworkRocket $projectile, bool $requiresGliding = false) : bool{
         $player = $this->player;
         $inventory = $player->getInventory();
         $slot = $inventory->getHeldSlot();
@@ -954,7 +987,7 @@ class ItemUser{
         $mode = $player->getGameMode();
 
         if(ProjectileLaunchEvent::canLaunch($projectile) && $player->getGameMode() === $mode &&
-            (!$projectile instanceof FireworkRocket || $player->isGliding()) &&
+            (!$requiresGliding || $player->isGliding()) &&
             $slot === $inventory->getHeldSlot() && $held->equals($inventory->getItemInHand()) && $projectile->spawn()){
             return true;
         }

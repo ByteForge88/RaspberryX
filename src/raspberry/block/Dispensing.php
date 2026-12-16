@@ -23,6 +23,7 @@ use raspberry\entity\object\ThrownPotion;
 use raspberry\entity\projectile\Arrow;
 use raspberry\entity\projectile\Egg;
 use raspberry\entity\projectile\ExperienceBottle;
+use raspberry\entity\projectile\FireworkRocket;
 use raspberry\entity\projectile\SmallFireball;
 use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
@@ -99,6 +100,7 @@ class Dispensing{
         [$x, $y, $z] = [$dispenser->getX() + $dx, $dispenser->getY() + $dy, $dispenser->getZ() + $dz];
         $id = $item->getId();
         $egg = Egg::getVariant($id);
+        $firework = $id === ItemIds::FIREWORK_ROCKET;
         $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $id === ItemIds::EXPERIENCE_BOTTLE || $id === ItemIds::FIRE_CHARGE ||
             $id === ItemIds::TRIDENT || $egg !== null;
 
@@ -120,6 +122,7 @@ class Dispensing{
             preg_match('/^minecraft:\w+_shulker_box$/D', $id) === 1 => self::placeShulkerBox($world, $item, $x, $y, $z, $facing),
             $id === ItemIds::FLINT_AND_STEEL => self::ignite($world, $dispenser, $item, $x, $y, $z),
             $id === ItemIds::SADDLE => self::saddlePig($world, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
+            $firework => self::shootFirework($world, $dispenser, $item, $facing),
             $shootsProjectile => self::shootProjectile($world, $dispenser, $item, $facing, $egg),
             $id === ItemIds::SPLASH_POTION, $id === ItemIds::LINGERING_POTION => self::shootPotion($world, $dispenser, $item, $facing),
             $cart !== null && self::placeCart($world, $x, $y, $z, $facing, $cart),
@@ -132,10 +135,14 @@ class Dispensing{
             if($shootsProjectile){
                 $sound = $id === ItemIds::FIRE_CHARGE ? LevelEvent::SOUND_BLAZE_FIREBALL : LevelEvent::SOUND_LAUNCH;
                 $world->broadcastPacket($sx, $sz, LevelEventPacket::create($sound, $sx + 0.5, $sy + 0.5, $sz + 0.5));
-            }else{
+            }elseif(!$firework){
                 self::playClickSound($world, $sx, $sy, $sz);
             }
-            $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_SHOOT, $sx + 0.5, $sy + 0.5, $sz + 0.5, ($dx + 1) + ($dz + 1) * 3));
+
+            $smokeX = $sx + 0.5 + ($firework ? 0.7 * $dx : 0.0);
+            $smokeY = $sy + ($firework ? 0.3 + 0.7 * $dy : 0.5);
+            $smokeZ = $sz + 0.5 + ($firework ? 0.7 * $dz : 0.0);
+            $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_SHOOT, $smokeX, $smokeY, $smokeZ, ($dx + 1) + ($dz + 1) * 3));
         }
 
         return $result;
@@ -167,6 +174,12 @@ class Dispensing{
 
     public static function playFailSound(World $world, int $x, int $y, int $z) : void{
         $world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_CLICK_FAIL, $x + 0.5, $y + 0.5, $z + 0.5, 1200));
+    }
+
+    private static function shootFirework(World $world, Dispenser $dispenser, Item $item, int $facing) : ?Item{
+        $center = new Vector3($dispenser->getX() + 0.5, $dispenser->getY() + 0.5, $dispenser->getZ() + 0.5);
+        $rocket = FireworkRocket::fromDispenser($world, $center, $item, $facing);
+        return ProjectileLaunchEvent::launch($rocket, $dispenser) ? $item->setCount($item->getCount() - 1) : null;
     }
 
     private static function shootProjectile(World $world, Dispenser $dispenser, Item $item, int $facing, ?ClimateVariant $egg) : ?Item{
