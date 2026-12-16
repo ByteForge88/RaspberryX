@@ -80,6 +80,7 @@ use raspberry\network\mcpe\protocol\types\inventory\UseItemData;
 
 use raspberry\world\Chunk;
 use raspberry\world\Difficulty;
+use raspberry\world\Dimension;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
@@ -169,6 +170,22 @@ class BlockPlacer{
         }
 
         $name = $clicked->getName();
+
+        if($name === BlockIds::BED && $world->getDimension() !== Dimension::OVERWORLD){
+            if($player->getWorld() === $world && !$world->isClosed()){
+                Beds::use($player, $x, $y, $z, $clicked);
+
+                if(!$player->isDead()){
+                    $player->swingArm(AnimatePacket::SWING_INTERACT);
+
+                    if(!$held->isNull()){
+                        $this->resend($x, $y, $z, $face, bed: true);
+                    }
+                }
+            }
+
+            return;
+        }
 
         if($name === BlockIds::DRAGON_EGG){
             if($player->getWorld() === $world && !$world->isClosed()){

@@ -101,6 +101,7 @@ class Native{
         
         void rx_explosion_blocks(const uint32_t* states, const float* resistances, const uint8_t* solids, size_t count, uint32_t air);
         int32_t rx_explode(const uint64_t* chunks, const int32_t* positions, size_t chunk_count, double x, double y, double z, float radius, int64_t seed, const double* boxes, size_t box_count, float* exposures, char** out, size_t* out_length);
+        int32_t rx_explode_fire(const uint64_t* chunks, const int32_t* positions, size_t chunk_count, double x, double y, double z, float radius, int64_t seed, const double* boxes, size_t box_count, float* exposures, char** out, size_t* out_length);
         C;
 
     /** @var (FFI&NativeMethods)|null */

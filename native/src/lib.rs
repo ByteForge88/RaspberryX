@@ -1120,6 +1120,25 @@ pub unsafe extern "C" fn rx_explode(
     boxes: *const f64, box_count: usize, exposures: *mut f32,
     out: *mut *mut u8, out_length: *mut usize,
 ) -> i32 {
+    explode(handles, positions, chunk_count, x, y, z, radius, seed, boxes, box_count, exposures, out, out_length, false)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rx_explode_fire(
+    handles: *const u64, positions: *const i32, chunk_count: usize,
+    x: f64, y: f64, z: f64, radius: f32, seed: i64,
+    boxes: *const f64, box_count: usize, exposures: *mut f32,
+    out: *mut *mut u8, out_length: *mut usize,
+) -> i32 {
+    explode(handles, positions, chunk_count, x, y, z, radius, seed, boxes, box_count, exposures, out, out_length, true)
+}
+
+unsafe fn explode(
+    handles: *const u64, positions: *const i32, chunk_count: usize,
+    x: f64, y: f64, z: f64, radius: f32, seed: i64,
+    boxes: *const f64, box_count: usize, exposures: *mut f32,
+    out: *mut *mut u8, out_length: *mut usize, fire: bool,
+) -> i32 {
     if handles.is_null() || positions.is_null() || chunk_count == 0 {
         return 0;
     }
@@ -1147,9 +1166,13 @@ pub unsafe extern "C" fn rx_explode(
             *exposure = explosion::exposure(&view, x, y, z, [b[0], b[1], b[2]], [b[3], b[4], b[5]]);
         }
 
+        let (blocks, fire_positions) = explosion::blocks(&view, x, y, z, radius, seed, fire);
         let mut data = Vec::new();
+        if fire {
+            data.extend_from_slice(&(blocks.len() as u32).to_le_bytes());
+        }
 
-        for (bx, by, bz) in explosion::blocks(&view, x, y, z, radius, seed) {
+        for (bx, by, bz) in blocks.into_iter().chain(fire_positions) {
             data.extend_from_slice(&bx.to_le_bytes());
             data.extend_from_slice(&by.to_le_bytes());
             data.extend_from_slice(&bz.to_le_bytes());

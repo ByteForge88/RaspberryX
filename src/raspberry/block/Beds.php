@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry\block;
 
+use raspberry\Server;
+
 use raspberry\entity\EntityIds;
 
 use raspberry\math\Facing;
@@ -13,6 +15,9 @@ use raspberry\player\GameMode;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
+use raspberry\world\Dimension;
+use raspberry\world\Explosion;
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use function abs;
@@ -81,6 +86,15 @@ class Beds{
         }
 
         [$headX, $headY, $headZ] = $head;
+
+        if($world->getDimension() !== Dimension::OVERWORLD){
+            if($world->getGameRules()->getBool(GameRules::RESPAWN_BLOCKS_EXPLODE)){
+                self::explode($world, $headX, $headY, $headZ);
+            }
+
+            return true;
+        }
+
         $facing = Facing::fromLegacyDirection((int) $block->getProperty(BlockProperties::DIRECTION));
         [$offsetX, , $offsetZ] = Facing::offset(Facing::opposite($facing));
 
@@ -122,6 +136,29 @@ class Beds{
 
         $player->sleep(new Vector3($headX, $headY, $headZ));
         return true;
+    }
+
+    private static function explode(World $world, int $x, int $y, int $z) : void{
+        $head = $world->getBlock($x, $y, $z);
+
+        if($head->getName() !== BlockIds::BED || $head->getProperty(BlockProperties::HEAD_PIECE_BIT) !== true){
+            return;
+        }
+
+        $foot = self::getFoot($world, $x, $y, $z, $head);
+        $air = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR);
+
+        $world->setBlock($x, $y, $z, $air);
+
+        if($foot !== null){
+            [$footX, $footY, $footZ, $footState] = $foot;
+
+            if($world->getBlock($footX, $footY, $footZ)->equals($footState)){
+                $world->setBlock($footX, $footY, $footZ, $air);
+            }
+        }
+
+        Explosion::fromRespawnBlock($world, new Vector3($x + 0.5, $y + 0.5, $z + 0.5))->explode();
     }
 
     /**

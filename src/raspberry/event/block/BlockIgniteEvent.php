@@ -27,6 +27,7 @@ class BlockIgniteEvent extends BlockChangeEvent{
     public const string CAUSE_LIGHTNING = "lightning";
     public const string CAUSE_FLINT_AND_STEEL = "flint_and_steel";
     public const string CAUSE_FIRE_CHARGE = "fire_charge";
+    public const string CAUSE_EXPLOSION = "explosion";
     public const string CAUSE_PLUGIN = "plugin";
 
     private string $cause;

@@ -47,11 +47,15 @@ fn floor(value: f64) -> i32 {
     value.floor() as i32
 }
 
-pub fn blocks<V: View>(view: &V, x: f64, y: f64, z: f64, radius: f32, seed: i64) -> Vec<(i32, i32, i32)> {
+type BlockPosition = (i32, i32, i32);
+
+pub fn blocks<V: View>(view: &V, x: f64, y: f64, z: f64, radius: f32, seed: i64, fire: bool) -> (Vec<BlockPosition>, Vec<BlockPosition>) {
     let table = table();
     let mut random = JavaRandom::new(seed);
     let mut broken = HashSet::new();
     let mut order = Vec::new();
+    let mut reached = HashSet::new();
+    let mut fire_positions = Vec::new();
     let mut resistance: HashMap<(i32, i32, i32), Option<f32>> = HashMap::new();
 
     let mut resistance_at = |bx: i32, by: i32, bz: i32| -> Option<f32> {
@@ -96,8 +100,14 @@ pub fn blocks<V: View>(view: &V, x: f64, y: f64, z: f64, radius: f32, seed: i64)
                         strength -= (resists + 0.3) * 0.3;
                     }
 
-                    if strength > 0.0 && !air && broken.insert((bx, by, bz)) {
-                        order.push((bx, by, bz));
+                    if strength > 0.0 {
+                        let position = (bx, by, bz);
+                        if !air && broken.insert(position) {
+                            order.push(position);
+                        }
+                        if fire && reached.insert(position) {
+                            fire_positions.push(position);
+                        }
                     }
 
                     rx += dx * STEP;
@@ -109,7 +119,7 @@ pub fn blocks<V: View>(view: &V, x: f64, y: f64, z: f64, radius: f32, seed: i64)
         }
     }
 
-    order
+    (order, fire_positions)
 }
 
 pub fn exposure<V: View>(view: &V, x: f64, y: f64, z: f64, min: [f64; 3], max: [f64; 3]) -> f32 {
@@ -244,7 +254,7 @@ mod tests {
     fn tnt_on_dirt_makes_a_crater() {
         teach();
         let map = Map(HashMap::new());
-        let broken = blocks(&map, 0.5, 0.0625, 0.5, 4.0, 1);
+        let (broken, _) = blocks(&map, 0.5, 0.0625, 0.5, 4.0, 1, false);
 
         assert!(broken.len() > 20 && broken.len() < 200, "{} blocks", broken.len());
         assert!(broken.contains(&(0, -1, 0)));
@@ -262,11 +272,11 @@ mod tests {
             }
         }
 
-        assert!(blocks(&map, 0.5, 0.0625, 0.5, 4.0, 1).is_empty());
+        assert!(blocks(&map, 0.5, 0.0625, 0.5, 4.0, 1, false).0.is_empty());
 
         let mut map = Map(HashMap::new());
         map.0.insert((0, 0, 0), WATER);
-        assert!(blocks(&map, 0.5, 0.0625, 0.5, 4.0, 1).iter().all(|&(_, y, _)| y >= 0));
+        assert!(blocks(&map, 0.5, 0.0625, 0.5, 4.0, 1, false).0.iter().all(|&(_, y, _)| y >= 0));
     }
 
     #[test]
@@ -285,5 +295,20 @@ mod tests {
 
         assert!(open > 0.99, "open {open}");
         assert!(hidden < 0.01, "hidden {hidden}");
+    }
+
+    #[test]
+    fn fire_positions_include_air_and_stop_in_water() {
+        teach();
+        let mut map = Map(HashMap::new());
+        let (broken, reached) = blocks(&map, 0.5, 0.5, 0.5, 5.0, 1, true);
+        assert!(!broken.is_empty());
+        assert!(reached.contains(&(0, 0, 0)));
+        assert!(reached.contains(&(0, 1, 0)));
+
+        map.0.insert((0, 0, 0), WATER);
+        let (broken, reached) = blocks(&map, 0.5, 0.5, 0.5, 5.0, 1, true);
+        assert!(broken.is_empty());
+        assert!(reached.is_empty());
     }
 }

@@ -11,6 +11,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockLoot;
 use raspberry\block\BlockStateIds;
 use raspberry\block\BlockSupport;
+use raspberry\block\Fire;
 use raspberry\block\InfestedBlocks;
 use raspberry\block\TNT;
 use raspberry\block\entity\Lectern;
@@ -26,6 +27,7 @@ use raspberry\entity\object\Painting;
 use raspberry\entity\object\PrimedTNT;
 use raspberry\entity\object\TNTMinecart;
 
+use raspberry\event\block\BlockIgniteEvent;
 use raspberry\event\world\ExplosionEvent;
 
 use raspberry\item\Item;
@@ -77,12 +79,20 @@ class Explosion{
 
     private bool $blockBreaking = true;
 
+    private bool $respawnBlock = false;
+
     public function __construct(World $world, Vector3 $center, float $radius, ?Entity $source = null, float $dropChance = 1.0){
         $this->world = $world;
         $this->center = $center;
         $this->radius = $radius;
         $this->source = $source;
         $this->dropChance = $dropChance;
+    }
+
+    public static function fromRespawnBlock(World $world, Vector3 $center) : self{
+        $explosion = new self($world, $center, 5.0);
+        $explosion->respawnBlock = true;
+        return $explosion;
     }
 
     /**
@@ -167,7 +177,9 @@ class Explosion{
         $near = [];
 
         foreach($world->getEntities() as $entity){
-            if($entity !== $this->source && !$entity->isClosed() && $entity->getPosition()->distance($center) <= $diameter + 1){
+            $margin = $this->respawnBlock ? max(1.0, $entity->getWidth() / 2) : 1.0;
+
+            if($entity !== $this->source && !$entity->isClosed() && $entity->getPosition()->distance($center) <= $diameter + $margin){
                 $near[] = $entity;
             }
         }
@@ -198,15 +210,19 @@ class Explosion{
         $out = $ffi->new("char*");
         $length = $ffi->new("size_t");
 
-        if($ffi->rx_explode($chunks, $positions, $chunkCount, $center->x, $center->y, $center->z, $this->radius, mt_rand(), $boxes, $boxCount, $exposures, FFI::addr($out), FFI::addr($length)) !== 1){
+        $solve = $this->respawnBlock ? "rx_explode_fire" : "rx_explode";
+
+        if($ffi->$solve($chunks, $positions, $chunkCount, $center->x, $center->y, $center->z, $this->radius, mt_rand(), $boxes, $boxCount, $exposures, FFI::addr($out), FFI::addr($length)) !== 1){
             return;
         }
 
         $data = Native::take($out, $length->cdata);
+        $offset = $this->respawnBlock ? 4 : 0;
+        $blockEnd = $this->respawnBlock ? 4 + unpack("Vcount", $data)["count"] * 12 : strlen($data);
         $blocks = [];
 
         if($this->blockBreaking){
-            for($offset = 0, $size = strlen($data); $offset < $size; $offset += 12){
+            for(; $offset < $blockEnd; $offset += 12){
                 $block = unpack("lx/ly/lz", $data, $offset);
                 $blocks[] = new Vector3($block["x"], $block["y"], $block["z"]);
             }
@@ -226,6 +242,7 @@ class Explosion{
         }
 
         $decay = match(true){
+            $this->respawnBlock => true,
             $this->source instanceof PrimedTNT, $this->source instanceof TNTMinecart => $world->getGameRules()->getBool(GameRules::TNT_EXPLOSION_DROP_DECAY),
             $this->source instanceof Creeper => true,
             default => false
@@ -251,21 +268,57 @@ class Explosion{
             $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ(), $survival);
         }
 
+        if($this->respawnBlock){
+            if($this->blockBreaking){
+                $this->startFires($data, $blockEnd);
+            }
+
+            $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_EXPLOSION, $center->x, $center->y, $center->z, (int) $this->radius));
+        }
+
         $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::EXPLODE, $center->x, $center->y, $center->z));
-        $particle = $this->radius >= 2.0 ? ParticleType::HUGE_EXPLOSION : ParticleType::LARGE_EXPLODE;
-        $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLE_LEGACY_EVENT | $particle, $center->x, $center->y, $center->z));
+
+        if(!$this->respawnBlock){
+            $particle = $this->radius >= 2.0 ? ParticleType::HUGE_EXPLOSION : ParticleType::LARGE_EXPLODE;
+            $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLE_LEGACY_EVENT | $particle, $center->x, $center->y, $center->z));
+        }
+    }
+
+    private function startFires(string $data, int $offset) : void{
+        $world = $this->world;
+
+        for($size = strlen($data); $offset < $size; $offset += 12){
+            if(mt_rand(0, 2) !== 0){
+                continue;
+            }
+
+            $position = unpack("lx/ly/lz", $data, $offset);
+            [$x, $y, $z] = [$position["x"], $position["y"], $position["z"]];
+
+            if($y <= $world->getMinY() || $y > $world->getMaxY() || !$world->isChunkLoaded($x >> 4, $z >> 4) ||
+                $world->getBlock($x, $y, $z)->getName() !== BlockIds::AIR || $world->getSecondaryBlock($x, $y, $z)->getName() !== BlockIds::AIR ||
+                !BlockCollision::isFullCube($world->getBlock($x, $y - 1, $z))){
+                continue;
+            }
+
+            BlockIgniteEvent::ignite($world, $x, $y, $z, Fire::stateAt($world, $x, $y, $z), BlockIgniteEvent::CAUSE_EXPLOSION, source: $this->center);
+        }
     }
 
     private function hit(Entity $entity, float $exposure) : void{
         $diameter = $this->radius * 2;
         $position = $entity->getPosition();
-        $distance = $position->distance($this->center) / $diameter;
+        $distance = $position->distance($this->center);
 
-        if($distance > 1.0){
+        if($this->respawnBlock){
+            $distance = max(0.0, $distance - $entity->getWidth() / 2);
+        }
+
+        if($distance > $diameter){
             return;
         }
 
-        $impact = (1.0 - $distance) * $exposure;
+        $impact = (1.0 - $distance / $diameter) * $exposure;
 
         if($impact <= 0.0){
             return;
@@ -281,8 +334,14 @@ class Explosion{
             return;
         }
 
+        $damage = ($impact * $impact + $impact) / 2 * 7 * $diameter + 1;
+
+        if(!$this->respawnBlock){
+            $damage = (float) (int) $damage;
+        }
+
         if($entity instanceof Vehicle){
-            $entity->hurtByExplosion((float) (int) (($impact * $impact + $impact) / 2 * 7 * $diameter + 1));
+            $entity->hurtByExplosion($damage);
             return;
         }
 
@@ -303,7 +362,7 @@ class Explosion{
 
             $cause = $this->source instanceof PrimedTNT || $this->source === null ? DamageSource::CAUSE_BLOCK_EXPLOSION : DamageSource::CAUSE_ENTITY_EXPLOSION;
             $attacker = $cause === DamageSource::CAUSE_ENTITY_EXPLOSION ? $this->source : null;
-            $entity->damage(new DamageSource($cause, (float) (int) (($impact * $impact + $impact) / 2 * 7 * $diameter + 1), $attacker));
+            $entity->damage(new DamageSource($cause, $damage, $attacker));
 
             $push = $impact * (1 - $entity->getKnockbackResistance());
             $motion = $entity->getMotion();
