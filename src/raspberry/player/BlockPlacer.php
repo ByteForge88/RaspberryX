@@ -22,6 +22,7 @@ use raspberry\block\BlockState;
 use raspberry\block\BlockSupport;
 use raspberry\block\Cauldrons;
 use raspberry\block\Coral;
+use raspberry\block\DragonEgg;
 use raspberry\block\EndPortals;
 use raspberry\block\ItemBlocks;
 use raspberry\block\RedstoneOre;
@@ -168,6 +169,20 @@ class BlockPlacer{
         }
 
         $name = $clicked->getName();
+
+        if($name === BlockIds::DRAGON_EGG){
+            if($player->getWorld() === $world && !$world->isClosed()){
+                if(DragonEgg::teleport($world, $x, $y, $z)){
+                    $player->swingArm(AnimatePacket::SWING_INTERACT);
+                }
+
+                if(!$held->isNull()){
+                    $this->resend($x, $y, $z, $face);
+                }
+            }
+
+            return;
+        }
 
         if($name === BlockIds::LODESTONE && ($held->getId() === ItemIds::COMPASS || $held->getId() === ItemIds::LODESTONE_COMPASS)){
             if($player->getGameMode()->allowsBuilding()){

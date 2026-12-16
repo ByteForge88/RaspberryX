@@ -11,6 +11,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
 use raspberry\block\BlockSupport;
 use raspberry\block\BlockState;
+use raspberry\block\DragonEgg;
 use raspberry\block\InfestedBlocks;
 use raspberry\block\RedstoneOre;
 use raspberry\block\NoteBlocks;
@@ -172,6 +173,7 @@ class BlockBreaker{
 
         $this->abort();
 
+        $world = $this->player->getWorld();
         $block = $this->getBreakableBlock($x, $y, $z);
 
         if($block === null){
@@ -183,6 +185,12 @@ class BlockBreaker{
 
         if($event->isCancelled()){
             $this->player->getNetworkSession()->sendBlock($x, $y, $z, $block);
+            return;
+        }
+
+        if($block->getName() === BlockIds::DRAGON_EGG && !$this->player->getGameMode()->hasInstantBuild() &&
+            $this->player->getWorld() === $world && DragonEgg::teleport($world, $x, $y, $z)){
+            $this->player->swingArm(AnimatePacket::SWING_MINE);
             return;
         }
 
