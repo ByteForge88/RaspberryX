@@ -25,6 +25,7 @@ use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
+use function in_array;
 use function str_starts_with;
 
 class Buckets{
@@ -41,6 +42,8 @@ class Buckets{
         ItemIds::TADPOLE_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH]
     ];
 
+    private const array AQUATIC_BLOCKS = [BlockIds::KELP, BlockIds::SEAGRASS, BlockIds::BUBBLE_COLUMN];
+
     private function __construct(){
     }
 
@@ -55,7 +58,7 @@ class Buckets{
             $waterlogged = LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z));
 
             [$filled, $sound] = match(true){
-                $waterlogged || LiquidEngine::isWaterSource($clicked) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
+                $waterlogged || self::isWaterSource($clicked) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
                 self::isSource($clicked, BlockIds::LAVA, BlockIds::FLOWING_LAVA) => [ItemIds::LAVA_BUCKET, LevelSoundEvent::BUCKET_FILL_LAVA],
                 $clicked->getName() === BlockIds::POWDER_SNOW => [ItemIds::POWDER_SNOW_BUCKET, LevelSoundEvent::BUCKET_FILL_POWDER_SNOW],
                 default => [null, null]
@@ -72,13 +75,7 @@ class Buckets{
                 return false;
             }
 
-            $air = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::AIR);
-
-            if($waterlogged){
-                $world->setSecondaryBlock($x, $y, $z, $air);
-            }else{
-                $world->setBlock($x, $y, $z, $air);
-            }
+            self::drain($world, $x, $y, $z, $clicked, $waterlogged);
 
             self::playSound($world, $sound, $x, $y, $z);
             self::exchange($player, $held, $event->getResult());
@@ -158,6 +155,51 @@ class Buckets{
 
         $secondary = $world->getSecondaryBlock($x, $y, $z);
         return $secondary->getName() === BlockIds::AIR || LiquidEngine::isWater($secondary);
+    }
+
+    public static function isWaterSource(BlockState $block) : bool{
+        return LiquidEngine::isWaterSource($block) || in_array($block->getName(), self::AQUATIC_BLOCKS, true);
+    }
+
+    /**
+     * Removes the collected liquid and handles aquatic blocks that depend on it.
+     */
+    public static function drain(World $world, int $x, int $y, int $z, BlockState $block, bool $waterlogged) : void{
+        $registry = Server::getInstance()->getBlockStateRegistry();
+        $air = $registry->getDefaultState(BlockIds::AIR);
+        $name = $block->getName();
+
+        if($waterlogged){
+            $world->setSecondaryBlock($x, $y, $z, $air);
+
+            if(!in_array($name, self::AQUATIC_BLOCKS, true)){
+                return;
+            }
+        }
+
+        if($name === BlockIds::SEAGRASS){
+            $part = $block->getProperty(BlockProperties::SEA_GRASS_TYPE);
+            $otherY = match($part){
+                "double_top" => $y - 1,
+                "double_bot" => $y + 1,
+                default => null
+            };
+
+            if($otherY !== null && $otherY >= $world->getMinY() && $otherY <= $world->getMaxY()){
+                $other = $world->getBlock($x, $otherY, $z);
+
+                if($other->getName() === BlockIds::SEAGRASS &&
+                    $other->getProperty(BlockProperties::SEA_GRASS_TYPE) === ($part === "double_top" ? "double_bot" : "double_top")){
+                    $world->setBlock($x, $otherY, $z, $registry->getDefaultState(BlockIds::WATER));
+                }
+            }
+        }
+
+        $world->setBlock($x, $y, $z, $air);
+
+        if($name === BlockIds::KELP && $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS)){
+            $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), new Item(ItemIds::KELP));
+        }
     }
 
     public static function isSource(BlockState $block, string $still, string $flowing) : bool{

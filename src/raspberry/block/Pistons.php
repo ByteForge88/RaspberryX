@@ -319,6 +319,7 @@ class Pistons{
 
         [$dx, $dy, $dz] = Facing::offset($facing);
         $head = $piston->getName() === BlockIds::STICKY_PISTON ? BlockIds::STICKY_PISTON_ARM_COLLISION : BlockIds::PISTON_ARM_COLLISION;
+        $world->setSecondaryBlock($x + $dx, $y + $dy, $z + $dz, RedstoneUpdater::air());
         $world->setBlock($x + $dx, $y + $dy, $z + $dz, Server::getInstance()->getBlockStateRegistry()->getDefaultState($head)->withProperty(BlockProperties::FACING_DIRECTION, $piston->getProperty(BlockProperties::FACING_DIRECTION)));
 
         $world->sendBlockEntity($arm);

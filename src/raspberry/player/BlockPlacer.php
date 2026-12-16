@@ -45,6 +45,8 @@ use raspberry\block\entity\CommandBlock;
 use raspberry\block\entity\CommandBlockMode;
 use raspberry\block\entity\StructureBlock;
 
+use raspberry\crafting\Anvil;
+
 use raspberry\entity\Human;
 use raspberry\entity\EntityFactory;
 use raspberry\entity\object\Boat;
@@ -236,6 +238,12 @@ class BlockPlacer{
 
         $useBlock = !$player->isSneaking() || $held->isNull();
         $waterBucketUse = $held->getId() === ItemIds::BUCKET || $held->getId() === ItemIds::WATER_BUCKET;
+
+        if($waterBucketUse && (Anvil::isAnvil($clicked) || $name === BlockIds::JIGSAW)){
+            $this->resend($x, $y, $z, $face);
+            return;
+        }
+
         $content = $player->getNetworkSession()->getServer()->getCustomContent();
 
         if($useBlock && $content->interactWithBlock($event)){
@@ -938,8 +946,12 @@ class BlockPlacer{
                 return null;
             }
 
-            if(LiquidEngine::isWater($replaced) && ($name === BlockIds::REDSTONE_WIRE || $block->hasProperty(BlockProperties::CANDLES) ||
-                (!LiquidEngine::isWaterSource($replaced) && ($name === BlockIds::SEA_PICKLE || Coral::canWaterlog($name))))){
+            if(LiquidEngine::isWater($replaced) && (
+                in_array($name, [BlockIds::REDSTONE_WIRE, BlockIds::CACTUS, BlockIds::COCOA, BlockIds::LEAF_LITTER,
+                    BlockIds::PINK_PETALS, BlockIds::WILDFLOWERS, BlockIds::BORDER_BLOCK, BlockIds::FROG_SPAWN], true) ||
+                $block->hasProperty(BlockProperties::CANDLES) ||
+                (!LiquidEngine::isWaterSource($replaced) && ($name === BlockIds::SEA_PICKLE || Coral::canWaterlog($name)))
+            )){
                 return null;
             }
         }

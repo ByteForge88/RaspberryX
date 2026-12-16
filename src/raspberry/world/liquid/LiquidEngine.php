@@ -39,6 +39,7 @@ use function in_array;
 use function mt_rand;
 use function preg_match;
 use function str_ends_with;
+use function str_starts_with;
 use function strlen;
 use function substr;
 use function unpack;
@@ -65,6 +66,7 @@ class LiquidEngine{
 
     private const int WATERLOGS_FROM_ABOVE = 1 << 6;
     private const int WASHES_AWAY_WHEN_DRY = 1 << 7;
+    private const int WATERLOGS_FROM_FLOW = 1 << 8;
 
     private const int DROPS = 1;
     private const int FIZZ = 2;
@@ -145,7 +147,12 @@ class LiquidEngine{
 
             $waterFlags = match(true){
                 $name === BlockIds::BIG_DRIPLEAF, $name === BlockIds::SMALL_DRIPLEAF_BLOCK => self::WATERLOGS_FROM_ABOVE,
-                Coral::canWaterlog($name), Skull::isSkull($name) => self::WASHES_AWAY_WHEN_DRY,
+                $name === BlockIds::TRIP_WIRE, $name === BlockIds::TRIPWIRE_HOOK, $name === BlockIds::FROG_SPAWN,
+                str_starts_with($name, "minecraft:light_block_") => self::WATERLOGS_FROM_FLOW,
+                Coral::canWaterlog($name), Skull::isSkull($name),
+                $name === BlockIds::AZALEA, $name === BlockIds::FLOWERING_AZALEA,
+                $name === BlockIds::LEAF_LITTER, $name === BlockIds::PINK_PETALS, $name === BlockIds::WILDFLOWERS,
+                $name === BlockIds::UNDERWATER_TORCH => self::WASHES_AWAY_WHEN_DRY,
                 default => 0
             };
 
@@ -222,11 +229,22 @@ class LiquidEngine{
             return (1 << $base) | (1 << $back);
         }
 
+        if($name === BlockIds::MUDDY_MANGROVE_ROOTS){
+            return null;
+        }
+
         //doors, gates and trapdoors let water out the same sides whether open or closed
         return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN,
             BlockIds::SEA_PICKLE, BlockIds::DAYLIGHT_DETECTOR, BlockIds::DAYLIGHT_DETECTOR_INVERTED, BlockIds::COMPOSTER,
-            BlockIds::BEACON, BlockIds::END_PORTAL_FRAME], true) ||
-            preg_match('/^minecraft:\w+_shelf$/D', $name) === 1 ||
+            BlockIds::BEACON, BlockIds::END_PORTAL_FRAME, BlockIds::ANVIL, BlockIds::CHIPPED_ANVIL, BlockIds::DAMAGED_ANVIL,
+            BlockIds::PISTON, BlockIds::STICKY_PISTON, BlockIds::PISTON_ARM_COLLISION, BlockIds::STICKY_PISTON_ARM_COLLISION,
+            BlockIds::AZALEA, BlockIds::FLOWERING_AZALEA, BlockIds::CACTUS, BlockIds::COCOA, BlockIds::DEADBUSH,
+            BlockIds::LEAF_LITTER, BlockIds::PINK_PETALS, BlockIds::WILDFLOWERS, BlockIds::RESIN_CLUMP, BlockIds::FROG_SPAWN,
+            BlockIds::TRIP_WIRE, BlockIds::TRIPWIRE_HOOK, BlockIds::WEB, BlockIds::UNDERWATER_TORCH, BlockIds::TURTLE_EGG,
+            BlockIds::DRAGON_EGG, BlockIds::DRIED_GHAST, BlockIds::MOB_SPAWNER, BlockIds::TRIAL_SPAWNER,
+            BlockIds::ICE_CRYSTAL, BlockIds::ICICLE, BlockIds::SULFUR_SPIKE, BlockIds::BARRIER, BlockIds::BORDER_BLOCK,
+            BlockIds::CAMERA, BlockIds::JIGSAW, BlockIds::KELP, BlockIds::SEAGRASS], true) ||
+            preg_match('/^minecraft:(?:\w+_shelf|light_block_(?:[0-9]|1[0-5])|(?:waxed_)?(?:(?:exposed|weathered|oxidized)_)?copper_golem_statue)$/D', $name) === 1 ||
             Rails::isRail($name) || Leaves::isLeaves($name) || Coral::canWaterlog($name) || Skull::isSkull($name) ||
             preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone|' .
                 '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box|' .

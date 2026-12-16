@@ -389,7 +389,7 @@ class Dispensing{
         $waterlogged = LiquidEngine::isWaterSource($world->getSecondaryBlock($x, $y, $z));
 
         [$filled, $sound] = match(true){
-            $waterlogged || LiquidEngine::isWaterSource($block) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
+            $waterlogged || Buckets::isWaterSource($block) => [ItemIds::WATER_BUCKET, LevelSoundEvent::BUCKET_FILL_WATER],
             Buckets::isSource($block, BlockIds::LAVA, BlockIds::FLOWING_LAVA) => [ItemIds::LAVA_BUCKET, LevelSoundEvent::BUCKET_FILL_LAVA],
             $block->getName() === BlockIds::POWDER_SNOW => [ItemIds::POWDER_SNOW_BUCKET, LevelSoundEvent::BUCKET_FILL_POWDER_SNOW],
             default => [null, null]
@@ -399,13 +399,7 @@ class Dispensing{
             return null;
         }
 
-        $air = RedstoneUpdater::air();
-
-        if($waterlogged){
-            $world->setSecondaryBlock($x, $y, $z, $air);
-        }else{
-            $world->setBlock($x, $y, $z, $air);
-        }
+        Buckets::drain($world, $x, $y, $z, $block, $waterlogged);
 
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x + 0.5, $y + 0.5, $z + 0.5));
 

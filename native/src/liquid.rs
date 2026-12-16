@@ -56,6 +56,7 @@ const DOWN: usize = 0;
 const FIRST_HORIZONTAL: usize = 2;
 const WATERLOGS_FROM_ABOVE: u32 = 1 << 6;
 const WASHES_AWAY_WHEN_DRY: u32 = 1 << 7;
+const WATERLOGS_FROM_FLOW: u32 = 1 << 8;
 pub(crate) const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 const AROUND: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];
 
@@ -650,7 +651,8 @@ impl LiquidWorld {
                 true
             }
 
-            WATERLOGGABLE if fluid == Fluid::Water && down && info.extra & WATERLOGS_FROM_ABOVE != 0 &&
+            WATERLOGGABLE if fluid == Fluid::Water &&
+                (info.extra & WATERLOGS_FROM_FLOW != 0 || (down && info.extra & WATERLOGS_FROM_ABOVE != 0)) &&
                 batch.secondary_water(x, y, z).is_none() => {
                 batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level), SECONDARY_LAYER);
                 self.schedule(x, y, z, now + WATER_DELAY);
@@ -668,7 +670,9 @@ impl LiquidWorld {
     }
 
     fn can_flow_through<V: View>(batch: &Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid) -> bool {
-        !batch.is_blocked(x, y, z) && batch.state(x, y, z).is_some() && batch.depth(x, y, z, fluid) != Some(0)
+        let info = batch.info(x, y, z);
+        let waterlogs = fluid == Fluid::Water && info.kind == WATERLOGGABLE && info.extra & WATERLOGS_FROM_FLOW != 0;
+        (waterlogs || !batch.is_blocked(x, y, z)) && batch.state(x, y, z).is_some() && batch.depth(x, y, z, fluid) != Some(0)
     }
 
     fn flow_directions<V: View>(&self, batch: &Batch<V>, x: i32, y: i32, z: i32, fluid: Fluid) -> Vec<(i32, i32)> {
