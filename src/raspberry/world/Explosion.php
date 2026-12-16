@@ -268,17 +268,19 @@ class Explosion{
             $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ(), $survival);
         }
 
-        if($this->respawnBlock){
-            if($this->blockBreaking){
-                $this->startFires($data, $blockEnd);
-            }
+        if($this->respawnBlock && $this->blockBreaking){
+            $this->startFires($data, $blockEnd);
+        }
 
+        $useLegacyParticle = !$this->respawnBlock && !($this->source instanceof PrimedTNT);
+
+        if(!$useLegacyParticle){
             $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_EXPLOSION, $center->x, $center->y, $center->z, (int) $this->radius));
         }
 
         $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::EXPLODE, $center->x, $center->y, $center->z));
 
-        if(!$this->respawnBlock){
+        if($useLegacyParticle){
             $particle = $this->radius >= 2.0 ? ParticleType::HUGE_EXPLOSION : ParticleType::LARGE_EXPLODE;
             $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLE_LEGACY_EVENT | $particle, $center->x, $center->y, $center->z));
         }
@@ -382,7 +384,7 @@ class Explosion{
         }
 
         if($block->getName() === BlockIds::TNT){
-            TNT::ignite($world, $x, $y, $z, TNT::chainFuse());
+            TNT::ignite($world, $x, $y, $z, TNT::chainFuse(), playFuseSound: false);
             return;
         }
 

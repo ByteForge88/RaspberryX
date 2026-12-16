@@ -39,6 +39,8 @@ class PrimedTNT extends Entity{
 
     private int $fuse;
 
+    private bool $fuseStarted = false;
+
     private bool $viewersUpdated = false;
 
     public function __construct(World $world, Vector3 $position, int $fuse = self::DEFAULT_FUSE){
@@ -74,9 +76,9 @@ class PrimedTNT extends Entity{
         $metadata = new EntityMetadata();
         $metadata->setFlag(EntityMetadata::FLAG_HAS_GRAVITY);
         $metadata->setFlag(EntityMetadata::FLAG_HAS_COLLISION);
-        $metadata->setFlag(EntityMetadata::FLAG_IGNITED);
-        $metadata->setLong(EntityMetadata::KEY_FLAGS_TWO, 0);
-        $metadata->setInt(EntityMetadata::KEY_FUSE_TIME, $this->fuse);
+        $metadata->setFlag(EntityMetadata::FLAG_IGNITED, $this->fuseStarted);
+        $metadata->setFlag(EntityMetadata::FLAG_USES_LEGACY_FRICTION);
+        $metadata->setInt(EntityMetadata::KEY_FUSE_TIME, $this->fuseStarted ? $this->fuse : -1);
         $metadata->setFloat(EntityMetadata::KEY_SCALE, 1.0);
         $metadata->setFloat(EntityMetadata::KEY_WIDTH, self::SIZE);
         $metadata->setFloat(EntityMetadata::KEY_HEIGHT, self::SIZE);
@@ -101,8 +103,12 @@ class PrimedTNT extends Entity{
 
         --$this->fuse;
 
+        // Bedrock starts the flash with an ignition update after the actor spawns.
+        $igniting = !$this->fuseStarted;
+        $this->fuseStarted = true;
+
         if($this->viewers !== []){
-            $metadata = new EntityMetadata();
+            $metadata = $igniting ? $this->createMetadata() : new EntityMetadata();
             $metadata->setInt(EntityMetadata::KEY_FUSE_TIME, $this->fuse);
             $packet = SetActorDataPacket::create($this->id, $metadata, 0);
 
