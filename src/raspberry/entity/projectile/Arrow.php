@@ -55,6 +55,10 @@ class Arrow extends Projectile{
     /** an arrow stuck in a block goes after a minute */
     private const int GROUND_LIFE = 1200;
 
+    private const int HIDDEN_LAUNCH_TICKS = 2;
+
+    private const float NETWORK_SIZE = 0.25;
+
     /** a freshly stuck arrow cannot be picked up for this long */
     private const int SHAKE_TICKS = 7;
 
@@ -163,12 +167,22 @@ class Arrow extends Projectile{
         return $this->stuckIn !== null;
     }
 
+    public function isOnGroundForMovement() : bool{
+        return $this->isStuck();
+    }
+
     public function createMetadata() : EntityMetadata{
         $metadata = parent::createMetadata();
-        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, $this->owner !== null && $this->stuckIn === null);
+        $stuck = $this->isStuck();
+        $visible = $stuck || $this->age >= self::HIDDEN_LAUNCH_TICKS;
+        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, !$visible);
+        $metadata->setFlag(EntityMetadata::FLAG_SHOW_NAME, $visible);
+        $metadata->setFlag(EntityMetadata::FLAG_MOVING, $visible && !$stuck);
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->critical);
         $metadata->setFlag(EntityMetadata::FLAG_ON_FIRE, $this->fireTicks !== 0);
-        $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + ($this->crossbowShot ? 1 : 2));
+        $metadata->setFloat(EntityMetadata::KEY_WIDTH, self::NETWORK_SIZE);
+        $metadata->setFloat(EntityMetadata::KEY_HEIGHT, self::NETWORK_SIZE);
+        $metadata->setByte(EntityMetadata::KEY_CUSTOM_DISPLAY, $this->potion === null ? 0 : $this->potion + 1);
         return $metadata;
     }
 
@@ -181,6 +195,11 @@ class Arrow extends Projectile{
 
         if($this->stuckIn === null){
             parent::tick($currentTick);
+
+            if($this->age === self::HIDDEN_LAUNCH_TICKS && !$this->closed && !$this->isStuck()){
+                $this->sendMetadata();
+            }
+
             return;
         }
 
@@ -381,7 +400,10 @@ class Arrow extends Projectile{
     }
 
     private function playSound(string $sound) : void{
-        $this->world->broadcastPacket($this->position->getFloorX(), $this->position->getFloorZ(), LevelSoundEventPacket::create($sound, $this->position->x, $this->position->y, $this->position->z));
+        $packet = LevelSoundEventPacket::create($sound, $this->position->x, $this->position->y, $this->position->z);
+        $packet->entityType = $this->getNetworkTypeId();
+        $packet->entityUniqueId = $this->id;
+        $this->world->broadcastPacket($this->position->getFloorX(), $this->position->getFloorZ(), $packet);
     }
 
     private function sendMetadata() : void{
