@@ -249,7 +249,9 @@ class BlockPlacer{
             $useBlock = str_ends_with($name, "fence_gate") || str_ends_with($name, "_sign") || str_ends_with($name, "chest") ||
                 $name === BlockIds::BELL || $name === BlockIds::DECORATED_POT || $name === BlockIds::FLOWER_POT || $name === BlockIds::CAKE || $candleCake ||
                 in_array($name, [BlockIds::BREWING_STAND, BlockIds::GRINDSTONE, BlockIds::STONECUTTER_BLOCK,
-                    BlockIds::LECTERN, BlockIds::ENCHANTING_TABLE, BlockIds::BED], true) || ItemFrame::isFrame($name) ||
+                    BlockIds::LECTERN, BlockIds::ENCHANTING_TABLE, BlockIds::BED, BlockIds::DAYLIGHT_DETECTOR,
+                    BlockIds::DAYLIGHT_DETECTOR_INVERTED, BlockIds::BEACON], true) || ItemFrame::isFrame($name) ||
+                ($name === BlockIds::COMPOSTER && $clicked->getProperty(BlockProperties::COMPOSTER_FILL_LEVEL) === 8) ||
                 $name === BlockIds::HOPPER || $name === BlockIds::LEVER || $clicked->hasProperty(BlockProperties::BUTTON_PRESSED_BIT) ||
                 preg_match('/(?:_repeater|_comparator|shulker_box)$/D', $name) === 1 ||
                 ($name !== BlockIds::IRON_TRAPDOOR && str_ends_with($name, "trapdoor")) ||
@@ -284,7 +286,7 @@ class BlockPlacer{
                 return;
             }
 
-            if(!($waterBucketUse && ($candleCake || $name === BlockIds::LECTERN)) && preg_match(self::USABLE, $name) === 1){
+            if(!($waterBucketUse && ($candleCake || $name === BlockIds::LECTERN || $name === BlockIds::COMPOSTER)) && preg_match(self::USABLE, $name) === 1){
                 return;
             }
         }
@@ -531,6 +533,14 @@ class BlockPlacer{
 
         if($entity instanceof Sign){
             $this->useSign($entity, $block);
+            return true;
+        }
+
+        if($name === BlockIds::COMPOSTER && $block->getProperty(BlockProperties::COMPOSTER_FILL_LEVEL) === 8){
+            $world = $this->player->getWorld();
+            $world->setBlock($x, $y, $z, $block->withProperty(BlockProperties::COMPOSTER_FILL_LEVEL, 0));
+            $world->dropItem(new Vector3($x + 0.5, $y + 1.0, $z + 0.5), new Item(ItemIds::BONE_MEAL));
+            $this->playSound(LevelSoundEvent::BLOCK_COMPOSTER_EMPTY, $x, $y, $z, null);
             return true;
         }
 

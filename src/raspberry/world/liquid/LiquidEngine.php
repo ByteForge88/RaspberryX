@@ -223,7 +223,10 @@ class LiquidEngine{
         }
 
         //doors, gates and trapdoors let water out the same sides whether open or closed
-        return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN, BlockIds::SEA_PICKLE], true) ||
+        return in_array($name, [BlockIds::LADDER, BlockIds::IRON_BARS, BlockIds::IRON_CHAIN, BlockIds::LANTERN, BlockIds::SOUL_LANTERN,
+            BlockIds::SEA_PICKLE, BlockIds::DAYLIGHT_DETECTOR, BlockIds::DAYLIGHT_DETECTOR_INVERTED, BlockIds::COMPOSTER,
+            BlockIds::BEACON, BlockIds::END_PORTAL_FRAME], true) ||
+            preg_match('/^minecraft:\w+_shelf$/D', $name) === 1 ||
             Rails::isRail($name) || Leaves::isLeaves($name) || Coral::canWaterlog($name) || Skull::isSkull($name) ||
             preg_match('/(?:_fence|_wall|fence_gate|trapdoor|_door|_sign|glass_pane|copper_(?:bars|chain|lantern|grate)|chest|lightning_rod|campfire|candle|bell|decorated_pot|pointed_dripstone|' .
                 '_carpet|scaffolding|end_rod|_pressure_plate|_button|lever|_repeater|_comparator|hopper|shulker_box|' .
