@@ -153,6 +153,15 @@ class BlockSupport{
         return self::kind($block->getName()) !== self::NONE;
     }
 
+    public static function isMountedOrHanging(BlockState $block) : bool{
+        return match(self::kind($block->getName())){
+            self::TORCH, self::LEVER, self::FACING, self::TRIPWIRE_HOOK, self::COCOA,
+            self::BLOCK_FACE, self::CORAL_WALL, self::HANGING, self::CEILING, self::HANGS_FROM,
+            self::ATTACHMENT, self::HANGING_SIGN => true,
+            default => false
+        };
+    }
+
     /**
      * Whether $block can be at x y z. While placing, the other half of a door, bed or tall
      * plant is not there yet and is not asked for.

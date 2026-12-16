@@ -227,7 +227,7 @@ class BlockLoot{
             $name === BlockIds::BARREL, Skull::isSkull($name) => $chance,
             $name === BlockIds::WHEAT, $name === BlockIds::CARROTS, $name === BlockIds::POTATOES, $name === BlockIds::BEETROOT,
             $name === BlockIds::TORCHFLOWER_CROP, $name === BlockIds::PITCHER_CROP,
-            $name === BlockIds::BEEHIVE, BlockEntityFactory::getSaveId($name) !== null => 1.0,
+            $name === BlockIds::BEEHIVE, $name === BlockIds::BELL, BlockEntityFactory::getSaveId($name) !== null => 1.0,
             $name === BlockIds::AMETHYST_CLUSTER, $name === BlockIds::GLOWSTONE, $name === BlockIds::GRAVEL,
             $name === BlockIds::GILDED_BLACKSTONE, $name === BlockIds::SNOW,
             preg_match(self::ORES, $name) === 1 && !str_ends_with($name, "redstone_ore") => $chance * $chance,

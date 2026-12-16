@@ -10,6 +10,7 @@ use raspberry\block\BlockCollision;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockLoot;
 use raspberry\block\BlockStateIds;
+use raspberry\block\BlockSupport;
 use raspberry\block\InfestedBlocks;
 use raspberry\block\TNT;
 
@@ -231,8 +232,19 @@ class Explosion{
         $survival = $decay && $this->radius > 1.0 ? 1.0 / $this->radius : 1.0;
 
         $blocks = $event->getBlocks();
-        // Break crops and other attached blocks in the blast before removing their support.
+        // Break crops and other blocks supported from below in descending order.
         usort($blocks, static fn(Vector3 $left, Vector3 $right) : int => $right->getFloorY() <=> $left->getFloorY());
+
+        // Break mounted blocks before their supports, starting at the bottom of hanging chains.
+        for($i = count($blocks) - 1; $i >= 0; --$i){
+            $block = $blocks[$i];
+            [$x, $y, $z] = [$block->getFloorX(), $block->getFloorY(), $block->getFloorZ()];
+
+            if(BlockSupport::isMountedOrHanging($world->getBlock($x, $y, $z))){
+                $this->breakBlock($x, $y, $z, $survival);
+                unset($blocks[$i]);
+            }
+        }
 
         foreach($blocks as $block){
             $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ(), $survival);
