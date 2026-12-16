@@ -168,6 +168,11 @@ class BlockBreakInfo{
         }
 
         $name = $block->getName();
+
+        if($name === BlockIds::PALE_MOSS_CARPET && $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true){
+            return [];
+        }
+
         $count = match($name){
             BlockIds::SEA_PICKLE => $block->getProperty(BlockProperties::CLUSTER_COUNT) + 1,
             BlockIds::PINK_PETALS, BlockIds::WILDFLOWERS, BlockIds::LEAF_LITTER => $block->getProperty(BlockProperties::GROWTH) + 1,

@@ -22,6 +22,7 @@ use raspberry\player\Player;
 use raspberry\world\World;
 
 use function array_values;
+use function strlen;
 
 abstract class ContainerBlockEntity extends BlockEntity implements InventoryListener{
 
@@ -69,6 +70,24 @@ abstract class ContainerBlockEntity extends BlockEntity implements InventoryList
 
     public function onPlace(Item $item, Player $player, int $face) : void{
         $this->customName = $item->getCustomName();
+    }
+
+    public function getDrops(array $drops) : array{
+        $name = $this->customName;
+
+        if($name === null || strlen($name) > Item::MAX_TEXT_LENGTH || $this instanceof Crafter){
+            return $drops;
+        }
+
+        $saveId = $this->getSaveId();
+
+        foreach($drops as $index => $item){
+            if(!$item->hasCustomName() && BlockEntityFactory::getSaveId($item->getId()) === $saveId){
+                $drops[$index] = (clone $item)->setCustomName($name);
+            }
+        }
+
+        return $drops;
     }
 
     public function onBreak(World $world) : array{

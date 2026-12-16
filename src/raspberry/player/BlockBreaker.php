@@ -9,6 +9,7 @@ use raspberry\block\BlockCollision;
 use raspberry\block\BlockLoot;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
+use raspberry\block\BlockSupport;
 use raspberry\block\BlockState;
 use raspberry\block\InfestedBlocks;
 use raspberry\block\RedstoneOre;
@@ -413,7 +414,7 @@ class BlockBreaker{
         $name = $block->getName();
         $replacement = $this->air();
 
-        if($name === BlockIds::TURTLE_EGG){
+        if($creative && $name === BlockIds::TURTLE_EGG){
             $eggs = self::TURTLE_EGGS[$block->getProperty(BlockProperties::TURTLE_EGG_COUNT)] ?? null;
 
             if($eggs !== null){
@@ -487,7 +488,13 @@ class BlockBreaker{
      */
     private function getOtherHalf(BlockState $block, int $x, int $y, int $z) : ?array{
         if($block->hasProperty(BlockProperties::UPPER_BLOCK_BIT)){
-            return [$x, $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true ? $y - 1 : $y + 1, $z];
+            $upper = $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true;
+
+            if($upper && BlockSupport::canStayWithoutUpperHalf($block->getName())){
+                return null;
+            }
+
+            return [$x, $upper ? $y - 1 : $y + 1, $z];
         }
 
         if($block->getName() === BlockIds::SEAGRASS){

@@ -86,6 +86,7 @@ use function abs;
 use function floor;
 use function in_array;
 use function mb_check_encoding;
+use function max;
 use function min;
 use function mt_rand;
 use function preg_match;
@@ -824,6 +825,11 @@ class BlockPlacer{
 
         if($state->hasProperty(BlockProperties::PERSISTENT_BIT)){
             $state = $state->withProperty(BlockProperties::PERSISTENT_BIT, true);
+        }
+
+        if($blockName === BlockIds::BEEHIVE || $blockName === BlockIds::BEE_NEST){
+            $honey = $held->getExtraTags()->getInt("HoneyLevel", 0) ?? 0;
+            $state = $state->withProperty(BlockProperties::HONEY_LEVEL, max(0, min(5, $honey)));
         }
 
         if(Campfire::isCampfire($blockName) && LiquidEngine::isWaterSource($replaced)){

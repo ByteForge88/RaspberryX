@@ -13,6 +13,7 @@ use raspberry\block\BlockStateIds;
 use raspberry\block\BlockSupport;
 use raspberry\block\InfestedBlocks;
 use raspberry\block\TNT;
+use raspberry\block\entity\Lectern;
 
 use raspberry\entity\Entity;
 use raspberry\entity\Living;
@@ -330,8 +331,12 @@ class Explosion{
         $drops = $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS);
         $entity = $world->getBlockEntity($x, $y, $z);
 
-        foreach($entity?->onBreak($world) ?? [] as $content){
-            $world->dropItem($center, $content);
+        $contents = $entity?->onBreak($world) ?? [];
+
+        if(!($entity instanceof Lectern)){
+            foreach($contents as $content){
+                $world->dropItem($center, $content);
+            }
         }
 
         if($drops && $this->dropChance > 0.0 && ($this->dropChance >= 1.0 || mt_rand() / mt_getrandmax() < $this->dropChance)){

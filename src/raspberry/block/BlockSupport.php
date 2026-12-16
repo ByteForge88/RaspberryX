@@ -162,6 +162,10 @@ class BlockSupport{
         };
     }
 
+    public static function canStayWithoutUpperHalf(string $name) : bool{
+        return $name === BlockIds::PALE_MOSS_CARPET || $name === BlockIds::SMALL_DRIPLEAF_BLOCK;
+    }
+
     /**
      * Whether $block can be at x y z. While placing, the other half of a door, bed or tall
      * plant is not there yet and is not asked for.
@@ -197,7 +201,7 @@ class BlockSupport{
                 return $placing || self::isHalf($below(), $block, false) ? null : false;
             }
 
-            if(!$placing && $block->getName() !== BlockIds::PALE_MOSS_CARPET && !self::isHalf($above(), $block, true)){
+            if(!$placing && !self::canStayWithoutUpperHalf($block->getName()) && !self::isHalf($above(), $block, true)){
                 return false;
             }
         }
@@ -260,6 +264,11 @@ class BlockSupport{
     public static function onBlockChanged(World $world, int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
         if($old->getName() === $new->getName() && !$old->hasProperty(BlockProperties::UPPER_BLOCK_BIT) && $new->getName() !== BlockIds::VINE){
             return;
+        }
+
+        if($old->getName() === BlockIds::PALE_MOSS_CARPET && $old->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true &&
+            $new->getName() !== BlockIds::PALE_MOSS_CARPET){
+            self::shortenPaleMossSides($world, $x, $y - 1, $z);
         }
 
         foreach(Facing::ALL as $face){
@@ -384,6 +393,27 @@ class BlockSupport{
         return LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z)) ||
             (self::at($world, $x, $y + 1, $z)->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK &&
                 LiquidEngine::isWater($world->getSecondaryBlock($x, $y + 1, $z)));
+    }
+
+    private static function shortenPaleMossSides(World $world, int $x, int $y, int $z) : void{
+        $carpet = self::at($world, $x, $y, $z);
+
+        if($carpet->getName() !== BlockIds::PALE_MOSS_CARPET || $carpet->getProperty(BlockProperties::UPPER_BLOCK_BIT) !== false){
+            return;
+        }
+
+        $shorter = $carpet;
+
+        foreach([BlockProperties::PALE_MOSS_CARPET_SIDE_NORTH, BlockProperties::PALE_MOSS_CARPET_SIDE_SOUTH,
+            BlockProperties::PALE_MOSS_CARPET_SIDE_WEST, BlockProperties::PALE_MOSS_CARPET_SIDE_EAST] as $side){
+            if($carpet->getProperty($side) === "tall"){
+                $shorter = $shorter->withProperty($side, "short");
+            }
+        }
+
+        if(!$shorter->equals($carpet)){
+            $world->setBlock($x, $y, $z, $shorter);
+        }
     }
 
     private static function at(World $world, int $x, int $y, int $z) : BlockState{

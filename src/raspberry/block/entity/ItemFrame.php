@@ -14,6 +14,7 @@ use raspberry\item\ItemSerializer;
 use raspberry\nbt\NbtException;
 use raspberry\nbt\tag\CompoundTag;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use function mt_rand;
@@ -103,6 +104,6 @@ class ItemFrame extends BlockEntity{
 
     public function onBreak(World $world) : array{
         $item = $this->popItem();
-        return $item === null ? [] : [$item];
+        return $item === null || !$world->getGameRules()->getBool(GameRules::DO_TILE_DROPS) ? [] : [$item];
     }
 }

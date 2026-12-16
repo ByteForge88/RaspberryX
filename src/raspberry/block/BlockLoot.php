@@ -34,9 +34,9 @@ class BlockLoot{
 
     private const string SILK_TOUCH = '/^minecraft:(\w*_ore|\w*glass(_pane)?|ice|packed_ice|blue_ice|brittle_ice|grass_block|grass_path|hanging_roots|mycelium|podzol|crimson_nylium|warped_nylium|' .
     '\w+_leaves(_flowered)?|bookshelf|chiseled_bookshelf|glowstone|sea_lantern|melon_block|clay|gravel|gilded_blackstone|snow|stone|deepslate|campfire|soul_campfire|ender_chest|' .
-    'brown_mushroom_block|red_mushroom_block|mushroom_stem|creaking_heart|turtle_egg|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
+    'brown_mushroom_block|red_mushroom_block|mushroom_stem|creaking_heart|sculk(_sensor|_catalyst|_shrieker|_vein)?|calibrated_sculk_sensor|amethyst_cluster|' .
     '\w+_coral(_(wall_)?fan|_block)?|weeping_vines|twisting_vines|pale_hanging_moss|bush|(short|tall)_dry_grass|' .
-    '(small|medium|large)_amethyst_bud|beehive|bee_nest)$/D';
+    '(small|medium|large)_amethyst_bud)$/D';
 
     private const string SHEARS = '/^minecraft:(\w+_leaves(_flowered)?|short_grass|fern|deadbush|vine|web|hanging_roots|small_dripleaf_block|nether_sprouts|pale_hanging_moss|bush|(short|tall)_dry_grass)$/D';
 
@@ -102,6 +102,13 @@ class BlockLoot{
             $self = match($name){
                 BlockIds::SNOW_LAYER => $block->getProperty(BlockProperties::HEIGHT) === 7 ?
                     new Item(ItemIds::SNOW) : new Item(ItemIds::SNOW_LAYER, $block->getProperty(BlockProperties::HEIGHT) + 1),
+                BlockIds::TURTLE_EGG => new Item(ItemIds::TURTLE_EGG, match($block->getProperty(BlockProperties::TURTLE_EGG_COUNT)){
+                    "two_egg" => 2,
+                    "three_egg" => 3,
+                    "four_egg" => 4,
+                    default => 1
+                }),
+                BlockIds::BEEHIVE, BlockIds::BEE_NEST => self::hiveItem($block),
                 BlockIds::SCULK_VEIN => self::multifaceItem($block),
                 default => preg_match(self::SILK_TOUCH, $name) === 1 ? self::itemOf($name) : null
             };
@@ -241,6 +248,17 @@ class BlockLoot{
 
     private static function multifaceItem(BlockState $block) : Item{
         return new Item($block->getName(), substr_count(decbin($block->getProperty(BlockProperties::MULTI_FACE_DIRECTION_BITS)), "1"));
+    }
+
+    private static function hiveItem(BlockState $block) : Item{
+        $item = new Item($block->getName());
+        $honey = (int) $block->getProperty(BlockProperties::HONEY_LEVEL);
+
+        if($honey > 0){
+            $item->getExtraTags()->setInt("HoneyLevel", $honey);
+        }
+
+        return $item;
     }
 
     private static function uniformBonus(Item $drop, int $fortune) : Item{
