@@ -36,7 +36,6 @@ use function floor;
 use function min;
 use function mt_getrandmax;
 use function mt_rand;
-use function str_ends_with;
 
 class FallingBlock extends Entity{
     use BlockPhysics;
@@ -114,7 +113,7 @@ class FallingBlock extends Entity{
         }
 
         $falling = $this->fallDistance;
-        $this->fall(self::GRAVITY, self::DRAG, 0.7);
+        $this->fall(self::GRAVITY, self::DRAG, 0.7, true);
 
         if($this->onGround){
             try{
@@ -141,11 +140,12 @@ class FallingBlock extends Entity{
         if($name === BlockIds::POINTED_DRIPSTONE){
             $this->hurtBelow($x, $y, $z, $fallDistance, $this->hurtPerBlock, $this->hurtMax, DamageSource::CAUSE_STALACTITE);
             $this->world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::SOUND_POINTED_DRIPSTONE_LAND, $x + 0.5, $y + 0.5, $z + 0.5));
-            $this->dropAsItem();
+            $rule = FallingBlocks::canFallThrough($this->world->getBlock($x, $y, $z)) ? GameRules::DO_TILE_DROPS : GameRules::DO_ENTITY_DROPS;
+            $this->dropAsItem($block, $rule);
             return;
         }
 
-        if(str_ends_with($name, "suspicious_sand") || str_ends_with($name, "suspicious_gravel")){
+        if($name === BlockIds::SUSPICIOUS_SAND || $name === BlockIds::SUSPICIOUS_GRAVEL){
             $this->world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_DESTROY_BLOCK, $x + 0.5, $y + 0.5, $z + 0.5, Server::getInstance()->getBlockTranslator()->getNetworkId($block)));
             return;
         }
@@ -164,7 +164,7 @@ class FallingBlock extends Entity{
         $here = $this->world->getBlock($x, $y, $z);
 
         if(!FallingBlocks::canFallThrough($here)){
-            $this->dropAsItem();
+            $this->dropAsItem($block);
             return;
         }
 
@@ -172,7 +172,7 @@ class FallingBlock extends Entity{
         $event->call();
 
         if($event->isCancelled()){
-            $this->dropAsItem();
+            $this->dropAsItem($block);
             return;
         }
 
@@ -231,11 +231,14 @@ class FallingBlock extends Entity{
         return $next?->getName() === BlockIds::AIR ? null : $next;
     }
 
-    private function dropAsItem() : void{
-        if(!$this->world->getGameRules()->getBool(GameRules::DO_ENTITY_DROPS)){
+    private function dropAsItem(?BlockState $block = null, string $rule = GameRules::DO_ENTITY_DROPS) : void{
+        $name = ($block ?? $this->block)->getName();
+
+        if($name === BlockIds::SUSPICIOUS_SAND || $name === BlockIds::SUSPICIOUS_GRAVEL ||
+            !$this->world->getGameRules()->getBool($rule)){
             return;
         }
 
-        $this->world->dropItem($this->position, new Item($this->block->getName()));
+        $this->world->dropItem($this->position, new Item($name));
     }
 }

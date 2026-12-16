@@ -29,6 +29,7 @@ use JsonException;
 
 use function in_array;
 use function preg_match;
+use function str_ends_with;
 
 class BlockSupport{
 
@@ -185,7 +186,7 @@ class BlockSupport{
 
         $kind = self::kind($block->getName());
 
-        if($kind === self::NONE || (!$placing && $block->hasProperty(BlockProperties::CANDLES))){
+        if($kind === self::NONE || (!$placing && ($block->getName() === BlockIds::TURTLE_EGG || $block->hasProperty(BlockProperties::CANDLES)))){
             return null;
         }
 
@@ -207,7 +208,7 @@ class BlockSupport{
         }
 
         $stays = match($kind){
-            self::FLOOR => $solid(Facing::DOWN),
+            self::FLOOR => $block->getName() === BlockIds::CACTUS_FLOWER ? self::cactusFlowerStays($below()) : $solid(Facing::DOWN),
             self::FLOOR_ANY => $below()->getName() !== BlockIds::AIR,
             self::FLOWER_POT => self::flowerPotStays($below()),
             self::CHORUS => self::chorusStays($world, $x, $y, $z, $block, $below()),
@@ -227,7 +228,9 @@ class BlockSupport{
                 preg_match('/^minecraft:mangrove_leaves$/D', $above()->getName()) === 1 :
                 preg_match('/^minecraft:(grass_block|dirt|coarse_dirt|podzol|dirt_with_roots|farmland|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|clay)$/D', $below()->getName()) === 1,
             self::SNOW => self::snowStays($below()),
-            self::UNDERWATER => $solid(Facing::DOWN) || $below()->getName() === BlockIds::KELP,
+            self::UNDERWATER => $block->getName() === BlockIds::SEAGRASS && $block->getProperty(BlockProperties::SEA_GRASS_TYPE) === "double_top" ?
+                $placing || ($below()->getName() === BlockIds::SEAGRASS && $below()->getProperty(BlockProperties::SEA_GRASS_TYPE) === "double_bot") :
+                $solid(Facing::DOWN) || $below()->getName() === BlockIds::KELP,
             self::TORCH => $solid(self::torchAttachment($block)),
             self::LEVER => $solid(RedstoneSignal::getAttachment($block)),
             self::FACING => $solid(Facing::opposite((int) $block->getProperty(BlockProperties::FACING_DIRECTION))),
@@ -262,7 +265,9 @@ class BlockSupport{
      * @throws JsonException
      */
     public static function onBlockChanged(World $world, int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
-        if($old->getName() === $new->getName() && !$old->hasProperty(BlockProperties::UPPER_BLOCK_BIT) && $new->getName() !== BlockIds::VINE){
+        if($old->getName() === $new->getName() && !$old->hasProperty(BlockProperties::UPPER_BLOCK_BIT) &&
+            !$old->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) && !$old->hasProperty(BlockProperties::UPSIDE_DOWN_BIT) &&
+            $new->getName() !== BlockIds::VINE){
             return;
         }
 
@@ -375,6 +380,21 @@ class BlockSupport{
         return ($block->getName() === BlockIds::WATER || $block->getName() === BlockIds::FLOWING_WATER) && $block->getProperty(BlockProperties::LIQUID_DEPTH) === 0;
     }
 
+    private static function cactusFlowerStays(BlockState $below) : bool{
+        $name = $below->getName();
+        $properties = $below->getProperties();
+
+        return match(true){
+            str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name) && $below->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) =>
+                $below->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top",
+            str_ends_with($name, "trapdoor") =>
+                ($properties[BlockProperties::OPEN_BIT] ?? false) === false && ($properties[BlockProperties::UPSIDE_DOWN_BIT] ?? false) === true,
+            str_ends_with($name, "_stairs") => ($properties[BlockProperties::UPSIDE_DOWN_BIT] ?? false) === true,
+            preg_match('/^minecraft:(\w+_leaves(_flowered)?|(ender_|trapped_)?chest|cauldron)$/D', $name) === 1 => false,
+            default => BlockCollision::isSolid($below)
+        };
+    }
+
     private static function smallDripleafStays(World $world, int $x, int $y, int $z, BlockState $below, bool $placing) : bool{
         $name = $below->getName();
 
@@ -382,16 +402,13 @@ class BlockSupport{
             return true;
         }
 
-        if(preg_match(self::SOIL_BLOCKS, $name) !== 1){
-            return false;
-        }
-
         if($placing){
-            return LiquidEngine::isWaterSource(self::at($world, $x, $y, $z));
+            return preg_match(self::SOIL_BLOCKS, $name) === 1 && LiquidEngine::isWaterSource(self::at($world, $x, $y, $z));
         }
 
         return LiquidEngine::isWater($world->getSecondaryBlock($x, $y, $z)) ||
-            (self::at($world, $x, $y + 1, $z)->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK &&
+            (preg_match(self::SOIL_BLOCKS, $name) === 1 &&
+                self::at($world, $x, $y + 1, $z)->getName() === BlockIds::SMALL_DRIPLEAF_BLOCK &&
                 LiquidEngine::isWater($world->getSecondaryBlock($x, $y + 1, $z)));
     }
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace raspberry\entity\object;
 
 use raspberry\block\BlockCollision;
+use raspberry\block\BlockProperties;
+use raspberry\block\BlockState;
 
 use raspberry\math\Vector3;
 
@@ -16,6 +18,7 @@ use function abs;
 use function floor;
 use function max;
 use function min;
+use function str_ends_with;
 
 trait BlockPhysics{
 
@@ -37,12 +40,12 @@ trait BlockPhysics{
         return $this->onGround;
     }
 
-    protected function fall(float $gravity, float $drag, float $groundFriction) : void{
+    protected function fall(float $gravity, float $drag, float $groundFriction, bool $useSlabCollision = false) : void{
         $motionX = $this->motion->x;
         $motionY = $this->motion->y - $gravity;
         $motionZ = $this->motion->z;
 
-        [$dx, $dy, $dz] = $this->collide($motionX, $motionY, $motionZ);
+        [$dx, $dy, $dz] = $this->collide($motionX, $motionY, $motionZ, $useSlabCollision);
 
         $this->onGround = $motionY < 0 && $dy !== $motionY;
         $this->fallDistance = $this->onGround ? $this->fallDistance : ($dy < 0 ? $this->fallDistance - $dy : 0.0);
@@ -73,7 +76,7 @@ trait BlockPhysics{
     /**
      * @return array{float, float, float}
      */
-    private function collide(float $dx, float $dy, float $dz) : array{
+    private function collide(float $dx, float $dy, float $dz, bool $useSlabCollision) : array{
         $half = $this->getWidth() / 2;
         $box = [$this->position->x - $half, $this->position->y, $this->position->z - $half, $this->position->x + $half, $this->position->y + $this->getHeight(), $this->position->z + $half];
         $blocks = [];
@@ -81,8 +84,10 @@ trait BlockPhysics{
         for($bx = (int) floor(min($box[0], $box[0] + $dx)); $bx <= (int) floor(max($box[3], $box[3] + $dx)); ++$bx){
             for($by = (int) floor(min($box[1], $box[1] + $dy)); $by <= (int) floor(max($box[4], $box[4] + $dy)); ++$by){
                 for($bz = (int) floor(min($box[2], $box[2] + $dz)); $bz <= (int) floor(max($box[5], $box[5] + $dz)); ++$bz){
-                    if($this->isSolidAt($bx, $by, $bz)){
-                        $blocks[] = [$bx, $by, $bz, $bx + 1, $by + 1, $bz + 1];
+                    $block = $this->getBlockCollision($bx, $by, $bz, $useSlabCollision);
+
+                    if($block !== null){
+                        $blocks[] = $block;
                     }
                 }
             }
@@ -135,10 +140,36 @@ trait BlockPhysics{
     }
 
     private function isSolidAt(int $x, int $y, int $z) : bool{
+        return $this->getSolidBlockAt($x, $y, $z) !== null;
+    }
+
+    private function getSolidBlockAt(int $x, int $y, int $z) : ?BlockState{
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$this->world->isChunkLoaded($x >> 4, $z >> 4)){
-            return false;
+            return null;
         }
 
-        return BlockCollision::isSolid($this->world->getBlock($x, $y, $z));
+        $block = $this->world->getBlock($x, $y, $z);
+        return BlockCollision::isSolid($block) ? $block : null;
+    }
+
+    /**
+     * @return array{int, int|float, int, int, int|float, int}|null
+     */
+    private function getBlockCollision(int $x, int $y, int $z, bool $useSlabCollision) : ?array{
+        $block = $this->getSolidBlockAt($x, $y, $z);
+
+        if($block === null){
+            return null;
+        }
+
+        $name = $block->getName();
+
+        if($useSlabCollision && str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name) && $block->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF)){
+            return $block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top" ?
+                [$x, $y + 0.5, $z, $x + 1, $y + 1, $z + 1] :
+                [$x, $y, $z, $x + 1, $y + 0.5, $z + 1];
+        }
+
+        return [$x, $y, $z, $x + 1, $y + 1, $z + 1];
     }
 }
