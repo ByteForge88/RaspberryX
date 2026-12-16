@@ -14,12 +14,15 @@ use raspberry\nbt\tag\Tag;
 use raspberry\player\Player;
 
 use function count;
+use function strlen;
 
 class Banner extends BlockEntity{
 
     public const MAX_PATTERNS = 16;
 
     private int $base = 0;
+
+    private ?string $customName = null;
 
     /** 1 for the ominous banner */
     private int $type = 0;
@@ -33,6 +36,7 @@ class Banner extends BlockEntity{
 
     public function readData(CompoundTag $nbt) : void{
         $this->base = ($nbt->getInt("Base", 0) ?? 0) & 15;
+        $this->customName = $nbt->getString("CustomName");
         $this->type = $nbt->getInt("Type", 0) ?? 0;
         $this->patterns = self::readPatterns($nbt);
     }
@@ -41,10 +45,15 @@ class Banner extends BlockEntity{
         $nbt->setInt("Base", $this->base);
         $nbt->setInt("Type", $this->type);
         $nbt->setTag("Patterns", $this->writePatterns());
+
+        if($this->customName !== null){
+            $nbt->setString("CustomName", $this->customName);
+        }
     }
 
     public function onPlace(Item $item, Player $player, int $face) : void{
         $this->base = $item->getMeta() & 15;
+        $this->customName = $item->getCustomName();
         $this->type = $item->getExtraTags()->getInt("Type", 0) ?? 0;
         $this->patterns = self::readPatterns($item->getExtraTags());
     }
@@ -53,6 +62,10 @@ class Banner extends BlockEntity{
         foreach($drops as $i => $drop){
             if($drop->getId() === ItemIds::BANNER){
                 $banner = new Item(ItemIds::BANNER, $drop->getCount(), $this->base);
+
+                if($this->customName !== null && strlen($this->customName) <= Item::MAX_TEXT_LENGTH){
+                    $banner->setCustomName($this->customName);
+                }
 
                 if($this->patterns !== []){
                     $banner->getExtraTags()->setTag("Patterns", $this->writePatterns());

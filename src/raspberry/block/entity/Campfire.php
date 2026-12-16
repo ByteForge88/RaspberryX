@@ -23,6 +23,7 @@ use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
@@ -194,6 +195,6 @@ class Campfire extends BlockEntity implements TickableBlockEntity{
         $this->items = [];
         $this->cookTimes = [];
 
-        return $items;
+        return $world->getGameRules()->getBool(GameRules::DO_TILE_DROPS) ? $items : [];
     }
 }

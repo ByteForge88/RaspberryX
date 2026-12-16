@@ -21,6 +21,7 @@ use raspberry\network\mcpe\protocol\RecordStartedPacket;
 
 use raspberry\player\Player;
 
+use raspberry\world\GameRules;
 use raspberry\world\World;
 
 use WeakReference;
@@ -222,7 +223,7 @@ class Jukebox extends BlockEntity implements TickableBlockEntity{
     public function onBreak(World $world) : array{
         $record = $this->takeRecord($world);
 
-        return $record === null ? [] : [$record];
+        return $record === null || !$world->getGameRules()->getBool(GameRules::DO_TILE_DROPS) ? [] : [$record];
     }
 
     private function takeRecord(World $world) : ?Item{
