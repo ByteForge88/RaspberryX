@@ -10,6 +10,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 
+use raspberry\world\Dimension;
 use raspberry\world\World;
 use raspberry\world\light\BlockLight;
 
@@ -35,7 +36,8 @@ class Melting implements RandomTickBehavior{
         $registry = Server::getInstance()->getBlockStateRegistry();
 
         match($state->getName()){
-            BlockIds::ICE => $world->getBlockLight($x, $y, $z) > self::MELT_LIGHT - BlockLight::filter($state) ? BlockFadeEvent::set($world, $x, $y, $z, $registry->getDefaultState(BlockIds::WATER)) : null,
+            BlockIds::ICE => $world->getBlockLight($x, $y, $z) > self::MELT_LIGHT - BlockLight::filter($state) ?
+                BlockFadeEvent::set($world, $x, $y, $z, $registry->getDefaultState($world->getDimension() === Dimension::NETHER ? BlockIds::AIR : BlockIds::WATER)) : null,
             BlockIds::SNOW_LAYER => $world->getBlockLight($x, $y, $z) > self::MELT_LIGHT ? BlockFadeEvent::set($world, $x, $y, $z, $registry->getDefaultState(BlockIds::AIR)) : null,
             BlockIds::FROSTED_ICE => $this->meltFrostedIce($world, $x, $y, $z, $state),
             default => null

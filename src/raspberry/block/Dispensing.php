@@ -49,6 +49,7 @@ use raspberry\player\GameMode;
 use raspberry\player\Player;
 
 use raspberry\world\Chunk;
+use raspberry\world\Dimension;
 use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\biome\ClimateVariant;
@@ -352,13 +353,21 @@ class Dispensing{
      */
     private static function emptyBucket(World $world, Item $item, int $x, int $y, int $z) : ?Item{
         $target = $world->getBlock($x, $y, $z);
-        $waterlog = $item->getId() === ItemIds::WATER_BUCKET && Buckets::canFillBlock($world, $x, $y, $z, $target);
+        [$block, $sound] = self::FILLED_BUCKETS[$item->getId()];
+        $water = $block === BlockIds::WATER;
+        $waterlog = $water && Buckets::canFillBlock($world, $x, $y, $z, $target);
+        $netherWater = $water && $world->getDimension() === Dimension::NETHER;
 
-        if(!$waterlog && preg_match(self::REPLACEABLE, $target->getName()) !== 1){
+        if(!$waterlog && preg_match(self::REPLACEABLE, $target->getName()) !== 1 &&
+            !($netherWater && LiquidEngine::canReplace($target))){
             return null;
         }
 
-        [$block, $sound] = self::FILLED_BUCKETS[$item->getId()];
+        if($netherWater){
+            Buckets::evaporateWater($world, $x, $y, $z);
+            return new Item(ItemIds::BUCKET);
+        }
+
         $state = Server::getInstance()->getBlockStateRegistry()->getDefaultState($block);
 
         if($waterlog){

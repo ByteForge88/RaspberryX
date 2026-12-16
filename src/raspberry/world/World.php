@@ -66,12 +66,14 @@ use raspberry\network\mcpe\protocol\SetTimePacket;
 use raspberry\network\mcpe\protocol\SyncWorldClocksPacket;
 use raspberry\network\mcpe\protocol\BlockActorDataPacket;
 use raspberry\network\mcpe\protocol\GameRulesChangedPacket;
+use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\SpawnParticleEffectPacket;
 use raspberry\network\mcpe\protocol\PlaySoundPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockPacket;
 use raspberry\network\mcpe\protocol\UpdateBlockSyncedPacket;
 use raspberry\network\mcpe\protocol\types\block\BlockActorTransition;
 use raspberry\network\mcpe\protocol\types\block\BlockChangeEntry;
+use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\WorldClock;
 use raspberry\network\mcpe\protocol\types\WorldClockOperation;
 use raspberry\network\mcpe\protocol\types\WorldClockState;
@@ -1048,6 +1050,12 @@ class World{
 
     private function applyBlockChange(int $x, int $y, int $z, BlockState $block, ?Entity $actor = null,
         BlockActorTransition $transition = BlockActorTransition::BLOCK_TO_ACTOR) : void{
+        $drySponge = $block->getName() === BlockIds::WET_SPONGE && $this->dimension === Dimension::NETHER;
+
+        if($drySponge){
+            $block = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::SPONGE);
+        }
+
         $chunk = $this->loadChunk($x >> 4, $z >> 4);
         $oldState = $chunk->getBlock($x & 15, $y, $z & 15);
         $old = $oldState->getName();
@@ -1146,6 +1154,11 @@ class World{
             NetherPortals::onBlockChanged($this, $x, $y, $z, $oldState, $block);
         }elseif($secondaryChanged){
             $this->liquids->onBlockChanged($x, $y, $z);
+        }
+
+        if($drySponge){
+            //Bedrock uses the cauldron steam event when a wet sponge dries.
+            $this->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::CAULDRON_EXPLODE, $x + 0.5, $y + 0.875, $z + 0.5));
         }
     }
 

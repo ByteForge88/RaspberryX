@@ -20,6 +20,7 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\player\Player;
 
+use raspberry\world\Dimension;
 use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
@@ -31,6 +32,7 @@ class Buckets{
     private const array FILLED = [
         ItemIds::WATER_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_WATER],
         ItemIds::LAVA_BUCKET => [BlockIds::LAVA, LevelSoundEvent::BUCKET_EMPTY_LAVA],
+        ItemIds::POWDER_SNOW_BUCKET => [BlockIds::POWDER_SNOW, LevelSoundEvent::BUCKET_EMPTY_POWDER_SNOW],
         ItemIds::COD_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
         ItemIds::SALMON_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
         ItemIds::PUFFERFISH_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
@@ -110,6 +112,11 @@ class Buckets{
             return false;
         }
 
+        if($liquid === BlockIds::WATER && self::evaporateWater($world, $x, $y, $z)){
+            self::exchange($player, $held, $event->getResult());
+            return true;
+        }
+
         $state = Server::getInstance()->getBlockStateRegistry()->getDefaultState($liquid);
 
         if($waterlog){
@@ -129,6 +136,18 @@ class Buckets{
 
         self::playSound($world, $sound, $x, $y, $z);
         self::exchange($player, $held, $event->getResult());
+        return true;
+    }
+
+    /**
+     * Applies the Nether fizz after a water bucket has found a valid target.
+     */
+    public static function evaporateWater(World $world, int $x, int $y, int $z) : bool{
+        if($world->getDimension() !== Dimension::NETHER){
+            return false;
+        }
+
+        self::playSound($world, LevelSoundEvent::FIZZ, $x, $y, $z);
         return true;
     }
 
