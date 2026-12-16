@@ -6,6 +6,7 @@ namespace raspberry\block;
 
 use raspberry\Server;
 
+use raspberry\block\growth\Crops;
 use raspberry\block\growth\Vines;
 use raspberry\block\redstone\RedstoneSignal;
 
@@ -178,9 +179,11 @@ class BlockSupport{
         $below = fn() : BlockState => self::at($world, $x, $y - 1, $z);
         $above = fn() : BlockState => self::at($world, $x, $y + 1, $z);
         $solid = fn(int $face) : bool => BlockCollision::isSolid(self::side($world, $x, $y, $z, $face));
-        $upper = $block->hasProperty(BlockProperties::UPPER_BLOCK_BIT) && $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true;
+        $paired = $block->hasProperty(BlockProperties::UPPER_BLOCK_BIT) &&
+            ($block->getName() !== BlockIds::PITCHER_CROP || $block->getProperty(BlockProperties::GROWTH) >= Crops::PITCHER_TALL);
+        $upper = $paired && $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true;
 
-        if($block->hasProperty(BlockProperties::UPPER_BLOCK_BIT) && $kind !== self::BED){
+        if($paired && $kind !== self::BED){
             if($upper){
                 return $placing || self::isHalf($below(), $block, false) ? null : false;
             }

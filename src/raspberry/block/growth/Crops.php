@@ -30,10 +30,9 @@ class Crops implements RandomTickBehavior{
         "minecraft:pumpkin_stem"
     ];
 
-    private const int MAX_GROWTH = 7;
+    public const int PITCHER_TALL = 3;
 
-    /** a pitcher crop is two blocks tall from this growth on, and done at the last */
-    private const int PITCHER_TALL = 3;
+    private const int MAX_GROWTH = 7;
     private const int PITCHER_DONE = 4;
 
     /** facing_direction of a stem that holds no fruit */
