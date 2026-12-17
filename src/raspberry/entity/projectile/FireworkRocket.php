@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace raspberry\entity\projectile;
 
+use raspberry\block\BlockCollision;
+
 use raspberry\entity\Entity;
 use raspberry\entity\EntityIds;
 use raspberry\entity\Living;
@@ -30,7 +32,7 @@ use raspberry\player\Player;
 
 use raspberry\world\World;
 
-use function ceil;
+use function floor;
 use function max;
 use function min;
 use function mt_rand;
@@ -40,6 +42,8 @@ final class FireworkRocket extends Entity{
     use BlockPhysics;
 
     public const float SIZE = 0.25;
+
+    private const int DEFAULT_LIFETIME = 28;
 
     private const float DAMAGE_RADIUS = 5.0;
 
@@ -69,20 +73,21 @@ final class FireworkRocket extends Entity{
 
         try{
             $tag = $item->getExtraTags()->getCompoundTag("Fireworks");
-            $flight = max(1, min(3, $tag?->getByte("Flight", 1) ?? 1));
+            $flight = $tag?->getByte("Flight");
             $explosions = $tag?->getListTag("Explosions") ?? new ListTag([], Tag::TAG_COMPOUND);
 
             if($explosions->getTagType() !== Tag::TAG_COMPOUND){
                 $explosions = new ListTag([], Tag::TAG_COMPOUND);
             }
         }catch(NbtException){
-            $flight = 1;
+            $flight = null;
             $explosions = new ListTag([], Tag::TAG_COMPOUND);
         }
 
-        $this->fireworks = (new CompoundTag())->setTag("Fireworks", (new CompoundTag())->setByte("Flight", $flight)->setTag("Explosions", $explosions));
+        $duration = $flight === null ? 1 : max(1, min(3, $flight));
+        $this->fireworks = (new CompoundTag())->setTag("Fireworks", (new CompoundTag())->setByte("Flight", $duration)->setTag("Explosions", $explosions));
         $this->stars = min(7, $explosions->count());
-        $this->lifetime = 10 * ($flight + 1) + mt_rand(0, 5) + mt_rand(0, 6);
+        $this->lifetime = $flight === null ? self::DEFAULT_LIFETIME : 10 * ($duration + 1) + mt_rand(0, 5) + mt_rand(0, 6);
         parent::__construct($world, $position, $spawn);
         $this->setRotation(-$yaw, -$pitch);
     }
@@ -217,10 +222,9 @@ final class FireworkRocket extends Entity{
                     continue;
                 }
 
-                $position = $entity->getPosition();
-                $distance = $this->position->distance($position);
+                $distance = $this->position->distance($entity->getPosition());
 
-                if($distance < self::DAMAGE_RADIUS && $this->hasClearPath($position->add(0, $entity->getHeight() / 2, 0))){
+                if($distance < self::DAMAGE_RADIUS && $this->hasClearPath($entity->getEyePosition())){
                     $damage = (5 + 2 * $this->stars) * sqrt(1 - $distance / self::DAMAGE_RADIUS);
                     $entity->damage(new DamageSource(DamageSource::CAUSE_ENTITY_EXPLOSION, $damage, $this->shooter));
                 }
@@ -232,13 +236,82 @@ final class FireworkRocket extends Entity{
 
     private function hasClearPath(Vector3 $target) : bool{
         $from = $this->position;
-        $steps = (int) ceil($from->distance($target) * 4);
+        $origin = [$from->x, $from->y, $from->z];
+        $delta = [$target->x - $from->x, $target->y - $from->y, $target->z - $from->z];
+        $minX = (int) floor(min($from->x, $target->x));
+        $maxX = (int) floor(max($from->x, $target->x));
+        // The fence and wall collision boxes can reach into the block above.
+        $minY = (int) floor(min($from->y, $target->y)) - 1;
+        $maxY = (int) floor(max($from->y, $target->y));
+        $minZ = (int) floor(min($from->z, $target->z));
+        $maxZ = (int) floor(max($from->z, $target->z));
+        $scale = BlockCollision::BOX_SCALE;
 
-        for($i = 1; $i < $steps; ++$i){
-            $fraction = $i / $steps;
-            $point = $from->add(($target->x - $from->x) * $fraction, ($target->y - $from->y) * $fraction, ($target->z - $from->z) * $fraction);
+        for($x = $minX; $x <= $maxX; ++$x){
+            for($y = $minY; $y <= $maxY; ++$y){
+                for($z = $minZ; $z <= $maxZ; ++$z){
+                    $block = $this->getSolidBlockAt($x, $y, $z);
 
-            if($this->isSolidAt($point->getFloorX(), $point->getFloorY(), $point->getFloorZ())){
+                    if($block === null){
+                        continue;
+                    }
+
+                    $boxes = BlockCollision::getBoxes($block);
+
+                    if($boxes === null){
+                        $box = $this->getBlockCollision($x, $y, $z, useSlabCollision: true);
+
+                        if($box !== null && self::intersectsRay($origin, $delta, $box)){
+                            return false;
+                        }
+
+                        continue;
+                    }
+
+                    foreach($boxes as [$left, $bottom, $front, $right, $top, $back]){
+                        $box = [$x + $left / $scale, $y + $bottom / $scale, $z + $front / $scale,
+                            $x + $right / $scale, $y + $top / $scale, $z + $back / $scale];
+
+                        if(self::intersectsRay($origin, $delta, $box)){
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array{float, float, float} $origin
+     * @param array{float, float, float} $delta
+     * @param array{int|float, int|float, int|float, int|float, int|float, int|float} $box
+     */
+    private static function intersectsRay(array $origin, array $delta, array $box) : bool{
+        $enter = 0.0;
+        $leave = 1.0;
+
+        for($axis = 0; $axis < 3; ++$axis){
+            $start = $origin[$axis];
+            $direction = $delta[$axis];
+            $min = $box[$axis];
+            $max = $box[$axis + 3];
+
+            if($direction === 0.0){
+                if($start <= $min || $start >= $max){
+                    return false;
+                }
+
+                continue;
+            }
+
+            $a = ($min - $start) / $direction;
+            $b = ($max - $start) / $direction;
+            $enter = max($enter, min($a, $b));
+            $leave = min($leave, max($a, $b));
+
+            if($enter >= $leave){
                 return false;
             }
         }
