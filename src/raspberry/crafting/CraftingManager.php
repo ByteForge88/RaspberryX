@@ -160,6 +160,8 @@ class CraftingManager{
             $input = [$paper, ...array_fill(0, $flight, $gunpowder)];
             $this->addCraftingRecipe(new ShapelessRecipe("minecraft:firework_rocket_{$flight}", CraftingRecipe::BLOCK_CRAFTING_TABLE, 0, $input, [$rocket], $unlock, $this->nextNetworkId++));
         }
+
+        $this->addCraftingRecipe(new FireworkRecipe($this->nextNetworkId++));
     }
 
     /**

@@ -12,6 +12,7 @@ use raspberry\block\entity\BrewingStand;
 use raspberry\crafting\FurnaceData;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\CopyingRecipe;
+use raspberry\crafting\FireworkRecipe;
 use raspberry\crafting\CartographyRecipe;
 use raspberry\crafting\DecoratedPotRecipe;
 use raspberry\crafting\RecipeIngredient;
@@ -273,7 +274,7 @@ class ItemStackRequestHandler{
 
             foreach($this->changes as $key => [$inventory, $index]){
                 if($inventory instanceof ArmorInventory ||
-                    ($this->madeResult && ($inventory !== $this->player->getUIInventory() || ($this->cartographyResult !== null && $index === Player::UI_CURSOR)))){
+                    ($this->madeResult && ($inventory !== $this->player->getUIInventory() || $index === Player::UI_CURSOR))){
                     $this->resync[$key] = [$inventory, $index];
                 }
             }
@@ -522,6 +523,21 @@ class ItemStackRequestHandler{
 
         if($recipe instanceof ShulkerBoxDyeRecipe){
             $this->craftShulkerBox($recipe, $times, $auto);
+            return;
+        }
+
+        if($recipe instanceof FireworkRecipe){
+            if($this->createdCount !== 0 || $this->pendingResults !== []){
+                throw new UnexpectedValueException("Take the previous crafting result before crafting fireworks");
+            }
+
+            $outputs = $this->consumeGrid($recipe, $times);
+            $this->callCraftEvent($recipe, $times, $outputs);
+            $result = $outputs[0];
+            $this->pendingResults[] = [clone $result, $result->getCount() * $times];
+            $this->create(0);
+            $this->madeResult = true;
+            $this->mustTakeResult = true;
             return;
         }
 
