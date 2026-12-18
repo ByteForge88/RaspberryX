@@ -250,8 +250,9 @@ const FROZEN_DELAY: u64 = 20;
 #[derive(Default)]
 pub struct LiquidWorld {
     nether: bool,
-    scheduled: HashMap<(i32, i32, i32), u64>,
-    queue: BinaryHeap<Reverse<(u64, i32, i32, i32)>>,
+    scheduled: HashMap<(i32, i32, i32), (u64, u64)>,
+    queue: BinaryHeap<Reverse<(u64, u64, i32, i32, i32)>>,
+    next_order: u64,
     random: u64,
     ticking: Option<HashSet<(i32, i32)>>,
 }
@@ -277,12 +278,15 @@ impl LiquidWorld {
     }
 
     fn schedule(&mut self, x: i32, y: i32, z: i32, due: u64) {
-        if self.scheduled.get(&(x, y, z)).is_some_and(|existing| *existing <= due) {
+        if self.scheduled.get(&(x, y, z)).is_some_and(|&(existing, _)| existing <= due) {
             return;
         }
 
-        self.scheduled.insert((x, y, z), due);
-        self.queue.push(Reverse((due, x, y, z)));
+        // Liquid updates due together run in the order they were scheduled.
+        let order = self.next_order;
+        self.next_order += 1;
+        self.scheduled.insert((x, y, z), (due, order));
+        self.queue.push(Reverse((due, order, x, y, z)));
     }
 
     fn wake<V: View>(&mut self, batch: &Batch<V>, x: i32, y: i32, z: i32, now: u64) {
@@ -290,7 +294,7 @@ impl LiquidWorld {
 
         let delay = match info.kind {
             WATER | FLOWING_WATER | WATERY | BUBBLE_COLUMN => WATER_DELAY,
-            LAVA | FLOWING_LAVA if self.mixes(batch, x, y, z) => 1,
+            LAVA | FLOWING_LAVA if self.mixes(batch, x, y, z) => 0,
             LAVA | FLOWING_LAVA => Fluid::Lava.delay(self.nether),
             CONCRETE_POWDER => POWDER_DELAY,
             CORAL_BLOCK if AROUND.iter().any(|&(dx, dy, dz)| batch.is_water(x + dx, y + dy, z + dz)) => return,
@@ -392,14 +396,14 @@ impl LiquidWorld {
         let mut updates = 0;
         let mut frozen = Vec::new();
 
-        while let Some(Reverse((due, x, y, z))) = self.queue.peek().copied() {
+        while let Some(Reverse((due, order, x, y, z))) = self.queue.peek().copied() {
             if due > now || updates >= MAX_UPDATES {
                 break;
             }
 
             self.queue.pop();
 
-            if self.scheduled.get(&(x, y, z)) != Some(&due) {
+            if self.scheduled.get(&(x, y, z)) != Some(&(due, order)) {
                 continue;
             }
 
@@ -592,8 +596,8 @@ impl LiquidWorld {
             } else {
                 level = new_level;
                 batch.write(x, y, z, Self::flowing_state(batch.table, fluid, level as u8), flags);
-                self.schedule(x, y, z, now + delay);
                 self.wake_around(batch, x, y, z, now);
+                self.schedule(x, y, z, now + delay);
             }
         } else {
             self.settle(batch, x, y, z, fluid, 0, flowing, flags);
@@ -874,6 +878,34 @@ mod tests {
 
         for x in -8..=8 {
             assert_eq!(get(&map, x, 0, 0), AIR, "at {x}");
+        }
+    }
+
+    #[test]
+    fn water_drains_in_the_same_order_in_both_directions() {
+        teach();
+
+        for dx in [-1, 1] {
+            let (mut world, mut map, mut now) = (LiquidWorld::new(false), Map(HashMap::new()), 0);
+
+            for x in -9..=9 {
+                map.0.insert((x, 0, -1), STONE);
+                map.0.insert((x, 0, 1), STONE);
+            }
+
+            map.0.insert((-dx, 0, 0), STONE);
+            place(&mut world, &mut map, 0, 0, 0, water(0), now);
+            run(&mut world, &mut map, &mut now, 100);
+            place(&mut world, &mut map, 0, 0, 0, AIR, now);
+            run(&mut world, &mut map, &mut now, 2 * WATER_DELAY);
+
+            for (offset, level) in [6, 5, 4, 3, 4, 5, 6, 7].into_iter().enumerate() {
+                let state = get(&map, offset as i32 * dx, 0, 0);
+                assert!(state == water(level) || state == flowing_water(level), "depth at {offset} in direction {dx}");
+            }
+
+            run(&mut world, &mut map, &mut now, 100);
+            assert!((0..8).all(|offset| get(&map, offset * dx, 0, 0) == AIR));
         }
     }
 
