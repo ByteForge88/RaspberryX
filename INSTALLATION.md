@@ -8,11 +8,11 @@ The examples target `1.1.3-alpha2`. Use the same release tag for the PHAR and th
 
 ## Getting started
 
-RaspberryX requires 64-bit PHP 8.5.12 or later in the 8.5 series, with `webrtc`, `ffi`, `openssl`, `json`, `zlib`, and `phar`. Use PHP 8.5.13 or later in that series for the security fixes, and use the WebRTC extension built for that PHP binary.
+RaspberryX requires 64-bit PHP 8.5.12 or later in the 8.5 series, or PHP 8.6.1 or later in the 8.6 series, with `webrtc`, `ffi`, `openssl`, `json`, `zlib`, and `phar`. Use a current security release with the matching WebRTC extension. The published `1.1.3-alpha2` PHAR requires PHP 8.5. Build a new PHAR from source to use PHP 8.6.
 
 ### Install on Linux (x86-64)
 
-The Linux bundle requires **glibc 2.43 or newer**. The install commands use `curl` and `unzip`. On a host with an older glibc, use a compatible 64-bit PHP 8.5 build with its matching WebRTC extension and build the native library for that host.
+The Linux bundle requires **glibc 2.43 or newer**. The install commands use `curl` and `unzip`. On a host with an older glibc, use a compatible 64-bit PHP build with its matching WebRTC extension and build the native library for that host.
 
 ```bash
 (
