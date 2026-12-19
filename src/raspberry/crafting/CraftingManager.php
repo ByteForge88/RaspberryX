@@ -162,6 +162,7 @@ class CraftingManager{
         }
 
         $this->addCraftingRecipe(new FireworkRecipe($this->nextNetworkId++));
+        $this->addCraftingRecipe(new ShieldDecorationRecipe($this->nextNetworkId++));
     }
 
     /**

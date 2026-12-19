@@ -13,7 +13,7 @@ This list follows the `stable` branch. See the [1.2.0-alpha2 changelog](changelo
 | Server tools | Xbox authentication, resource packs, server transfers, operators, bans, allowlists, and administration commands. Player saves follow a stable UUID across name changes. PHP crash reports are saved to `crashdumps/`. |
 | Plugins | PHAR loading, events, commands, permissions, editable block placement, custom items, blocks and mobs with plugin resource packs, interaction callbacks, item cooldowns, block and mob rewards, block light emission, entity spawn eggs, interactive lobby mobs, scheduled tasks, config and resource files, virtual containers, reactive forms, NPC dialogue, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
 
-Splash and lingering potions affect mobs. Ender pearls and bottles o’ enchanting use their own impact effects, and players can deflect wind charges. Crouching raises a shield in either hand to block attacks, and axe hits temporarily disable it.
+Splash and lingering potions affect mobs. Ender pearls and bottles o’ enchanting use their own impact effects, and players can deflect wind charges. Crouching raises a shield in either hand to block attacks, and axe hits temporarily disable it. Combine a plain shield and a banner in the crafting grid to decorate the shield.
 
 RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
 

@@ -12,6 +12,7 @@ use raspberry\crafting\CraftingManager;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\DyeRecipe;
 use raspberry\crafting\FireworkRecipe;
+use raspberry\crafting\ShieldDecorationRecipe;
 use raspberry\crafting\RecipeIngredient;
 use raspberry\crafting\ShapedRecipe;
 use raspberry\crafting\ShulkerBoxDyeRecipe;
@@ -110,7 +111,7 @@ class ItemTranslator{
         $packet = new CraftingDataPacket();
 
         foreach($crafting->getCraftingRecipes() as $recipe){
-            if($recipe instanceof CopyingRecipe || $recipe instanceof CartographyRecipe || $recipe instanceof FireworkRecipe){
+            if($recipe instanceof CopyingRecipe || $recipe instanceof CartographyRecipe || $recipe instanceof FireworkRecipe || $recipe instanceof ShieldDecorationRecipe){
                 $packet->multi[] = [$recipe->getUuid(), $recipe->getNetworkId()];
                 continue;
             }

@@ -13,6 +13,7 @@ use raspberry\crafting\FurnaceData;
 use raspberry\crafting\CraftingRecipe;
 use raspberry\crafting\CopyingRecipe;
 use raspberry\crafting\FireworkRecipe;
+use raspberry\crafting\ShieldDecorationRecipe;
 use raspberry\crafting\CartographyRecipe;
 use raspberry\crafting\DecoratedPotRecipe;
 use raspberry\crafting\RecipeIngredient;
@@ -526,9 +527,9 @@ class ItemStackRequestHandler{
             return;
         }
 
-        if($recipe instanceof FireworkRecipe){
+        if($recipe instanceof FireworkRecipe || $recipe instanceof ShieldDecorationRecipe){
             if($this->createdCount !== 0 || $this->pendingResults !== []){
-                throw new UnexpectedValueException("Take the previous crafting result before crafting fireworks");
+                throw new UnexpectedValueException("Take the previous crafting result before crafting " . $recipe->getId());
             }
 
             $outputs = $this->consumeGrid($recipe, $times);

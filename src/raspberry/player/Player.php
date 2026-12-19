@@ -1236,6 +1236,12 @@ class Player extends Human implements CommandSender{
         }
     }
 
+    private function swingAttack() : void{
+        $this->shield->onAttack();
+        $this->updateShield();
+        $this->swingArm(AnimatePacket::SWING_ATTACK);
+    }
+
     public function broadcastOffHandItem() : void{
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->sendOffHandItem($this);
@@ -2182,6 +2188,7 @@ class Player extends Human implements CommandSender{
      */
     public function onUsingItemChanged() : void{
         if($this->spawned){
+            $this->shield->update();
             $this->broadcastEffectVisuals();
         }
     }
@@ -2236,7 +2243,7 @@ class Player extends Human implements CommandSender{
             return false;
         }
 
-        $this->swingArm(AnimatePacket::SWING_ATTACK);
+        $this->swingAttack();
         $painting->destroy(!$this->gameMode->hasInstantBuild());
         return true;
     }
@@ -2248,7 +2255,7 @@ class Player extends Human implements CommandSender{
             return false;
         }
 
-        $this->swingArm(AnimatePacket::SWING_ATTACK);
+        $this->swingAttack();
         $vehicle->hurt(min(4.0, ToolInfo::getAttackDamage($this->inventory->getItemInHand()->getId())), $this);
         return true;
     }
@@ -2262,7 +2269,7 @@ class Player extends Human implements CommandSender{
                 return false;
             }
 
-            $this->swingArm(AnimatePacket::SWING_ATTACK);
+            $this->swingAttack();
             return true;
         }
 
@@ -2278,7 +2285,7 @@ class Player extends Human implements CommandSender{
                 return false;
             }
 
-            $this->swingArm(AnimatePacket::SWING_ATTACK);
+            $this->swingAttack();
             $target->destroy();
             return true;
         }
@@ -2301,7 +2308,7 @@ class Player extends Human implements CommandSender{
             return false;
         }
 
-        $this->swingArm(AnimatePacket::SWING_ATTACK);
+        $this->swingAttack();
         $this->exhaust(0.1);
 
         $held = $this->inventory->getItemInHand();
@@ -2812,6 +2819,13 @@ class Player extends Human implements CommandSender{
 
     public function isBlocking() : bool{
         return $this->shield->isRaised();
+    }
+
+    /**
+     * @internal
+     */
+    public function isShieldTransitioning() : bool{
+        return $this->shield->isTransitioning();
     }
 
     /**
