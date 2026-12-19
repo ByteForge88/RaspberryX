@@ -1306,7 +1306,10 @@ class NetworkSession{
         }
 
         $this->flush();
-        $this->sendBatch($packets);
+
+        if($this->isConnected()){
+            $this->sendBatch($packets);
+        }
     }
 
     public function flush() : void{
@@ -1342,6 +1345,10 @@ class NetworkSession{
         }
 
         foreach(array_chunk($this->batchBlockUpdates($packets), PacketBatch::MAX_PACKETS) as $part){
+            if(!$this->isConnected()){
+                return;
+            }
+
             $batch = $this->server->getPacketBatch()->encode($part);
             $this->server->getTransport()->sendReliable($this->id, $this->compression->encode($batch));
         }
@@ -1423,6 +1430,10 @@ class NetworkSession{
 
         if($this->compression->isEnabled()){
             $this->sendDataPacket(DisconnectPacket::create($message), true);
+
+            if(!$this->isConnected()){
+                return;
+            }
         }
 
         $this->closeReason = $logReason ?? $message;
@@ -1436,6 +1447,11 @@ class NetworkSession{
         }
 
         $this->sendDataPacket(TransferPacket::create($address, $port), true);
+
+        if(!$this->isConnected()){
+            return false;
+        }
+
         $this->closeReason = $reason ?? "Transferred to another server";
         $this->state = self::STATE_DISCONNECTING;
         $this->disconnectAtTick = $this->server->getCurrentTick() + self::DISCONNECT_DELAY_TICKS;
@@ -1506,6 +1522,7 @@ class NetworkSession{
         $reason = $this->closeReason ?? $transportReason;
 
         $this->state = self::STATE_CLOSED;
+        $this->buffer = [];
         $this->gameTestRun = null;
         $this->npcDialogue = null;
         $this->player?->updateCursorItemDrag(false);
@@ -3800,7 +3817,17 @@ class NetworkSession{
             }
 
             $this->flush();
+
+            if(!$this->isConnected()){
+                return;
+            }
+
             $this->server->getTransport()->sendReliable($this->id, $batch);
+
+            if(!$this->isConnected()){
+                return;
+            }
+
             $this->sentChunks[$key] = true;
 
             if($column){

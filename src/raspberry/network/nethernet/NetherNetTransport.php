@@ -6,6 +6,8 @@ namespace raspberry\network\nethernet;
 
 use raspberry\utils\Logger;
 
+use pmmp\webrtc\WebRtcException;
+
 use Psr\Http\Message\ServerRequestInterface;
 
 use React\Http\HttpServer;
@@ -20,6 +22,7 @@ use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
 
 use Closure;
+use LogicException;
 use RuntimeException;
 use SplQueue;
 use Throwable;
@@ -257,7 +260,7 @@ class NetherNetTransport{
 
         foreach(array_keys($this->framing) as $id){
             try{
-                $this->framing[$id]->checkTimeout();
+                ($this->framing[$id] ?? null)?->checkTimeout();
                 $this->flush($id);
             }catch(Throwable $error){
                 $this->disconnect($id, $error->getMessage());
@@ -270,17 +273,28 @@ class NetherNetTransport{
     }
 
     public function sendReliable(int $id, string $payload) : void{
-        $session = $this->sessions->getSession($id);
+        $framing = $this->framing[$id] ?? null;
 
-        if($session === null || !isset($this->framing[$id])){
-            throw new RuntimeException("Unknown session");
+        if($framing === null){
+            return;
         }
 
-        $messages = $this->framing[$id]->encode(
-            $payload,
-            $session->getReliableMessageSize()
-        );
+        $session = $this->sessions->getSession($id);
 
+        if($session === null){
+            $this->forget($id, "Connection closed");
+            return;
+        }
+
+        // The channel can close between a WebRTC poll and an outgoing batch.
+        try{
+            $messageSize = $session->getReliableMessageSize();
+        }catch(LogicException|WebRtcException){
+            $this->disconnect($id, "Connection closed");
+            return;
+        }
+
+        $messages = $framing->encode($payload, $messageSize);
         $additional = 0;
 
         foreach($messages as $message){
@@ -307,7 +321,14 @@ class NetherNetTransport{
         }
 
         for($sent = 0; $sent < self::MESSAGES_PER_FLUSH && !$queue->isEmpty(); ++$sent){
-            if($session->getReliableBufferedAmount() > 1048576){
+            $buffered = $session->getReliableBufferedAmount();
+
+            if($buffered === PHP_INT_MAX){
+                $this->disconnect($id, "Connection closed");
+                return;
+            }
+
+            if($buffered > 1048576){
                 return;
             }
 
@@ -326,9 +347,11 @@ class NetherNetTransport{
     }
 
     private function forget(int $id, string $reason) : void{
-        if(isset($this->pending[$id])){
-            $this->pending[$id]->resolve(new Response(503, [], "Connection could not be established"));
+        if(!isset($this->framing[$id])){
+            return;
         }
+
+        $pending = $this->pending[$id] ?? null;
 
         unset(
             $this->pending[$id],
@@ -338,6 +361,10 @@ class NetherNetTransport{
             $this->outgoing[$id],
             $this->queuedBytes[$id]
         );
+
+        if($pending !== null){
+            $pending->resolve(new Response(503, [], "Connection could not be established"));
+        }
 
         $this->logger->debug("Session {$id} closed: {$reason}");
 
