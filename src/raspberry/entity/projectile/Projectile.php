@@ -8,6 +8,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockSupport;
 use raspberry\block\Bells;
 use raspberry\block\BlockCollision;
+use raspberry\block\BlockState;
 
 use raspberry\entity\Entity;
 use raspberry\entity\Human;
@@ -158,14 +159,18 @@ abstract class Projectile extends Entity{
      * Where a path that moves by $motion each tick came into the block at x y z, a hair outside it.
      */
     public static function getEntryPoint(int $x, int $y, int $z, Vector3 $point, Vector3 $motion) : Vector3{
+        return self::getBoxEntryPoint($x, $y, $y + 1, $z, $point, $motion);
+    }
+
+    protected static function getBoxEntryPoint(int $x, float $bottom, float $top, int $z, Vector3 $point, Vector3 $motion) : Vector3{
         $back = null;
 
-        foreach([[$point->x, $motion->x, $x], [$point->y, $motion->y, $y], [$point->z, $motion->z, $z]] as [$at, $speed, $block]){
+        foreach([[$point->x, $motion->x, $x, $x + 1], [$point->y, $motion->y, $bottom, $top], [$point->z, $motion->z, $z, $z + 1]] as [$at, $speed, $min, $max]){
             if(abs($speed) < 1.0e-7){
                 continue;
             }
 
-            $out = $speed > 0 ? ($at - $block) / $speed : ($at - $block - 1) / $speed;
+            $out = ($at - ($speed > 0 ? $min : $max)) / $speed;
             $back = $back === null ? $out : min($back, $out);
         }
 
@@ -247,6 +252,12 @@ abstract class Projectile extends Entity{
 
             if($this->isSolidAt($bx, $by, $bz)){
                 $block = $this->world->getBlock($bx, $by, $bz);
+                $impact = $this->getBlockImpact($block, $bx, $by, $bz, $point);
+
+                if($impact === null){
+                    continue;
+                }
+
                 $hit = $block->getName();
 
                 $drops = match($hit){
@@ -273,7 +284,7 @@ abstract class Projectile extends Entity{
                     Bells::ring($this->world, $bx, $by, $bz, $face);
                 }
 
-                $this->onHitBlock($bx, $by, $bz, $point);
+                $this->onHitBlock($bx, $by, $bz, $impact);
                 return;
             }
         }
@@ -291,6 +302,10 @@ abstract class Projectile extends Entity{
 
     protected function isSolidAt(int $x, int $y, int $z) : bool{
         return $y >= Chunk::MIN_Y && $y <= Chunk::MAX_Y && $this->world->isChunkLoaded($x >> 4, $z >> 4) && BlockCollision::isSolid($this->world->getBlock($x, $y, $z));
+    }
+
+    protected function getBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point) : ?Vector3{
+        return $point;
     }
 
     protected function isInWater() : bool{

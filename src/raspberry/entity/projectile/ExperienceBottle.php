@@ -14,12 +14,13 @@ use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\LevelEventPacket;
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
+use raspberry\network\mcpe\protocol\types\EntityMetadata;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use function mt_rand;
 
-class ExperienceBottle extends Projectile{
+class ExperienceBottle extends Throwable{
 
     public const float VELOCITY = 0.5;
     public const float ANGLE_OFFSET = -20.0;
@@ -28,6 +29,12 @@ class ExperienceBottle extends Projectile{
 
     public function getNetworkTypeId() : string{
         return EntityIds::XP_BOTTLE;
+    }
+
+    public function createMetadata() : EntityMetadata{
+        $metadata = parent::createMetadata();
+        $metadata->setFlag(EntityMetadata::FLAG_ENCHANTED);
+        return $metadata;
     }
 
     protected function getGravity() : float{
@@ -44,19 +51,17 @@ class ExperienceBottle extends Projectile{
     }
 
     protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
-        $from = $this->position;
-        $at = $from->getFloorX() === $x && $from->getFloorY() === $y && $from->getFloorZ() === $z
-            ? $from
-            : self::getEntryPoint($x, $y, $z, $point, $this->motion);
-
-        $this->shatter($at);
+        $this->shatter($point);
     }
 
     private function shatter(Vector3 $at) : void{
         $x = $at->getFloorX();
         $z = $at->getFloorZ();
-        $this->world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_POTION_SPLASH, $at->x, $at->y, $at->z, Potion::WATER_COLOR));
-        $this->world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::GLASS, $at->x, $at->y, $at->z));
+        $this->world->broadcastPacket($x, $z, LevelEventPacket::create(LevelEvent::PARTICLES_POTION_SPLASH, $at->x, $at->y, $at->z, -16777216 | Potion::WATER_COLOR));
+        $sound = LevelSoundEventPacket::create(LevelSoundEvent::LAND, $at->x, $at->y, $at->z);
+        $sound->entityType = $this->getNetworkTypeId();
+        $sound->entityUniqueId = $this->id;
+        $this->world->broadcastPacket($x, $z, $sound);
 
         ExperienceOrb::award($this->world, $at, mt_rand(3, 11));
         $this->close();

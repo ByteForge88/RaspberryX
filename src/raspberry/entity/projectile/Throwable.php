@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace raspberry\entity\projectile;
 
+use raspberry\block\BlockCollision;
+use raspberry\block\BlockProperties;
+use raspberry\block\BlockState;
+
 use raspberry\entity\Living;
 use raspberry\entity\Mob;
 use raspberry\entity\damage\DamageSource;
@@ -21,14 +25,17 @@ use raspberry\player\Player;
 
 use raspberry\world\GameRules;
 
+use function str_ends_with;
+
 /**
- * Snowballs and eggs share their launch visibility, water drag and impact behavior.
+ * Thrown items with a brief period of invisibility at launch.
  */
 abstract class Throwable extends Projectile{
 
     public const float VELOCITY = 1.5;
 
-    private const int HIDDEN_LAUNCH_TICKS = 2;
+    private const int HIDDEN_LAUNCH_TICKS = 1;
+    private const int REAPPEAR_SOUND_TICK = 2;
     private const int IMPACT_PARTICLES = 6;
 
     public function spawn() : bool{
@@ -60,7 +67,9 @@ abstract class Throwable extends Projectile{
             foreach($this->viewers as $viewer){
                 $viewer->getNetworkSession()->sendDataPacket($packet);
             }
+        }
 
+        if($this->age === self::REAPPEAR_SOUND_TICK && !$this->closed){
             $this->playVisibilitySound(LevelSoundEvent::REAPPEARED);
         }
     }
@@ -101,6 +110,12 @@ abstract class Throwable extends Projectile{
     }
 
     protected function onHitEntity(Living $target, Vector3 $point) : void{
+        $this->applyEntityImpact($target);
+        $this->onBreak($point);
+        $this->close();
+    }
+
+    protected function applyEntityImpact(Living $target) : void{
         if($this->canAffect($target)){
             $damage = $this->getImpactDamage($target);
 
@@ -112,14 +127,36 @@ abstract class Throwable extends Projectile{
                 }
             }
         }
+    }
 
+    protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
         $this->onBreak($point);
         $this->close();
     }
 
-    protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
-        $this->onBreak(self::getEntryPoint($x, $y, $z, $point, $this->motion));
-        $this->close();
+    protected function getBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point) : ?Vector3{
+        $bottom = $y;
+        $top = $y + 1;
+        $name = $block->getName();
+
+        if(str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name) && $block->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF)){
+            if($block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top"){
+                $bottom += 0.5;
+            }else{
+                $top -= 0.5;
+            }
+
+            if($point->y < $bottom || $point->y >= $top){
+                return null;
+            }
+        }
+
+        if($this->position->getFloorX() === $x && $this->position->getFloorZ() === $z &&
+            $this->position->y >= $bottom && $this->position->y < $top){
+            return $this->position;
+        }
+
+        return self::getBoxEntryPoint($x, $bottom, $top, $z, $point, $this->motion);
     }
 
     protected function getImpactParticleData() : ?int{

@@ -87,7 +87,7 @@ class Dispensing{
     private const float TRIDENT_SPEED = 4.0;
     private const float TRIDENT_SPREAD = 0.03;
     private const float FIRE_CHARGE_SPREAD = 0.11;
-    private const float POTION_SPREAD = 0.08;
+    private const float BOTTLE_SPREAD = 0.08;
 
     private function __construct(){
     }
@@ -212,7 +212,7 @@ class Dispensing{
         }elseif($egg !== null){
             $projectile = new Egg($world, $position, $motion, null, $egg, spawn: false);
         }elseif($id === ItemIds::EXPERIENCE_BOTTLE){
-            $projectile = new ExperienceBottle($world, $position, $motion, null, spawn: false);
+            $projectile = new ExperienceBottle($world, $position, self::getBottleMotion($dx, $dy, $dz, $speed), null, spawn: false);
         }elseif($id === ItemIds::TRIDENT){
             $spread = self::TRIDENT_SPREAD;
             $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
@@ -241,12 +241,16 @@ class Dispensing{
         [$dx, $dy, $dz] = Facing::offset($facing);
         $speed = ThrownPotion::VELOCITY / ($dy === 0 ? sqrt(1.01) : 1.0);
         $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.3 + 0.7 * $dy, $dispenser->getZ() + 0.5 + 0.7 * $dz);
-        $motion = $dy === 0
-            ? new Vector3($dx * $speed + self::triangle(self::POTION_SPREAD), $speed * 0.1, $dz * $speed + self::triangle(self::POTION_SPREAD))
-            : new Vector3(0.0, $dy * $speed, 0.0);
+        $motion = self::getBottleMotion($dx, $dy, $dz, $speed);
 
         $potion = new ThrownPotion($world, $position, $item, $motion, null, spawn: false);
         return ProjectileLaunchEvent::launch($potion, $dispenser) ? $item->setCount($item->getCount() - 1) : null;
+    }
+
+    private static function getBottleMotion(int $dx, int $dy, int $dz, float $speed) : Vector3{
+        return $dy === 0
+            ? new Vector3($dx * $speed + self::triangle(self::BOTTLE_SPREAD), $speed * 0.1, $dz * $speed + self::triangle(self::BOTTLE_SPREAD))
+            : new Vector3(0.0, $dy * $speed, 0.0);
     }
 
     private static function dropOne(World $world, Dispenser $dispenser, Item $item, int $facing) : Item{

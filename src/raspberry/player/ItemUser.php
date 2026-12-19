@@ -698,7 +698,7 @@ class ItemUser{
         $player = $this->player;
         $id = $held->getId();
 
-        if(($id === ItemIds::ENDER_PEARL && $this->isCoolingDown(self::PEARL_COOLDOWN)) ||
+        if(($id === ItemIds::ENDER_PEARL && $this->isCoolingDown(self::PEARL_COOLDOWN, 0)) ||
             ($id === ItemIds::WIND_CHARGE && $this->isCoolingDown(self::WIND_CHARGE_COOLDOWN, 0))){
             $player->getNetworkSession()->resendHeldItem();
             return;
@@ -707,14 +707,13 @@ class ItemUser{
         $eyes = $player->getEyePosition();
         $position = match($id){
             ItemIds::SNOWBALL => $eyes->add(0.0, -Snowball::PLAYER_LAUNCH_OFFSET, 0.0),
-            ItemIds::ENDER_PEARL, ItemIds::EXPERIENCE_BOTTLE, ItemIds::WIND_CHARGE => $eyes->add(0.0, -0.1, 0.0),
+            ItemIds::WIND_CHARGE => $eyes->add(0.0, -0.1, 0.0),
             default => $eyes
         };
         $yaw = $player->getYaw();
         $pitch = $player->getPitch();
         $motion = match($id){
             ItemIds::EXPERIENCE_BOTTLE => Projectile::aimFromRotation($yaw, $pitch + ExperienceBottle::ANGLE_OFFSET, ExperienceBottle::VELOCITY, 0.0),
-            ItemIds::ENDER_PEARL => Projectile::aimFromRotation($yaw, $pitch, EnderPearl::VELOCITY, 1.0),
             ItemIds::WIND_CHARGE => Projectile::aimFromRotation($yaw, $pitch, WindCharge::PLAYER_VELOCITY, 1.0),
             default => Projectile::aimFromRotation($yaw, $pitch, Throwable::VELOCITY, 0.0)
         };
@@ -740,7 +739,8 @@ class ItemUser{
 
         if($projectile instanceof Throwable){
             $forward = Projectile::aimFromRotation($yaw, 0.0, 0.15, 0.0);
-            $sound = $position->add($forward->x, -0.2, $forward->z);
+            $heightOffset = $id === ItemIds::ENDER_PEARL || $id === ItemIds::EXPERIENCE_BOTTLE ? -0.3 : -0.2;
+            $sound = $position->add($forward->x, $heightOffset, $forward->z);
             $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $sound->x, $sound->y, $sound->z);
             $packet->entityType = $projectile->getNetworkTypeId();
             $packet->entityUniqueId = $projectile->getId();
