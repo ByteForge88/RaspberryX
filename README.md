@@ -6,7 +6,7 @@
 
 RaspberryX is a vanilla-first server for **Minecraft Bedrock 1.26.70 (protocol 2259)** with a PHP plugin API. PHP handles gameplay, networking, and plugins. Rust workers handle chunk generation, lighting, and mob simulation.
 
-**Release `1.1.3-alpha2`** adds throwable wind charges, custom fireworks, and aquatic mob buckets. It also fixes TNT and crop drops, expands waterlogging, and keeps extinguished fires out after a restart. [Release changelog](changelogs/1.1.3-alpha2.md)
+**Release `1.2.0-alpha2`** adds ghast fireball attacks, improves melee knockback and throwable items, and fixes a crash when players disconnect. Update both the server PHAR and its matching PHP 8.6.1 runtime bundle. [What changed](changelogs/1.2.0-alpha2.md) · [Upgrade instructions](INSTALLATION.md#update-an-existing-installation)
 
 | Guide | Contents |
 | --- | --- |
@@ -16,7 +16,7 @@ RaspberryX is a vanilla-first server for **Minecraft Bedrock 1.26.70 (protocol 2
 | [Security](SECURITY.md) | Report a security issue privately |
 | [Changelogs](changelogs) | Changes by release |
 
-[Server PHAR](https://github.com/ByteForge88/RaspberryX/releases/tag/1.1.3-alpha2) · [PHP and native runtime bundles](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.1.3-alpha2)
+[Server PHAR](https://github.com/ByteForge88/RaspberryX/releases/tag/1.2.0-alpha2) · [PHP and native runtime bundles](https://github.com/ByteForge88/RaspberryX-PHPBinaries/releases/tag/1.2.0-alpha2)
 
 ## Reporting issues
 

@@ -1,6 +1,6 @@
 # Features
 
-This list follows the `stable` branch. See the [1.1.2-alpha2 changelog](changelogs/1.1.2-alpha2.md) for the changes in this release.
+This list follows the `stable` branch. See the [1.2.0-alpha2 changelog](changelogs/1.2.0-alpha2.md) for the changes in this release.
 
 ## Gameplay and server features
 
@@ -8,10 +8,12 @@ This list follows the `stable` branch. See the [1.1.2-alpha2 changelog](changelo
 | --- | --- |
 | Worlds and dimensions | `pre-normal`, `old`, `flat`, and `void` Overworld generators. The Nether and End have terrain and working portal entry. Weather, lighting, random block ticks, and ticking areas run in worlds. |
 | Survival | Block breaking and drops, crafting and furnace recipes, enchanting, anvil use, hunger, combat, effects, XP, totems, fishing, beds, boats, minecarts, and fireworks. Craft firework stars with shapes, trails, twinkles, and fade colors, then combine stars into Flight 1–3 rockets. Launch rockets from blocks or dispensers, fire them from a crossbow, or boost while gliding. |
-| Blocks and items | Waterlogging, falling blocks, crops, item frames, jukeboxes, cartography, and container and workstation interactions. Redstone includes wire, repeaters, comparators, pistons, and connected components. |
-| Mobs | Natural spawning and a Rust mob engine with pathfinding and combat. Supported mobs include common farm animals, zombies, skeletons, spiders, creepers, and Endermen. Behavior varies by mob. |
+| Blocks and items | Waterlogging, falling blocks, crops, item frames, jukeboxes, cartography, and container and workstation interactions. Redstone includes wire, repeaters, comparators, and pistons. Arrows and tridents can hold wooden buttons down. Projectiles can trigger wooden and weighted pressure plates and target blocks. |
+| Mobs | Natural spawning and a Rust mob engine with pathfinding and combat. Supported mobs include common farm animals, aquatic mobs, zombies, skeletons, spiders, creepers, Endermen, and ghasts. Players can hit ghast fireballs back at the attacker. |
 | Server tools | Xbox authentication, resource packs, server transfers, operators, bans, allowlists, and administration commands. Player saves follow a stable UUID across name changes. PHP crash reports are saved to `crashdumps/`. |
 | Plugins | PHAR loading, events, commands, permissions, editable block placement, custom items, blocks and mobs with plugin resource packs, interaction callbacks, item cooldowns, block and mob rewards, block light emission, entity spawn eggs, interactive lobby mobs, scheduled tasks, config and resource files, virtual containers, reactive forms, NPC dialogue, scoreboards, boss bars, camera controls, and async SQLite and MySQL helpers. |
+
+Splash and lingering potions affect mobs. Ender pearls and bottles o’ enchanting use their own impact effects, and players can deflect wind charges.
 
 RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
 

@@ -4,7 +4,7 @@
 
 RaspberryX plugins are written in PHP and packed into a .phar file. If you made PocketMine-MP plugins before some things will look familiar, but the API is different so PocketMine plugins will NOT work here.
 
-RaspberryX is in alpha. Set `api` to the oldest RaspberryX version that provides the methods your plugin uses. Use `api: 1.1.2-alpha2` for the world and dimension getters introduced in this release.
+RaspberryX is in alpha. Set `api` to the oldest RaspberryX version that provides the methods your plugin uses. The example targets `1.2.0-alpha2`. Plugins for this release run on PHP 8.6.1 or a later PHP 8.6 release.
 
 ## Plugin layout
 
@@ -28,7 +28,7 @@ This tells the server what your plugin is.
 name: HelloWorld
 main: hello\Main
 version: 1.0.0
-api: 1.1.2-alpha2
+api: 1.2.0-alpha2
 src-namespace-prefix: hello
 description: Says hi to players
 author: you
