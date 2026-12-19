@@ -707,10 +707,18 @@ class ItemUser{
         }
 
         $eyes = $player->getEyePosition();
-        $position = new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z);
-        $motion = $id === ItemIds::EXPERIENCE_BOTTLE
-            ? Projectile::aimFromRotation($player->getYaw(), $player->getPitch() + ExperienceBottle::ANGLE_OFFSET, ExperienceBottle::VELOCITY, 0.0)
-            : Projectile::aimFromRotation($player->getYaw(), $player->getPitch(), $id === ItemIds::ENDER_PEARL ? EnderPearl::VELOCITY : Throwable::VELOCITY, 1.0);
+        $position = match($id){
+            ItemIds::SNOWBALL => $eyes->add(0.0, -Snowball::PLAYER_LAUNCH_OFFSET, 0.0),
+            ItemIds::ENDER_PEARL, ItemIds::EXPERIENCE_BOTTLE => $eyes->add(0.0, -0.1, 0.0),
+            default => $eyes
+        };
+        $yaw = $player->getYaw();
+        $pitch = $player->getPitch();
+        $motion = match($id){
+            ItemIds::EXPERIENCE_BOTTLE => Projectile::aimFromRotation($yaw, $pitch + ExperienceBottle::ANGLE_OFFSET, ExperienceBottle::VELOCITY, 0.0),
+            ItemIds::ENDER_PEARL => Projectile::aimFromRotation($yaw, $pitch, EnderPearl::VELOCITY, 1.0),
+            default => Projectile::aimFromRotation($yaw, $pitch, Throwable::VELOCITY, 0.0)
+        };
 
         $projectile = match($id){
             ItemIds::SNOWBALL => new Snowball($player->getWorld(), $position, $motion, $player, spawn: false),
@@ -727,8 +735,17 @@ class ItemUser{
             $this->startCooldown(self::PEARL_COOLDOWN, self::PEARL_COOLDOWN_TICKS);
         }
 
-        $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $eyes->x, $eyes->y, $eyes->z);
-        $packet->entityType = "minecraft:player";
+        if($projectile instanceof Throwable){
+            $forward = Projectile::aimFromRotation($yaw, 0.0, 0.15, 0.0);
+            $sound = $position->add($forward->x, -0.2, $forward->z);
+            $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $sound->x, $sound->y, $sound->z);
+            $packet->entityType = $projectile->getNetworkTypeId();
+            $packet->entityUniqueId = $projectile->getId();
+        }else{
+            $packet = LevelSoundEventPacket::create(LevelSoundEvent::THROW, $eyes->x, $eyes->y, $eyes->z);
+            $packet->entityType = "minecraft:player";
+        }
+
         $player->getWorld()->broadcastPacket($eyes->getFloorX(), $eyes->getFloorZ(), $packet);
 
         if(!$player->getGameMode()->hasInstantBuild()){

@@ -6,25 +6,111 @@ namespace raspberry\entity\projectile;
 
 use raspberry\entity\Living;
 use raspberry\entity\Mob;
+use raspberry\entity\damage\DamageSource;
 
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\LevelEventPacket;
+use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
+use raspberry\network\mcpe\protocol\SetActorDataPacket;
+use raspberry\network\mcpe\protocol\types\EntityMetadata;
+use raspberry\network\mcpe\protocol\types\LevelEvent;
+use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
+
+use raspberry\player\Player;
+
+use raspberry\world\GameRules;
+
 /**
- * Snowballs and eggs: light, they push what they hit and break.
+ * Snowballs and eggs share their launch visibility, water drag and impact behavior.
  */
 abstract class Throwable extends Projectile{
 
     public const float VELOCITY = 1.5;
 
+    private const int HIDDEN_LAUNCH_TICKS = 2;
+    private const int IMPACT_PARTICLES = 6;
+
+    public function spawn() : bool{
+        if(!parent::spawn()){
+            return false;
+        }
+
+        $this->updateViewers();
+        $this->playVisibilitySound(LevelSoundEvent::DISAPPEARED);
+        return true;
+    }
+
+    public function createMetadata() : EntityMetadata{
+        $metadata = parent::createMetadata();
+        $visible = $this->age >= self::HIDDEN_LAUNCH_TICKS;
+        $metadata->setFlag(EntityMetadata::FLAG_INVISIBLE, !$visible);
+        $metadata->setFlag(EntityMetadata::FLAG_SHOW_NAME, $visible);
+        $metadata->setFlag(EntityMetadata::FLAG_MOVING, $visible);
+        $metadata->setLong(EntityMetadata::KEY_OWNER, -1);
+        return $metadata;
+    }
+
+    public function tick(int $currentTick) : void{
+        parent::tick($currentTick);
+
+        if($this->age === self::HIDDEN_LAUNCH_TICKS && !$this->closed){
+            $packet = SetActorDataPacket::create($this->id, $this->createMetadata(), $currentTick);
+
+            foreach($this->viewers as $viewer){
+                $viewer->getNetworkSession()->sendDataPacket($packet);
+            }
+
+            $this->playVisibilitySound(LevelSoundEvent::REAPPEARED);
+        }
+    }
+
+    private function playVisibilitySound(string $sound) : void{
+        $point = $this->position;
+        $packet = LevelSoundEventPacket::create($sound, $point->x, $point->y + $this->getHeight() / 2, $point->z);
+        $packet->entityType = $this->getNetworkTypeId();
+        $packet->entityUniqueId = $this->id;
+        $this->world->broadcastPacket($point->getFloorX(), $point->getFloorZ(), $packet);
+    }
+
     protected function getGravity() : float{
         return 0.03;
     }
 
-    protected function onHitEntity(Living $target, Vector3 $point) : void{
-        $target->knockBack($this->motion->x, $this->motion->z);
+    protected function getDrag() : float{
+        return $this->isInWater() ? 0.6 : 0.99;
+    }
 
-        if($target instanceof Mob){
-            $this->world->getMobEngine()->hurt($target, $this->getOwner());
+    protected function getHitMargin() : float{
+        return 0.0;
+    }
+
+    protected function getImpactDamage(Living $target) : float{
+        return 0.0;
+    }
+
+    private function canAffect(Living $target) : bool{
+        if($target instanceof Player){
+            $owner = $this->getOwner();
+
+            return !$target->getGameMode()->isInvulnerable() && (!$owner instanceof Player || $owner === $target ||
+                ($this->world->getGameRules()->getBool(GameRules::PVP) && $owner->getNetworkSession()->getServer()->isPvpEnabled()));
+        }
+
+        return !$target instanceof Mob || !$target->isInvulnerable();
+    }
+
+    protected function onHitEntity(Living $target, Vector3 $point) : void{
+        if($this->canAffect($target)){
+            $damage = $this->getImpactDamage($target);
+
+            if($damage === 0.0 || $target->damage(new DamageSource(DamageSource::CAUSE_PROJECTILE, $damage, $this->getOwner() ?? $this))){
+                $target->knockBack($this->motion->x, $this->motion->z);
+
+                if($damage === 0.0 && $target instanceof Mob){
+                    $this->world->getMobEngine()->hurt($target, $this->getOwner());
+                }
+            }
         }
 
         $this->onBreak($point);
@@ -32,11 +118,25 @@ abstract class Throwable extends Projectile{
     }
 
     protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
-        $this->onBreak($point);
+        $this->onBreak(self::getEntryPoint($x, $y, $z, $point, $this->motion));
         $this->close();
     }
 
-    protected function onBreak(Vector3 $point) : void{
+    protected function getImpactParticleData() : ?int{
+        return null;
+    }
 
+    protected function onBreak(Vector3 $point) : void{
+        $data = $this->getImpactParticleData();
+
+        if($data === null){
+            return;
+        }
+
+        $packet = LevelEventPacket::create(LevelEvent::PARTICLE_GENERIC_SPAWN, $point->x, $point->y, $point->z, $data);
+
+        for($i = 0; $i < self::IMPACT_PARTICLES; ++$i){
+            $this->world->broadcastPacket($point->getFloorX(), $point->getFloorZ(), $packet);
+        }
     }
 }

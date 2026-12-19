@@ -298,7 +298,13 @@ abstract class Projectile extends Entity{
         return $name === "minecraft:water" || $name === "minecraft:flowing_water";
     }
 
+    protected function getHitMargin() : float{
+        return self::HIT_MARGIN;
+    }
+
     private function getTargetAt(Vector3 $point) : Living|Cushion|null{
+        $margin = $this->getHitMargin();
+
         foreach($this->world->getEntities() as $entity){
             if($entity instanceof Cushion && !$entity->isClosed() && $entity->distanceToBox($point) <= $this->getWidth() / 2){
                 return $entity;
@@ -314,10 +320,10 @@ abstract class Projectile extends Entity{
 
             $position = $entity->getPosition();
             [$width, $height] = $entity instanceof Human ? [Human::WIDTH, Human::HEIGHT] : [$entity->getWidth(), $entity->getHeight()];
-            $half = $width / 2 + self::HIT_MARGIN;
+            $half = $width / 2 + $margin;
 
             if($point->x > $position->x - $half && $point->x < $position->x + $half && $point->z > $position->z - $half && $point->z < $position->z + $half &&
-                $point->y > $position->y - self::HIT_MARGIN && $point->y < $position->y + $height + self::HIT_MARGIN){
+                $point->y > $position->y - $margin && $point->y < $position->y + $height + $margin){
                 return $entity;
             }
         }
