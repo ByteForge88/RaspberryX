@@ -554,7 +554,7 @@ impl Mob {
         self.my += dy * push;
         self.mz += dz * push;
 
-        if self.mx * self.mx + self.mz * self.mz > 2.5e-7 {
+        if self.look.is_none() && self.mx * self.mx + self.mz * self.mz > 2.5e-7 {
             self.yaw = turn(self.yaw, (self.mz.atan2(self.mx).to_degrees() - 90.0) as f32, 90.0);
         }
 
@@ -1113,10 +1113,31 @@ impl World {
 
         for mob in self.mobs.iter().filter(|mob| self.is_ticking(mob)) {
             let (cx, cz) = ((mob.x.floor() as i32) >> 4, (mob.z.floor() as i32) >> 4);
+            let fireball_range = mob.goals.iter().find_map(Goal::fireball_range);
+            let radius = if fireball_range.is_some() && !self.players.is_empty() { 2 } else { 1 };
 
-            for x in cx - 1..=cx + 1 {
-                for z in cz - 1..=cz + 1 {
+            for x in cx - radius..=cx + radius {
+                for z in cz - radius..=cz + radius {
                     needed.push((x, z));
+                }
+            }
+
+            // A ghast can retaliate beyond its usual player search area.
+            if let Some(range) = fireball_range.filter(|_| mob.hurt_by != 0 && (mob.hurt > 0 || mob.target == mob.hurt_by)) {
+                let attacker = self.players.iter().find(|player| player.id == mob.hurt_by).map(|player| (player.x, player.y, player.z))
+                    .or_else(|| self.index.get(&mob.hurt_by).map(|&index| {
+                        let other = &self.mobs[index];
+                        (other.x, other.y, other.z)
+                    }));
+
+                if let Some((x, _, z)) = attacker.filter(|&(x, y, z)| mob.distance_sq(x, y, z) <= range * range) {
+                    let (target_x, target_z) = ((x.floor() as i32) >> 4, (z.floor() as i32) >> 4);
+
+                    for x in cx.min(target_x)..=cx.max(target_x) {
+                        for z in cz.min(target_z)..=cz.max(target_z) {
+                            needed.push((x, z));
+                        }
+                    }
                 }
             }
         }

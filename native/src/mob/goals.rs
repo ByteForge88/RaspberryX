@@ -33,6 +33,8 @@ pub const NEAREST_PLAYER_OR_MOB: u8 = 20;
 pub const FLEE_SUN: u8 = 21;
 pub const FLOAT_WANDER: u8 = 22;
 pub const SWIM_WANDER: u8 = 23;
+pub const FLYING_TARGET: u8 = 24;
+pub const FIREBALL_ATTACK: u8 = 25;
 
 const SHELTER_RANGE: f32 = 10.0;
 const SHELTER_RETRY: i32 = 20;
@@ -217,10 +219,10 @@ impl Context<'_> {
         (self.view.block(x, (target.y + 0.05).floor() as i32, z) | self.view.block(x, (target.y + 0.4).floor() as i32, z)) & blocks::WATER != 0
     }
 
-    fn nearest_target(&self, mob: &Mob, range: f64, must_see: bool, in_water: bool) -> Option<Target> {
+    fn nearest_target(&self, mob: &Mob, range: f64, must_see: bool, in_water: bool, flying: bool) -> Option<Target> {
         self.players
             .iter()
-            .filter(|player| player.flags & (PLAYER_SPECTATOR | PLAYER_NO_TARGET) == 0 && (player.y - mob.y).abs() <= 4.0 + mob.height)
+            .filter(|player| player.flags & (PLAYER_SPECTATOR | PLAYER_NO_TARGET) == 0 && (flying || (player.y - mob.y).abs() <= 4.0 + mob.height))
             .map(Target::of)
             .filter(|target| !in_water || self.in_water(target))
             .filter(|target| {
@@ -311,6 +313,10 @@ impl Goal {
         Goal { kind, priority, params, running: false, timer: 0, count: 0, delay: 0, charge: -1, strafe: (false, false), target: 0, spot: [0.0; 3] }
     }
 
+    pub(super) fn fireball_range(&self) -> Option<f64> {
+        (self.kind == FIREBALL_ATTACK).then_some(self.params[0] as f64)
+    }
+
     fn uses(&self) -> u8 {
         match self.kind {
             FLOAT => JUMP,
@@ -322,8 +328,8 @@ impl Goal {
             LEAP_AT_TARGET => MOVE | JUMP,
             SWELL => MOVE,
             RANGED_BOW_ATTACK | RANGED_ATTACK | SLIME_ATTACK => MOVE | LOOK,
-            SLIME_RANDOM_DIRECTION => LOOK,
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => TARGET,
+            SLIME_RANDOM_DIRECTION | FIREBALL_ATTACK => LOOK,
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | FLYING_TARGET | HURT_BY_TARGET => TARGET,
             _ => 0,
         }
     }
@@ -502,6 +508,44 @@ impl Goal {
         }
     }
 
+    fn set_fireball_charge(&mut self, mob: &Mob, context: &mut Context, charging: bool) {
+        let state = i32::from(charging);
+        if self.charge != state {
+            self.charge = state;
+            context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: state as f32, block: [0; 3], other: 0 });
+        }
+    }
+
+    fn shoot_fireball(&mut self, mob: &mut Mob, context: &mut Context) {
+        let Some(target) = context.target(mob.target) else { return };
+        if self.target != target.id {
+            self.target = target.id;
+            self.timer = self.timer.min(0);
+            self.set_fireball_charge(mob, context, false);
+        }
+
+        let range = self.params[0] as f64;
+        if mob.distance_sq(target.x, target.y, target.z) > range * range || !context.can_see(mob, &target) {
+            self.timer = (self.timer + 1).min(0);
+            self.set_fireball_charge(mob, context, false);
+            return;
+        }
+
+        mob.look = Some([target.x, target.y + target.height / 2.0, target.z]);
+        let wanted = ((target.z - mob.z).atan2(target.x - mob.x).to_degrees() - 90.0) as f32;
+        mob.yaw = turn(mob.yaw, wanted, 30.0);
+        self.timer += 1;
+
+        let warn = self.params[1] as i32;
+        let shoot = self.params[2] as i32;
+        self.set_fireball_charge(mob, context, self.timer >= warn && self.timer < shoot - 2);
+
+        if self.timer >= shoot {
+            context.events.push(Event { id: mob.id, kind: EVENT_SHOOT, value: 1.0, block: [0; 3], other: target.id });
+            self.timer = -(self.params[3] as i32);
+        }
+    }
+
     fn next_interval(&self, context: &mut Context) -> i32 {
         let (min, max) = (self.params[1] as i32, (self.params[2] as i32).max(self.params[1] as i32));
 
@@ -522,13 +566,18 @@ impl Goal {
 
     fn can_start(&mut self, mob: &mut Mob, context: &mut Context, route: &mut Vec<Node>) -> bool {
         match self.kind {
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB => {
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | FLYING_TARGET => {
                 let interval = self.params[2] as i32;
 
-                let kind = self.target_kind();
-                let players_only = self.kind == NEAREST_ATTACKABLE_TARGET && kind == 0;
+                let flying = self.kind == FLYING_TARGET;
+                let kind = if flying { 0 } else { self.target_kind() };
+                let players_only = flying || self.kind == NEAREST_ATTACKABLE_TARGET && kind == 0;
 
                 if (players_only && mob.has(CALM)) || (self.params[3] == ONLY_IN_DARK && mob.has(BRIGHT)) {
+                    return false;
+                }
+
+                if flying && context.players.iter().all(|player| player.flags & (PLAYER_SPECTATOR | PLAYER_NO_TARGET) != 0) {
                     return false;
                 }
 
@@ -540,7 +589,7 @@ impl Goal {
                 let must_see = self.params[1] > 0.0;
                 let in_water = self.wants_in_water(mob);
                 let player = if (players_only || self.kind == NEAREST_PLAYER_OR_MOB) && !mob.has(CALM) {
-                    context.nearest_target(mob, range, must_see, in_water)
+                    context.nearest_target(mob, range, must_see, in_water, flying)
                 } else {
                     None
                 };
@@ -584,6 +633,7 @@ impl Goal {
             }
             RANGED_BOW_ATTACK => context.target(mob.target).is_some(),
             RANGED_ATTACK => context.target(mob.target).is_some() && !self.too_close(mob, context),
+            FIREBALL_ATTACK => context.target(mob.target).is_some(),
             SLIME_ATTACK => context.target(mob.target).is_some(),
             SLIME_RANDOM_DIRECTION => mob.target == 0 && mob.is(ON_GROUND | IN_WATER | IN_LAVA),
             MELEE_ATTACK => {
@@ -771,7 +821,7 @@ impl Goal {
 
     fn start(&mut self, mob: &mut Mob, context: &mut Context, route: Vec<Node>) {
         match self.kind {
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => {
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | FLYING_TARGET | HURT_BY_TARGET => {
                 if self.kind == HURT_BY_TARGET {
                     self.delay = mob.hurt_count as i32;
                 }
@@ -802,6 +852,11 @@ impl Goal {
                 self.timer = -1;
                 self.count = 0;
                 self.delay = -1;
+            }
+            FIREBALL_ATTACK => {
+                self.timer = 0;
+                self.target = mob.target;
+                self.charge = 0;
             }
             RANGED_ATTACK => {
                 self.timer = -1;
@@ -839,7 +894,7 @@ impl Goal {
 
     fn can_continue(&mut self, mob: &mut Mob, context: &mut Context) -> bool {
         match self.kind {
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => self.keeps_target(mob, context),
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | FLYING_TARGET | HURT_BY_TARGET => self.keeps_target(mob, context),
             MELEE_ATTACK => {
                 if self.params[2] > 0.0 && mob.has(BRIGHT) && context.random.next_int_bounded(100) == 0 {
                     context.set_target(mob, 0);
@@ -849,6 +904,7 @@ impl Goal {
                 context.target(mob.target).is_some() && !self.too_far(mob, context) && (self.params[1] > 0.0 || !mob.nav.is_done() || (mob.has(AQUATIC) && mob.is(IN_WATER)))
             }
             RANGED_ATTACK => context.target(mob.target).is_some() && !self.too_close(mob, context),
+            FIREBALL_ATTACK => context.target(mob.target).is_some(),
             SLIME_ATTACK => context.target(mob.target).is_some(),
             SLIME_RANDOM_DIRECTION => mob.target == 0,
             LEAP_AT_TARGET => !mob.is(ON_GROUND),
@@ -880,6 +936,7 @@ impl Goal {
 
     fn stop(&mut self, mob: &mut Mob, context: &mut Context) {
         match self.kind {
+            FIREBALL_ATTACK => self.set_fireball_charge(mob, context, false),
             PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK | FLEE_SUN | FLOAT_WANDER | SWIM_WANDER => mob.nav.stop(),
             RANGED_ATTACK => {
                 mob.nav.stop();
@@ -895,7 +952,7 @@ impl Goal {
                     context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });
                 }
             }
-            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | HURT_BY_TARGET => {
+            NEAREST_ATTACKABLE_TARGET | NEAREST_MONSTER | NEAREST_PLAYER_OR_MOB | FLYING_TARGET | HURT_BY_TARGET => {
                 if mob.target == self.target {
                     context.set_target(mob, 0);
                 }
@@ -912,6 +969,7 @@ impl Goal {
         match self.kind {
             RANGED_BOW_ATTACK => self.shoot_bow(mob, context),
             RANGED_ATTACK => self.throw(mob, context),
+            FIREBALL_ATTACK => self.shoot_fireball(mob, context),
             FLOAT_WANDER => self.timer -= 1,
             SLIME_ATTACK => {
                 if let Some(target) = context.target(mob.target) {

@@ -10,8 +10,8 @@ use raspberry\event\Cancellable;
 use raspberry\event\CancellableTrait;
 
 /**
- * Lit TNT is about to blow up. Change how big the blast is, or whether it breaks blocks.
- * Cancelling it makes it go out without exploding.
+ * An entity is about to explode. Change the blast radius or whether it breaks blocks.
+ * Cancelling the event prevents the explosion.
  */
 class ExplosionPrimeEvent extends EntityEvent implements Cancellable{
     use CancellableTrait;

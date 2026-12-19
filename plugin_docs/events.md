@@ -19,7 +19,9 @@ $this->getServer()->getPluginManager()->registerEvent(PlayerJoinEvent::class, fu
 
 `EntityShootBowEvent` runs for each arrow or rocket from bows and crossbows, including skeleton shots. Use `getBow()` to read the weapon, `getProjectile()` to customize the shot, or `setForce()` to scale its initial velocity. A cancelled shot leaves the weapon and ammunition alone. Cancelling any shot in Multishot cancels the whole volley.
 
-`ProjectileLaunchEvent` runs before registration in the world. It covers bow and crossbow shots, thrown potions, snowballs, eggs, ender pearls, XP bottles, tridents, block-launched rockets, Elytra boost rockets, and dispenser projectiles. Use `getEntity()` to change the projectile's initial motion. `getShooter()` and `getDispenser()` identify the source when present. For a dispenser firework, `FireworkRocket::getOwner()` and `getShooter()` return `null`. A bow or crossbow shot reaches this event after `EntityShootBowEvent` approves it.
+`ProjectileLaunchEvent` runs before registration in the world. It covers bow and crossbow shots, thrown potions, snowballs, eggs, ender pearls, XP bottles, tridents, block-launched rockets, Elytra boost rockets, ghast fireballs, and dispenser projectiles. Use `getEntity()` to change the projectile's initial motion. `getShooter()` and `getDispenser()` identify the source when present. For a dispenser firework, `FireworkRocket::getOwner()` and `getShooter()` return `null`. A bow or crossbow shot reaches this event after `EntityShootBowEvent` approves it.
+
+For a ghast fireball, use `ExplosionPrimeEvent` to change or cancel the blast. The fireball's `getOwner()` returns the player after they deflect it.
 
 ### Common events
 `PlayerTransferEvent` lets plugins cancel or change the transfer address, port, or message.

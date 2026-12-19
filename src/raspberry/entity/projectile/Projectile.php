@@ -70,6 +70,8 @@ abstract class Projectile extends Entity{
 
     private bool $viewersUpdated = false;
 
+    private int $ownerSafeUntil = self::OWNER_SAFE_TICKS;
+
     public function __construct(World $world, Vector3 $position, Vector3 $motion, ?Entity $owner, bool $spawn = true){
         $this->motion = $motion;
         $this->owner = $owner;
@@ -113,6 +115,11 @@ abstract class Projectile extends Entity{
     public function setMotion(Vector3 $motion) : void{
         $this->motion = $motion;
         $this->updateRotation();
+    }
+
+    protected function setOwner(?Entity $owner) : void{
+        $this->owner = $owner;
+        $this->ownerSafeUntil = $this->age + self::OWNER_SAFE_TICKS;
     }
 
     public function getOwner() : ?Entity{
@@ -310,7 +317,7 @@ abstract class Projectile extends Entity{
                 return $entity;
             }
 
-            if(!$entity instanceof Living || $entity->isClosed() || !$entity->isAlive() || ($entity === $this->owner && $this->age <= self::OWNER_SAFE_TICKS) || $this->hasPierced($entity)){
+            if(!$entity instanceof Living || $entity->isClosed() || !$entity->isAlive() || ($entity === $this->owner && $this->age <= $this->ownerSafeUntil) || $this->hasPierced($entity)){
                 continue;
             }
 

@@ -32,6 +32,7 @@ class EntityMetadata{
     public const int KEY_DISPLAY_FIREWORK = 16;
     public const int KEY_FIREWORK_DIRECTION = 17;
     public const int KEY_CUSTOM_DISPLAY = 18;
+    public const int KEY_CHARGE_AMOUNT = 22;
     public const int KEY_CARRY_BLOCK_STATE = 23;
     public const int KEY_PLAYER_FLAGS = 26;
     public const int KEY_PLAYER_BED_POSITION = 28;
@@ -104,6 +105,7 @@ class EntityMetadata{
     public const int FLAG_FLY = 21;
     public const int FLAG_WALK = 22;
     public const int FLAG_ANGRY = 25;
+    public const int FLAG_CHARGED = 27;
     public const int FLAG_LEASHED = 30;
     public const int FLAG_SHEARED = 31;
     public const int FLAG_MOVING = 34;

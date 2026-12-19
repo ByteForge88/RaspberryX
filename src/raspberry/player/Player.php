@@ -22,6 +22,7 @@ use raspberry\entity\object\Painting;
 use raspberry\entity\effect\Effect;
 use raspberry\entity\effect\EffectInstance;
 use raspberry\entity\projectile\FishingHook;
+use raspberry\entity\projectile\GhastFireball;
 use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\player\PlayerBedEnterEvent;
@@ -2248,6 +2249,18 @@ class Player extends Human implements CommandSender{
     }
 
     public function attackEntity(Entity $target) : bool{
+        if($target instanceof GhastFireball){
+            $reach = ($this->gameMode === GameMode::CREATIVE ? self::CREATIVE_ATTACK_REACH : self::ATTACK_REACH) + self::REACH_LEEWAY;
+
+            if($this->dead || !$this->gameMode->allowsInteraction() || $target->isClosed() || $target->getWorld() !== $this->world ||
+                $target->distanceToBox($this->getEyePosition()) > $reach || !$target->deflect($this)){
+                return false;
+            }
+
+            $this->swingArm(AnimatePacket::SWING_ATTACK);
+            return true;
+        }
+
         if($target instanceof Painting){
             return $this->breakPainting($target);
         }

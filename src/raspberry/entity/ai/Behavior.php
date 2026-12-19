@@ -32,6 +32,8 @@ class Behavior{
     private const int FLEE_SUN = 21;
     private const int FLOAT_WANDER = 22;
     private const int SWIM_WANDER = 23;
+    private const int FLYING_TARGET = 24;
+    private const int FIREBALL_ATTACK = 25;
 
     private const float ONLY_IN_DARK = 1.0;
     private const float IN_WATER_BY_DAY = 2.0;
@@ -167,6 +169,14 @@ class Behavior{
 
     public static function rangedAttack(int $priority, float $speed, int $minInterval, int $maxInterval, float $radius, float $minRange = 0.0) : self{
         return new self(self::RANGED_ATTACK, $priority, $speed, (float) $minInterval, (float) $maxInterval, $radius, $minRange);
+    }
+
+    public static function flyingTarget(int $priority, float $range) : self{
+        return new self(self::FLYING_TARGET, $priority, $range, 1.0, 10.0);
+    }
+
+    public static function fireballAttack(int $priority, float $range, int $warnTick, int $shootTick, int $cooldown) : self{
+        return new self(self::FIREBALL_ATTACK, $priority, $range, (float) $warnTick, (float) $shootTick, (float) $cooldown);
     }
 
     public function encode() : string{

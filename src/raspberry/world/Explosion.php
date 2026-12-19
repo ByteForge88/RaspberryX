@@ -26,6 +26,7 @@ use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\Painting;
 use raspberry\entity\object\PrimedTNT;
 use raspberry\entity\object\TNTMinecart;
+use raspberry\entity\projectile\GhastFireball;
 use raspberry\entity\projectile\WindCharge;
 
 use raspberry\event\block\BlockIgniteEvent;
@@ -85,6 +86,8 @@ class Explosion{
 
     private bool $respawnBlock = false;
 
+    private bool $causesFire = false;
+
     public function __construct(World $world, Vector3 $center, float $radius, ?Entity $source = null, float $dropChance = 1.0){
         $this->world = $world;
         $this->center = $center;
@@ -96,6 +99,7 @@ class Explosion{
     public static function fromRespawnBlock(World $world, Vector3 $center) : self{
         $explosion = new self($world, $center, 5.0);
         $explosion->respawnBlock = true;
+        $explosion->causesFire = true;
         return $explosion;
     }
 
@@ -104,6 +108,10 @@ class Explosion{
      */
     public function setBlockBreaking(bool $blockBreaking) : void{
         $this->blockBreaking = $blockBreaking;
+    }
+
+    public function setCausesFire(bool $causesFire) : void{
+        $this->causesFire = $causesFire;
     }
 
     private static function teach() : void{
@@ -214,15 +222,16 @@ class Explosion{
         $out = $ffi->new("char*");
         $length = $ffi->new("size_t");
 
-        $solve = $this->respawnBlock ? "rx_explode_fire" : "rx_explode";
+        $fires = $this->causesFire && $this->blockBreaking;
+        $solve = $fires ? "rx_explode_fire" : "rx_explode";
 
         if($ffi->$solve($chunks, $positions, $chunkCount, $center->x, $center->y, $center->z, $this->radius, mt_rand(), $boxes, $boxCount, $exposures, FFI::addr($out), FFI::addr($length)) !== 1){
             return;
         }
 
         $data = Native::take($out, $length->cdata);
-        $offset = $this->respawnBlock ? 4 : 0;
-        $blockEnd = $this->respawnBlock ? 4 + unpack("Vcount", $data)["count"] * 12 : strlen($data);
+        $offset = $fires ? 4 : 0;
+        $blockEnd = $fires ? 4 + unpack("Vcount", $data)["count"] * 12 : strlen($data);
         $blocks = [];
 
         $wind = $this->source instanceof WindCharge ? $this->source : null;
@@ -285,11 +294,11 @@ class Explosion{
             $this->breakBlock($block->getFloorX(), $block->getFloorY(), $block->getFloorZ(), $survival);
         }
 
-        if($this->respawnBlock && $this->blockBreaking){
+        if($fires){
             $this->startFires($data, $blockEnd);
         }
 
-        $useLegacyParticle = !$this->respawnBlock && !($this->source instanceof PrimedTNT);
+        $useLegacyParticle = !$this->respawnBlock && !($this->source instanceof PrimedTNT) && !($this->source instanceof GhastFireball);
 
         if(!$useLegacyParticle){
             $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_EXPLOSION, $center->x, $center->y, $center->z, (int) $this->radius));
@@ -407,6 +416,15 @@ class Explosion{
 
             $cause = $this->source instanceof PrimedTNT || $this->source === null ? DamageSource::CAUSE_BLOCK_EXPLOSION : DamageSource::CAUSE_ENTITY_EXPLOSION;
             $attacker = $cause === DamageSource::CAUSE_ENTITY_EXPLOSION ? $this->source : null;
+            if($attacker instanceof GhastFireball){
+                $attacker = $attacker->getOwner() ?? $attacker;
+
+                if($entity instanceof Player && $attacker instanceof Player && $entity !== $attacker &&
+                    (!$this->world->getGameRules()->getBool(GameRules::PVP) || !$attacker->getNetworkSession()->getServer()->isPvpEnabled())){
+                    return;
+                }
+            }
+
             $entity->damage(new DamageSource($cause, $damage, $attacker));
 
             $push = $impact * (1 - $entity->getKnockbackResistance());
