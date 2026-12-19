@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\entity;
 
+use raspberry\entity\animal\AquaticMob;
 use raspberry\entity\animal\Chicken;
 use raspberry\entity\animal\Cow;
 use raspberry\entity\animal\Mooshroom;
@@ -36,6 +37,8 @@ use raspberry\entity\object\ExperienceOrb;
 use raspberry\entity\object\Painting;
 use raspberry\entity\object\Cushion;
 
+use raspberry\item\ItemIds;
+
 use raspberry\math\Vector3;
 
 use raspberry\nbt\tag\CompoundTag;
@@ -56,6 +59,11 @@ class EntityFactory{
 
     private const string SPAWN_EGG = "_spawn_egg";
 
+    private const array AQUATIC_MOBS = [
+        EntityIds::COD, EntityIds::SALMON, EntityIds::PUFFERFISH, EntityIds::TROPICALFISH,
+        EntityIds::AXOLOTL, EntityIds::TADPOLE, EntityIds::FROG
+    ];
+
     /** @var array<string, Closure(World, Vector3, float) : Mob>|null */
     private static ?array $mobs = null;
 
@@ -66,7 +74,11 @@ class EntityFactory{
      * @return array<string, Closure(World, Vector3, float) : Mob>
      */
     private static function mobs() : array{
-        return self::$mobs ??= [
+        if(self::$mobs !== null){
+            return self::$mobs;
+        }
+
+        self::$mobs = [
             EntityIds::CHICKEN => fn(World $world, Vector3 $position, float $yaw) : Mob => new Chicken($world, $position, $yaw),
             EntityIds::COW => fn(World $world, Vector3 $position, float $yaw) : Mob => new Cow($world, $position, $yaw),
             EntityIds::MOOSHROOM => fn(World $world, Vector3 $position, float $yaw) : Mob => new Mooshroom($world, $position, $yaw),
@@ -88,6 +100,12 @@ class EntityFactory{
             EntityIds::SKELETON => fn(World $world, Vector3 $position, float $yaw) : Mob => new Skeleton($world, $position, $yaw),
             EntityIds::STRAY => fn(World $world, Vector3 $position, float $yaw) : Mob => new Stray($world, $position, $yaw)
         ];
+
+        foreach(self::AQUATIC_MOBS as $type){
+            self::$mobs[$type] = static fn(World $world, Vector3 $position, float $yaw) : Mob => new AquaticMob($world, $position, $yaw, $type);
+        }
+
+        return self::$mobs;
     }
 
     /**
@@ -186,7 +204,8 @@ class EntityFactory{
             return null;
         }
 
-        $name = substr($itemId, 0, -strlen(self::SPAWN_EGG));
+        $name = $itemId === ItemIds::TROPICAL_FISH_SPAWN_EGG ? EntityIds::TROPICALFISH :
+            substr($itemId, 0, -strlen(self::SPAWN_EGG));
         return self::isRegistered($name) ? $name : null;
     }
 }

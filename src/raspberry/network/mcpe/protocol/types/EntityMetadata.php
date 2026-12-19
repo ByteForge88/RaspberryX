@@ -40,6 +40,7 @@ class EntityMetadata{
     public const int KEY_SCALE = 38;
     public const int KEY_NPC_DATA = 40;
     public const int KEY_AIR_SUPPLY_MAX = 42;
+    public const int KEY_MARK_VARIANT = 43;
     public const int KEY_CONTAINER_TYPE = 44;
     public const int KEY_CONTAINER_SIZE = 45;
     public const int KEY_CONTAINER_STRENGTH_MODIFIER = 46;
@@ -56,6 +57,7 @@ class EntityMetadata{
     public const int KEY_CLOUD_PARTICLE = 63;
     public const int KEY_CONTROLLING_RIDER_SEAT = 74;
     public const int KEY_ALWAYS_SHOW_NAME_TAG = 81;
+    public const int KEY_COLOR_TWO_INDEX = 82;
     public const int KEY_FLAGS_TWO = 92;
     public const int KEY_CLOUD_DURATION = 95;
     public const int KEY_CLOUD_SPAWN_TIME = 96;

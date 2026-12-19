@@ -32,6 +32,7 @@ pub const NEAREST_MONSTER: u8 = 19;
 pub const NEAREST_PLAYER_OR_MOB: u8 = 20;
 pub const FLEE_SUN: u8 = 21;
 pub const FLOAT_WANDER: u8 = 22;
+pub const SWIM_WANDER: u8 = 23;
 
 const SHELTER_RANGE: f32 = 10.0;
 const SHELTER_RETRY: i32 = 20;
@@ -313,7 +314,7 @@ impl Goal {
     fn uses(&self) -> u8 {
         match self.kind {
             FLOAT => JUMP,
-            PANIC | FOLLOW_PARENT | RANDOM_STROLL | FLEE_SUN | FLOAT_WANDER => MOVE,
+            PANIC | FOLLOW_PARENT | RANDOM_STROLL | FLEE_SUN | FLOAT_WANDER | SWIM_WANDER => MOVE,
             BREED | TEMPT | RANDOM_LOOK_AROUND => MOVE | LOOK,
             LOOK_AT_PLAYER => LOOK,
             EAT_BLOCK => MOVE | LOOK | JUMP,
@@ -691,6 +692,31 @@ impl Goal {
                 let spot = context.random_spot(mob, 10, 7);
                 self.pick_spot(spot)
             }
+            SWIM_WANDER => {
+                if !mob.is(IN_WATER) {
+                    return false;
+                }
+
+                if self.delay > 0 {
+                    self.delay -= 1;
+                    return false;
+                }
+
+                self.delay = 10;
+                let from = [mob.x.floor() as i32, mob.y.floor() as i32, mob.z.floor() as i32];
+                let walker = mob.walker();
+
+                for _ in 0..8 {
+                    let node = [from[0] + context.random.next_int_bounded(9) - 4, from[1] + context.random.next_int_bounded(5) - 2, from[2] + context.random.next_int_bounded(9) - 4];
+
+                    if node != from && walker.can_swim_at(context.view, node) {
+                        self.spot = [node[0] as f64 + 0.5, node[1] as f64 + 0.02, node[2] as f64 + 0.5];
+                        return true;
+                    }
+                }
+
+                false
+            }
             FLOAT_WANDER => {
                 if !mob.has(super::FLYING) {
                     return false;
@@ -787,6 +813,9 @@ impl Goal {
                 let [x, y, z] = self.spot;
                 mob.move_to(context.view, x, y, z, self.params[0]);
             }
+            SWIM_WANDER => {
+                mob.swim_to(context.view, self.spot, self.params[0]);
+            }
             FLOAT_WANDER => {
                 let min = (self.params[0] as i32).max(1);
                 let max = (self.params[1] as i32).max(min);
@@ -829,6 +858,7 @@ impl Goal {
             FLEE_SUN => context.daylight && !mob.is(IN_WATER) && !mob.nav.is_done(),
             FLOAT_WANDER => self.timer > 0 && mob.nav.wanted.is_some(),
             PANIC | RANDOM_STROLL => !mob.nav.is_done(),
+            SWIM_WANDER => mob.is(IN_WATER) && !mob.nav.is_done(),
             BREED => mob.has(IN_LOVE) && self.count < 60 && context.info(self.target).is_some_and(|partner| partner.flags & IN_LOVE != 0),
             TEMPT => {
                 let group = 1u64 << (self.params[1] as u32).min(63);
@@ -850,7 +880,7 @@ impl Goal {
 
     fn stop(&mut self, mob: &mut Mob, context: &mut Context) {
         match self.kind {
-            PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK | FLEE_SUN | FLOAT_WANDER => mob.nav.stop(),
+            PANIC | RANDOM_STROLL | FOLLOW_PARENT | BREED | MELEE_ATTACK | FLEE_SUN | FLOAT_WANDER | SWIM_WANDER => mob.nav.stop(),
             RANGED_ATTACK => {
                 mob.nav.stop();
                 context.events.push(Event { id: mob.id, kind: EVENT_USE_ITEM, value: 0.0, block: [0; 3], other: 0 });

@@ -221,26 +221,7 @@ impl Mob {
         let spot = [x, y, z];
 
         if self.can_swim_to(view, spot) {
-            let start = Self::swim_node(view, walker, [self.x, self.y, self.z]);
-            let goal = Self::swim_node(view, walker, spot);
-
-            if self.nav.swimming && !self.nav.is_done() && self.nav.wanted.is_some_and(|wanted| Self::swim_node(view, walker, wanted) == goal) {
-                self.nav.wanted = Some(spot);
-                self.nav.speed = speed;
-                return true;
-            }
-
-            let mut route = Vec::new();
-
-            if walker.can_swim_at(view, start) {
-                route.push(start);
-                route.extend(path::find_swim(view, walker, start, goal, PATH_RANGE, PATH_BUDGET));
-            }
-
-            let found = route.len() > 1 || start == goal && !route.is_empty();
-            self.follow_route(route, spot, speed);
-            self.nav.swimming = true;
-            return found;
+            return self.swim_to(view, spot, speed);
         }
 
         let start = walker.start(view, self.x, self.y, self.z);
@@ -253,6 +234,30 @@ impl Mob {
         }
 
         self.follow_route(path, spot, speed)
+    }
+
+    pub fn swim_to(&mut self, view: &View, spot: [f64; 3], speed: f32) -> bool {
+        let walker = self.walker();
+        let start = Self::swim_node(view, walker, [self.x, self.y, self.z]);
+        let goal = Self::swim_node(view, walker, spot);
+
+        if self.nav.swimming && !self.nav.is_done() && self.nav.wanted.is_some_and(|wanted| Self::swim_node(view, walker, wanted) == goal) {
+            self.nav.wanted = Some(spot);
+            self.nav.speed = speed;
+            return true;
+        }
+
+        let mut route = Vec::new();
+
+        if walker.can_swim_at(view, start) {
+            route.push(start);
+            route.extend(path::find_swim(view, walker, start, goal, PATH_RANGE, PATH_BUDGET));
+        }
+
+        let found = route.len() > 1 || start == goal && !route.is_empty();
+        self.follow_route(route, spot, speed);
+        self.nav.swimming = true;
+        found
     }
 
     fn follow_route(&mut self, path: Vec<Node>, spot: [f64; 3], speed: f32) -> bool {
@@ -389,11 +394,11 @@ impl Mob {
     }
 
     fn wants_to_swim(&self, view: &View) -> bool {
-        if !self.has(AQUATIC) || !self.is(IN_WATER) || self.target == 0 {
+        if !self.has(AQUATIC) || !self.is(IN_WATER) {
             return false;
         }
 
-        self.nav.swimming || self.nav.is_done() && self.nav.wanted.is_some_and(|spot| !self.can_swim_to(view, spot))
+        self.nav.swimming || self.target != 0 && self.nav.is_done() && self.nav.wanted.is_some_and(|spot| !self.can_swim_to(view, spot))
     }
 
     fn follow_swim_path(&mut self, view: &View) -> f32 {

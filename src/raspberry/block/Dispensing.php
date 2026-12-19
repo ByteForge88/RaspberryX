@@ -34,6 +34,7 @@ use raspberry\event\entity\ProjectileLaunchEvent;
 
 use raspberry\inventory\ArmorInventory;
 
+use raspberry\item\AquaticBucket;
 use raspberry\item\Durability;
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
@@ -116,7 +117,7 @@ class Dispensing{
         $result = match(true){
             $id === ItemIds::CARVED_PUMPKIN, preg_match('/^minecraft:(\w+_head|\w+_skull)$/D', $id) === 1 => self::equip($world, $item, $x, $y, $z),
             ArmorInventory::getSlotFor($id) !== null => self::equip($world, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
-            isset(self::FILLED_BUCKETS[$id]) => self::emptyBucket($world, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
+            isset(self::FILLED_BUCKETS[$id]) || AquaticBucket::isBucket($id) => self::emptyBucket($world, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
             $id === ItemIds::BUCKET => self::fillBucket($world, $dispenser, $item, $x, $y, $z) ?? self::dropOne($world, $dispenser, $item, $facing),
             $id === ItemIds::BONE_MEAL => BoneMeal::grow($world, $x, $y, $z) ? $item->setCount($item->getCount() - 1) : null,
             preg_match('/^minecraft:\w+_shulker_box$/D', $id) === 1 => self::placeShulkerBox($world, $item, $x, $y, $z, $facing),
@@ -363,14 +364,15 @@ class Dispensing{
     }
 
     /**
-     * Pours a water, lava or powder snow bucket in front, leaving an empty bucket.
+     * Empties a filled bucket in front and leaves an empty bucket.
      */
     private static function emptyBucket(World $world, Item $item, int $x, int $y, int $z) : ?Item{
         $target = $world->getBlock($x, $y, $z);
         $name = $target->getName();
-        [$block, $sound] = self::FILLED_BUCKETS[$item->getId()];
+        $aquatic = AquaticBucket::isBucket($item->getId());
+        [$block, $sound] = $aquatic ? [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH] : self::FILLED_BUCKETS[$item->getId()];
         $water = $block === BlockIds::WATER;
-        $waterlog = $water && Buckets::canFillBlock($world, $x, $y, $z, $target);
+        $waterlog = $water && !$aquatic && Buckets::canFillBlock($world, $x, $y, $z, $target);
         $netherWater = $water && $world->getDimension() === Dimension::NETHER;
         $wash = $water && (
             in_array($name, [BlockIds::COCOA, BlockIds::LEAF_LITTER, BlockIds::PINK_PETALS, BlockIds::WILDFLOWERS, BlockIds::FROG_SPAWN], true) ||
@@ -384,6 +386,11 @@ class Dispensing{
 
         if($netherWater){
             Buckets::evaporateWater($world, $x, $y, $z);
+
+            if($aquatic){
+                AquaticBucket::release($world, $x, $y, $z, $item);
+            }
+
             return new Item(ItemIds::BUCKET);
         }
 
@@ -399,6 +406,10 @@ class Dispensing{
                     $world->dropItem(new Vector3($x + 0.5, $y + 0.5, $z + 0.5), $drop);
                 }
             }
+        }
+
+        if($aquatic){
+            AquaticBucket::release($world, $x, $y, $z, $item);
         }
 
         $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x + 0.5, $y + 0.5, $z + 0.5));

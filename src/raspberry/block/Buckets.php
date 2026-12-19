@@ -6,6 +6,7 @@ namespace raspberry\block;
 
 use raspberry\Server;
 
+use raspberry\item\AquaticBucket;
 use raspberry\item\Item;
 use raspberry\item\ItemIds;
 
@@ -33,13 +34,7 @@ class Buckets{
     private const array FILLED = [
         ItemIds::WATER_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_WATER],
         ItemIds::LAVA_BUCKET => [BlockIds::LAVA, LevelSoundEvent::BUCKET_EMPTY_LAVA],
-        ItemIds::POWDER_SNOW_BUCKET => [BlockIds::POWDER_SNOW, LevelSoundEvent::BUCKET_EMPTY_POWDER_SNOW],
-        ItemIds::COD_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
-        ItemIds::SALMON_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
-        ItemIds::PUFFERFISH_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
-        ItemIds::TROPICAL_FISH_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
-        ItemIds::AXOLOTL_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH],
-        ItemIds::TADPOLE_BUCKET => [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH]
+        ItemIds::POWDER_SNOW_BUCKET => [BlockIds::POWDER_SNOW, LevelSoundEvent::BUCKET_EMPTY_POWDER_SNOW]
     ];
 
     private const array AQUATIC_BLOCKS = [BlockIds::KELP, BlockIds::SEAGRASS, BlockIds::BUBBLE_COLUMN];
@@ -48,7 +43,7 @@ class Buckets{
     }
 
     public static function isBucket(string $id) : bool{
-        return $id === ItemIds::BUCKET || isset(self::FILLED[$id]);
+        return $id === ItemIds::BUCKET || isset(self::FILLED[$id]) || AquaticBucket::isBucket($id);
     }
 
     public static function use(Player $player, int $x, int $y, int $z, int $face, BlockState $clicked, Item $held) : bool{
@@ -82,7 +77,8 @@ class Buckets{
             return true;
         }
 
-        [$liquid, $sound] = self::FILLED[$held->getId()];
+        $aquatic = AquaticBucket::isBucket($held->getId());
+        [$liquid, $sound] = $aquatic ? [BlockIds::WATER, LevelSoundEvent::BUCKET_EMPTY_FISH] : self::FILLED[$held->getId()];
         $waterBucket = $held->getId() === ItemIds::WATER_BUCKET;
         $waterlog = $waterBucket && self::canFillBlock($world, $x, $y, $z, $clicked);
 
@@ -110,6 +106,10 @@ class Buckets{
         }
 
         if($liquid === BlockIds::WATER && self::evaporateWater($world, $x, $y, $z)){
+            if($aquatic){
+                AquaticBucket::release($world, $x, $y, $z, $held);
+            }
+
             self::exchange($player, $held, $event->getResult());
             return true;
         }
@@ -129,6 +129,10 @@ class Buckets{
             }
 
             $world->setBlock($x, $y, $z, $state);
+        }
+
+        if($aquatic){
+            AquaticBucket::release($world, $x, $y, $z, $held);
         }
 
         self::playSound($world, $sound, $x, $y, $z);
