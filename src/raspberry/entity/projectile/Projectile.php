@@ -8,6 +8,7 @@ use raspberry\block\BlockIds;
 use raspberry\block\BlockSupport;
 use raspberry\block\Bells;
 use raspberry\block\BlockCollision;
+use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 
 use raspberry\entity\Entity;
@@ -21,6 +22,8 @@ use raspberry\item\ItemIds;
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
 
+use raspberry\network\mcpe\protocol\SetActorDataPacket;
+use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
 use raspberry\player\GameMode;
@@ -37,12 +40,12 @@ use function cos;
 use function deg2rad;
 use function floor;
 use function max;
-use function min;
 use function mt_getrandmax;
 use function mt_rand;
 use function rad2deg;
 use function sin;
 use function sqrt;
+use function str_ends_with;
 
 /**
  * Something thrown or shot: it flies with gravity and drag and hits the first living thing or
@@ -62,6 +65,7 @@ abstract class Projectile extends Entity{
 
     private const float STEP = 0.25;
     private const float SURFACE_GAP = 0.001;
+    private const float DECORATED_POT_INSET = 1 / 16;
 
     protected Vector3 $motion;
 
@@ -127,6 +131,27 @@ abstract class Projectile extends Entity{
         return $this->owner !== null && !$this->owner->isClosed() ? $this->owner : null;
     }
 
+    protected function redirectFrom(Player $player, float $speed) : void{
+        $motion = self::aimFromRotation($player->getYaw(), $player->getPitch(), $speed, 0.0);
+        $this->setOwner($player);
+        $this->setMotion($motion);
+        $this->broadcastMetadata();
+
+        $packet = SetActorMotionPacket::create($this->id, $motion->x, $motion->y, $motion->z, 0);
+
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+    }
+
+    protected function broadcastMetadata() : void{
+        $packet = SetActorDataPacket::create($this->id, $this->createMetadata(), $this->world->getCurrentTick());
+
+        foreach($this->viewers as $viewer){
+            $viewer->getNetworkSession()->sendDataPacket($packet);
+        }
+    }
+
     /**
      * A motion toward x y z at $velocity, spread a little by $inaccuracy the way Java aims.
      */
@@ -163,23 +188,40 @@ abstract class Projectile extends Entity{
     }
 
     protected static function getBoxEntryPoint(int $x, float $bottom, float $top, int $z, Vector3 $point, Vector3 $motion) : Vector3{
-        $back = null;
+        return self::getBoxContact($x, $bottom, $top, $z, $point, $motion, 0.0, 0.0);
+    }
 
-        foreach([[$point->x, $motion->x, $x, $x + 1], [$point->y, $motion->y, $bottom, $top], [$point->z, $motion->z, $z, $z + 1]] as [$at, $speed, $min, $max]){
+    private static function getBoxContact(int $x, float $bottom, float $top, int $z, Vector3 $point, Vector3 $motion, float $inset, float $faceOffset) : Vector3{
+        $back = null;
+        $face = Facing::DOWN;
+
+        foreach([
+            [$point->x, $motion->x, $x + $inset, $x + 1 - $inset, Facing::WEST],
+            [$point->y, $motion->y, $bottom, $top, Facing::DOWN],
+            [$point->z, $motion->z, $z + $inset, $z + 1 - $inset, Facing::NORTH]
+        ] as [$at, $speed, $min, $max, $nearFace]){
             if(abs($speed) < 1.0e-7){
                 continue;
             }
 
-            $out = ($at - ($speed > 0 ? $min : $max)) / $speed;
-            $back = $back === null ? $out : min($back, $out);
+            $out = ($at - ($speed > 0.0 ? $min : $max)) / $speed;
+
+            if($back === null || $out < $back){
+                $back = $out;
+                $face = $speed > 0.0 ? $nearFace : Facing::opposite($nearFace);
+            }
         }
 
         if($back === null){
             return $point;
         }
 
-        $back += self::SURFACE_GAP / $motion->length();
-        return new Vector3($point->x - $motion->x * $back, $point->y - $motion->y * $back, $point->z - $motion->z * $back);
+        if($faceOffset === 0.0){
+            $back += self::SURFACE_GAP / $motion->length();
+        }
+
+        [$dx, $dy, $dz] = Facing::offset($face);
+        return $point->add(-$motion->x * $back + $dx * $faceOffset, -$motion->y * $back + $dy * $faceOffset, -$motion->z * $back + $dz * $faceOffset);
     }
 
     /** @return array<string, string|int|float|bool> */
@@ -306,6 +348,37 @@ abstract class Projectile extends Entity{
 
     protected function getBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point) : ?Vector3{
         return $point;
+    }
+
+    protected function getShapedBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point, float $faceOffset = 0.0) : ?Vector3{
+        $bottom = $y;
+        $top = $y + 1;
+        $name = $block->getName();
+        $inset = $name === BlockIds::DECORATED_POT ? self::DECORATED_POT_INSET : 0.0;
+
+        if(str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name) && $block->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF)){
+            if($block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top"){
+                $bottom += 0.5;
+            }else{
+                $top -= 0.5;
+            }
+        }
+
+        $minX = $x + $inset;
+        $maxX = $x + 1 - $inset;
+        $minZ = $z + $inset;
+        $maxZ = $z + 1 - $inset;
+
+        if($point->x < $minX || $point->x >= $maxX || $point->y < $bottom || $point->y >= $top || $point->z < $minZ || $point->z >= $maxZ){
+            return null;
+        }
+
+        if($this->position->x >= $minX && $this->position->x < $maxX && $this->position->y >= $bottom && $this->position->y < $top &&
+            $this->position->z >= $minZ && $this->position->z < $maxZ){
+            return $this->position;
+        }
+
+        return self::getBoxContact($x, $bottom, $top, $z, $point, $this->motion, $inset, $faceOffset);
     }
 
     protected function isInWater() : bool{

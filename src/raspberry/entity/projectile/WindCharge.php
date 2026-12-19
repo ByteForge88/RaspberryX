@@ -8,6 +8,7 @@ use raspberry\block\Bells;
 use raspberry\block\BlockControls;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockProperties;
+use raspberry\block\BlockState;
 
 use raspberry\entity\EntityIds;
 use raspberry\entity\Living;
@@ -35,6 +36,8 @@ class WindCharge extends Throwable{
     public const float BURST_POWER = 1.2;
     public const float BURST_KNOCKBACK = 1.22;
 
+    private const int DEFLECT_IMMUNITY_TICKS = 10;
+    private const float DEFLECT_SPEED = 1.0;
     private const float BURST_OFFSET = 0.25;
     private const float PVP_DISABLED_BURST_OFFSET = 0.85;
 
@@ -55,6 +58,16 @@ class WindCharge extends Throwable{
         $metadata->setFlag(EntityMetadata::FLAG_CRITICAL, $this->owner instanceof Player);
         $metadata->setLong(EntityMetadata::KEY_OWNER, $this->getOwner()?->getId() ?? -1);
         return $metadata;
+    }
+
+    public function deflect(Player $player) : bool{
+        if($this->closed || $this->age < self::DEFLECT_IMMUNITY_TICKS || $player->isDead() ||
+            !$player->getGameMode()->allowsInteraction() || $player->getWorld() !== $this->world){
+            return false;
+        }
+
+        $this->redirectFrom($player, self::DEFLECT_SPEED);
+        return true;
     }
 
     protected function getGravity() : float{
@@ -92,13 +105,12 @@ class WindCharge extends Throwable{
         $this->burst($point);
     }
 
+    protected function getBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point) : ?Vector3{
+        return $this->getShapedBlockImpact($block, $x, $y, $z, $point, self::BURST_OFFSET);
+    }
+
     protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
-        $entry = self::getEntryPoint($x, $y, $z, $point, $this->motion);
-        $this->burst($entry->add(
-            ($entry->getFloorX() <=> $x) * self::BURST_OFFSET,
-            ($entry->getFloorY() <=> $y) * self::BURST_OFFSET,
-            ($entry->getFloorZ() <=> $z) * self::BURST_OFFSET
-        ));
+        $this->burst($point);
     }
 
     private function burst(Vector3 $point) : void{

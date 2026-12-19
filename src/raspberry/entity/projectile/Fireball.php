@@ -13,8 +13,6 @@ use raspberry\event\entity\ExplosionPrimeEvent;
 
 use raspberry\math\Vector3;
 
-use raspberry\network\mcpe\protocol\SetActorDataPacket;
-use raspberry\network\mcpe\protocol\SetActorMotionPacket;
 use raspberry\network\mcpe\protocol\types\EntityMetadata;
 
 use raspberry\player\Player;
@@ -66,16 +64,7 @@ class Fireball extends Projectile{
             return false;
         }
 
-        $this->setOwner($player);
-        $motion = self::aimFromRotation($player->getYaw(), $player->getPitch(), self::DEFLECT_SPEED, 0.0);
-        $this->setMotion($motion);
-
-        $this->broadcastMetadata();
-        $movement = SetActorMotionPacket::create($this->id, $motion->x, $motion->y, $motion->z, 0);
-        foreach($this->viewers as $viewer){
-            $viewer->getNetworkSession()->sendDataPacket($movement);
-        }
-
+        $this->redirectFrom($player, self::DEFLECT_SPEED);
         return true;
     }
 
@@ -120,12 +109,5 @@ class Fireball extends Projectile{
     private function prime(Vector3 $impact) : void{
         $this->impact = $impact;
         $this->broadcastMetadata();
-    }
-
-    private function broadcastMetadata() : void{
-        $packet = SetActorDataPacket::create($this->id, $this->createMetadata(), $this->world->getCurrentTick());
-        foreach($this->viewers as $viewer){
-            $viewer->getNetworkSession()->sendDataPacket($packet);
-        }
     }
 }

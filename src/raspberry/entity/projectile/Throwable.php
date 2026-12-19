@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace raspberry\entity\projectile;
 
-use raspberry\block\BlockCollision;
-use raspberry\block\BlockProperties;
 use raspberry\block\BlockState;
 
 use raspberry\entity\Living;
@@ -24,8 +22,6 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\player\Player;
 
 use raspberry\world\GameRules;
-
-use function str_ends_with;
 
 /**
  * Thrown items with a brief period of invisibility at launch.
@@ -135,28 +131,7 @@ abstract class Throwable extends Projectile{
     }
 
     protected function getBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point) : ?Vector3{
-        $bottom = $y;
-        $top = $y + 1;
-        $name = $block->getName();
-
-        if(str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name) && $block->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF)){
-            if($block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top"){
-                $bottom += 0.5;
-            }else{
-                $top -= 0.5;
-            }
-
-            if($point->y < $bottom || $point->y >= $top){
-                return null;
-            }
-        }
-
-        if($this->position->getFloorX() === $x && $this->position->getFloorZ() === $z &&
-            $this->position->y >= $bottom && $this->position->y < $top){
-            return $this->position;
-        }
-
-        return self::getBoxEntryPoint($x, $bottom, $top, $z, $point, $this->motion);
+        return $this->getShapedBlockImpact($block, $x, $y, $z, $point);
     }
 
     protected function getImpactParticleData() : ?int{

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\entity\projectile;
 
 use raspberry\block\BlockIds;
+use raspberry\block\BlockState;
 
 use raspberry\entity\Entity;
 use raspberry\entity\EntityIds;
@@ -339,12 +340,13 @@ class ThrownTrident extends Projectile{
         $this->playSound(LevelSoundEvent::ITEM_TRIDENT_HIT);
     }
 
-    protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
-        $length = $this->motion->length();
-        $back = $length > 0.0 ? 0.05 / $length : 0.0;
+    protected function getBlockImpact(BlockState $block, int $x, int $y, int $z, Vector3 $point) : ?Vector3{
+        return $this->getShapedBlockImpact($block, $x, $y, $z, $point);
+    }
 
+    protected function onHitBlock(int $x, int $y, int $z, Vector3 $point) : void{
         $this->stuckIn = [$x, $y, $z];
-        $this->move($point->add(-$this->motion->x * $back, -$this->motion->y * $back, -$this->motion->z * $back), $this->yaw, $this->pitch);
+        $this->move($point, $this->yaw, $this->pitch);
         $this->motion = new Vector3(0.0, 0.0, 0.0);
         $this->playSound(LevelSoundEvent::ITEM_TRIDENT_HIT_GROUND);
 
