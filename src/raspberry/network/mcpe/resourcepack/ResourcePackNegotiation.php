@@ -126,7 +126,8 @@ class ResourcePackNegotiation{
                 $this->state = self::WAITING_FOR_STACK;
                 $this->deadlineNs = hrtime(true) + self::TIMEOUT_NS;
 
-                return new ResourcePackStackPacket($this->packs, $this->required);
+                //Layer server packs over the client's local packs.
+                return new ResourcePackStackPacket($this->packs);
 
             case ResourcePackClientResponsePacket::STACK_FINISHED:
                 if($this->state !== self::WAITING_FOR_STACK){
