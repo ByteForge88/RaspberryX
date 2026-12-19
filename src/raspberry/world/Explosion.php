@@ -425,9 +425,13 @@ class Explosion{
                 }
             }
 
-            $entity->damage(new DamageSource($cause, $damage, $attacker));
+            $source = new DamageSource($cause, $damage, $attacker);
+            $entity->damage($source);
 
             $push = $impact * (1 - $entity->getKnockbackResistance());
+            if($source->wasBlocked()){
+                $push *= 0.5;
+            }
             $motion = $entity->getMotion();
             $entity->setMotion(new Vector3($motion->x + $dx * $push, $motion->y + $dy * $push, $motion->z + $dz * $push));
         }elseif($entity instanceof PrimedTNT || $entity instanceof FallingBlock){

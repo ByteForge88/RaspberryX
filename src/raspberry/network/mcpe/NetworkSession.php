@@ -2345,6 +2345,7 @@ class NetworkSession{
 
         if($human instanceof Player){
             $metadata->setFlag(EntityMetadata::FLAG_SNEAKING, $human->isSneaking());
+            $metadata->setFlag(EntityMetadata::FLAG_BLOCKING, $human->isBlocking());
             $metadata->setFlag(EntityMetadata::FLAG_SPRINTING, $human->isSprinting());
             $metadata->setFlag(EntityMetadata::FLAG_SWIMMING, $human->isSwimming());
             $metadata->setString(EntityMetadata::KEY_INTERACT_TEXT, $human->getInteractText());

@@ -119,6 +119,7 @@ class EntityMetadata{
     public const int FLAG_RETURN_TRIDENT = 53;
     public const int FLAG_DAMAGE_NEARBY_MOBS = 56;
     public const int FLAG_SWIMMING = 57;
+    public const int FLAG_BLOCKING = 72;
     public const int FLAG_FACING_TARGET_TO_RANGE_ATTACK = 88;
     public const int FLAG_HIDDEN_WHEN_INVISIBLE = 89;
     public const int FLAG_COLLIDABLE = 121;

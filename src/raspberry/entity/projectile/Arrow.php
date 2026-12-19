@@ -277,13 +277,19 @@ class Arrow extends Projectile{
             $damage += mt_rand(0, intdiv($damage, 2) + 1);
         }
 
-        if($this->fireTicks !== 0){
+        if($this->fireTicks !== 0 && !$target instanceof Player){
             $target->setOnFire(self::FIRE_SECONDS);
         }
 
         $owner = $this->getOwner();
+        $source = new DamageSource(DamageSource::CAUSE_PROJECTILE, (float) $damage, $owner ?? $this, bypassesShield: $this->piercing > 0);
+        $landed = $target->damage($source);
 
-        if(!$target->damage(new DamageSource(DamageSource::CAUSE_PROJECTILE, (float) $damage, $owner ?? $this))){
+        if($this->fireTicks !== 0 && $target instanceof Player && !$source->wasBlocked() && $target->isAlive()){
+            $target->setOnFire(self::FIRE_SECONDS);
+        }
+
+        if(!$landed){
             $this->setMotion(new Vector3($this->motion->x * -0.1, $this->motion->y * -0.1, $this->motion->z * -0.1));
             return;
         }

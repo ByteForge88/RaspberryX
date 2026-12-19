@@ -321,6 +321,8 @@ abstract class Living extends Entity{
      * @return bool
      */
     public function damage(DamageSource $source) : bool{
+        $source->setBlocked(false);
+
         if(!$this->isAlive() || $source->getAmount() <= 0 || !$this->canBeDamagedBy($source)){
             return false;
         }

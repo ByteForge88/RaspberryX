@@ -499,6 +499,8 @@ class Player extends Human implements CommandSender{
 
     private ItemUser $itemUser;
 
+    private Shield $shield;
+
     private PortalTravel $portalTravel;
 
     public ?FishingHook $fishingHook = null{
@@ -545,6 +547,7 @@ class Player extends Human implements CommandSender{
         $this->itemPicker = new ItemPicker($this);
         $this->containerOpener = new ContainerOpener($this);
         $this->itemUser = new ItemUser($this);
+        $this->shield = new Shield($this);
         $this->portalTravel = new PortalTravel($this);
 
         foreach([$this->inventory, $this->armorInventory, $this->offHandInventory, $this->uiInventory] as $inventory){
@@ -1837,7 +1840,7 @@ class Player extends Human implements CommandSender{
             });
         }
 
-        return parent::reduceDamage($source);
+        return $source->getAmount() > 0.0 && $this->tryBlockDamage($source) ? 0.0 : parent::reduceDamage($source);
     }
 
     public function onEffectAdded(EffectInstance $effect, ?EffectInstance $old) : void{
@@ -2032,6 +2035,7 @@ class Player extends Human implements CommandSender{
 
         $this->recipeBook->tick($currentTick);
         $this->itemUser->tick();
+        $this->updateShield();
 
         if($this->sleepingAt !== null){
             ++$this->sleepTicks;
@@ -2321,7 +2325,10 @@ class Player extends Human implements CommandSender{
         $source = new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness);
 
         if(!$target->damage($source)){
-            $this->broadcastNear($target, LevelSoundEventPacket::create(LevelSoundEvent::ATTACK_NODAMAGE, $position->x, $position->y, $position->z));
+            if(!$source->wasBlocked()){
+                $this->broadcastNear($target, LevelSoundEventPacket::create(LevelSoundEvent::ATTACK_NODAMAGE, $position->x, $position->y, $position->z));
+            }
+
             return false;
         }
 
@@ -2799,6 +2806,29 @@ class Player extends Human implements CommandSender{
         if($sneaking !== $this->sneaking){
             $this->sneaking = $sneaking;
             new PlayerToggleSneakEvent($this, $sneaking)->call();
+            $this->updateShield();
+        }
+    }
+
+    public function isBlocking() : bool{
+        return $this->shield->isRaised();
+    }
+
+    /**
+     * @internal
+     */
+    public function tryBlockDamage(DamageSource $source) : bool{
+        if(!$this->shield->block($source)){
+            return false;
+        }
+
+        $this->updateShield();
+        return true;
+    }
+
+    private function updateShield() : void{
+        if($this->shield->update()){
+            $this->broadcastEffectVisuals();
         }
     }
 

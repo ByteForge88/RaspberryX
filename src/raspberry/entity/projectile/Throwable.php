@@ -115,7 +115,10 @@ abstract class Throwable extends Projectile{
         if($this->canAffect($target)){
             $damage = $this->getImpactDamage($target);
 
-            if($damage === 0.0 || $target->damage(new DamageSource(DamageSource::CAUSE_PROJECTILE, $damage, $this->getOwner() ?? $this))){
+            $source = new DamageSource(DamageSource::CAUSE_PROJECTILE, $damage, $this->getOwner() ?? $this);
+            $landed = $damage > 0.0 ? $target->damage($source) : !($target instanceof Player && $target->tryBlockDamage($source));
+
+            if($landed){
                 $target->knockBack($this->motion->x, $this->motion->z);
 
                 if($damage === 0.0 && $target instanceof Mob){

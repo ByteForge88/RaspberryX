@@ -49,7 +49,11 @@ class DamageSource{
 
     private bool $fire;
 
-    public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0, bool $fire = false){
+    private bool $bypassesShield;
+
+    private bool $blocked = false;
+
+    public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0, bool $fire = false, bool $bypassesShield = false){
         if($cause < self::CAUSE_CONTACT || $cause > self::CAUSE_STALAGMITE){
             throw new InvalidArgumentException("Unknown damage cause {$cause}");
         }
@@ -67,6 +71,7 @@ class DamageSource{
         $this->attacker = $attacker;
         $this->armorEffectiveness = $armorEffectiveness;
         $this->fire = $fire;
+        $this->bypassesShield = $bypassesShield;
     }
 
     public function getCause() : int{
@@ -99,6 +104,21 @@ class DamageSource{
 
     public function isFire() : bool{
         return $this->fire || $this->cause === self::CAUSE_FIRE || $this->cause === self::CAUSE_FIRE_TICK || $this->cause === self::CAUSE_LAVA || $this->cause === self::CAUSE_MAGMA;
+    }
+
+    public function bypassesShield() : bool{
+        return $this->bypassesShield;
+    }
+
+    public function wasBlocked() : bool{
+        return $this->blocked;
+    }
+
+    /**
+     * @internal
+     */
+    public function setBlocked(bool $blocked) : void{
+        $this->blocked = $blocked;
     }
 
     public function isReducedByArmor() : bool{
