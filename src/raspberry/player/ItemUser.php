@@ -55,8 +55,6 @@ use raspberry\world\biome\ClimateVariant;
 
 use JsonException;
 
-use function cos;
-use function deg2rad;
 use function floor;
 use function intdiv;
 use function is_finite;
@@ -64,7 +62,6 @@ use function max;
 use function min;
 use function mt_getrandmax;
 use function mt_rand;
-use function sin;
 
 class ItemUser{
 
@@ -79,8 +76,6 @@ class ItemUser{
 
     /** the client and server clocks drift a little */
     private const int TICK_TOLERANCE = 4;
-
-    private const float THROW_SPEED = 0.5;
 
     /** a bow is held drawn for as long as the player likes */
     private const int BOW_TICKS = 72000;
@@ -677,12 +672,10 @@ class ItemUser{
 
     private function throwPotion(Item $held) : void{
         $player = $this->player;
-        $yaw = deg2rad($player->getYaw());
-        $pitch = deg2rad($player->getPitch() - 20);
-        $motion = new Vector3(-sin($yaw) * cos($pitch) * self::THROW_SPEED, -sin($pitch) * self::THROW_SPEED, cos($yaw) * cos($pitch) * self::THROW_SPEED);
+        $motion = Projectile::aimFromRotation($player->getYaw(), $player->getPitch() + ThrownPotion::ANGLE_OFFSET, ThrownPotion::VELOCITY, 0.0);
         $eyes = $player->getEyePosition();
 
-        $potion = new ThrownPotion($player->getWorld(), new Vector3($eyes->x, $eyes->y - 0.1, $eyes->z), $held, $motion, $player, spawn: false);
+        $potion = new ThrownPotion($player->getWorld(), $eyes, $held, $motion, $player, spawn: false);
 
         if(!$this->launchThrownItem($potion)){
             return;

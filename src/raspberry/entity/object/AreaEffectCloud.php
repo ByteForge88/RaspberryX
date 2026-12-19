@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace raspberry\entity\object;
 
-use raspberry\entity\Human;
-use raspberry\entity\Living;
 use raspberry\entity\Entity;
 use raspberry\entity\EntityIds;
+use raspberry\entity\Living;
 use raspberry\entity\effect\EffectInstance;
 
 use raspberry\item\Potion;
 
 use raspberry\math\Vector3;
-
-use raspberry\player\GameMode;
 
 use raspberry\world\World;
 
@@ -25,7 +22,7 @@ class AreaEffectCloud extends Entity{
     public const int DURATION = 600;
 
     /** the cloud does nothing for this long after it appears */
-    public const int WAIT_TICKS = 10;
+    public const int WAIT_TICKS = 5;
 
     public const float START_RADIUS = 3.0;
 
@@ -37,7 +34,7 @@ class AreaEffectCloud extends Entity{
     private const int APPLY_EVERY = 5;
 
     /** how long before the same entity is affected again */
-    private const int REAPPLY_TICKS = 20;
+    private const int REAPPLY_TICKS = 40;
 
     private const float MIN_RADIUS = 0.5;
 
@@ -96,7 +93,9 @@ class AreaEffectCloud extends Entity{
             return;
         }
 
-        $this->radius -= self::START_RADIUS / self::DURATION;
+        if($this->age > self::WAIT_TICKS){
+            $this->radius -= self::START_RADIUS / self::DURATION;
+        }
 
         if($this->radius < self::MIN_RADIUS){
             $this->close();
@@ -125,24 +124,32 @@ class AreaEffectCloud extends Entity{
             return;
         }
 
-        foreach($this->world->getPlayers() as $player){
-            if($player->isDead() || !$player->isSpawned() || $player->getGameMode() === GameMode::SPECTATOR || ($this->affected[$player->getId()] ?? 0) > $this->age){
+        foreach($this->world->getEntities() as $entity){
+            if(!$entity instanceof Living || !ThrownPotion::canAffect($entity) || ($this->affected[$entity->getId()] ?? 0) > $this->age){
                 continue;
             }
 
-            $target = $player->getPosition();
+            $target = $entity->getPosition();
             [$dx, $dz] = [$target->x - $this->position->x, $target->z - $this->position->z];
 
-            if($dx * $dx + $dz * $dz > $this->radius ** 2 || $target->y + Human::HEIGHT < $this->position->y || $target->y > $this->position->y + self::HEIGHT){
+            if($dx * $dx + $dz * $dz > $this->radius ** 2 || $target->y + $entity->getHeight() < $this->position->y - self::HEIGHT || $target->y > $this->position->y + self::HEIGHT){
                 continue;
             }
 
-            $this->affected[$player->getId()] = $this->age + self::REAPPLY_TICKS;
+            $applied = false;
 
             foreach($this->effects as $effect){
-                $player->getEffects()->add($effect->getEffect()->isInstant() ? $effect : clone $effect, false, 0.5);
+                $type = $effect->getEffect();
+                if(ThrownPotion::canApplyEffect($type, $entity, $this->owner)){
+                    $applied = $entity->getEffects()->add($type->isInstant() ? $effect : clone $effect, false, 0.5, $this->owner) || $applied;
+                }
             }
 
+            if(!$applied){
+                continue;
+            }
+
+            $this->affected[$entity->getId()] = $this->age + self::REAPPLY_TICKS;
             $this->radius += self::RADIUS_ON_USE;
 
             if($this->radius < self::MIN_RADIUS){

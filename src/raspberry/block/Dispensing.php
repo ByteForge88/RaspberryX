@@ -87,6 +87,7 @@ class Dispensing{
     private const float TRIDENT_SPEED = 4.0;
     private const float TRIDENT_SPREAD = 0.03;
     private const float FIRE_CHARGE_SPREAD = 0.11;
+    private const float POTION_SPREAD = 0.08;
 
     private function __construct(){
     }
@@ -236,15 +237,13 @@ class Dispensing{
         return sqrt(-2.0 * log($sample)) * cos(2.0 * M_PI * self::random()) * $spread;
     }
 
-    /**
-     * Potions fly out much faster than a player throws them.
-     */
     private static function shootPotion(World $world, Dispenser $dispenser, Item $item, int $facing) : ?Item{
         [$dx, $dy, $dz] = Facing::offset($facing);
-        $speed = 1.375;
-        $spread = 0.0075 * 3.0;
-        $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.5 + 0.7 * $dy + ($dy === 0 ? 0.1 : 0.0), $dispenser->getZ() + 0.5 + 0.7 * $dz);
-        $motion = new Vector3(($dx + self::triangle($spread)) * $speed, ($dy + ($dy === 0 ? 0.1 : 0.0) + self::triangle($spread)) * $speed, ($dz + self::triangle($spread)) * $speed);
+        $speed = ThrownPotion::VELOCITY / ($dy === 0 ? sqrt(1.01) : 1.0);
+        $position = new Vector3($dispenser->getX() + 0.5 + 0.7 * $dx, $dispenser->getY() + 0.3 + 0.7 * $dy, $dispenser->getZ() + 0.5 + 0.7 * $dz);
+        $motion = $dy === 0
+            ? new Vector3($dx * $speed + self::triangle(self::POTION_SPREAD), $speed * 0.1, $dz * $speed + self::triangle(self::POTION_SPREAD))
+            : new Vector3(0.0, $dy * $speed, 0.0);
 
         $potion = new ThrownPotion($world, $position, $item, $motion, null, spawn: false);
         return ProjectileLaunchEvent::launch($potion, $dispenser) ? $item->setCount($item->getCount() - 1) : null;

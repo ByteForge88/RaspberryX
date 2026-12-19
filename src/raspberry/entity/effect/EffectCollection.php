@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\entity\effect;
 
+use raspberry\entity\Entity;
 use raspberry\entity\Human;
 use raspberry\entity\Living;
 use raspberry\entity\damage\DamageSource;
@@ -76,7 +77,7 @@ class EffectCollection{
      * Gives the entity an effect. Like vanilla, a weaker or shorter one than the entity already has
      * does nothing, unless $force. Instant effects are used up right away.
      */
-    public function add(EffectInstance $effect, bool $force = false, float $potency = 1.0) : bool{
+    public function add(EffectInstance $effect, bool $force = false, float $potency = 1.0, ?Entity $source = null) : bool{
         $type = $effect->getEffect();
 
         if(!$this->entity->canBeAffected($type)){
@@ -84,7 +85,7 @@ class EffectCollection{
         }
 
         if($type->isInstant()){
-            $this->applyInstant($type, $effect->getAmplifier(), $potency);
+            $this->applyInstant($type, $effect->getAmplifier(), $potency, $source);
             return true;
         }
 
@@ -173,11 +174,14 @@ class EffectCollection{
         };
     }
 
-    private function applyInstant(Effect $effect, int $amplifier, float $potency) : void{
-        if($effect === Effect::INSTANT_HEALTH){
-            $this->entity->heal((4 << min($amplifier, 30)) * $potency);
-        }elseif($effect === Effect::INSTANT_DAMAGE){
-            $this->entity->damage(new DamageSource(DamageSource::CAUSE_MAGIC, (6 << min($amplifier, 30)) * $potency));
+    private function applyInstant(Effect $effect, int $amplifier, float $potency, ?Entity $source) : void{
+        $healing = $effect === Effect::INSTANT_HEALTH;
+        $amount = (int) ((($healing ? 4 : 6) << min($amplifier, 30)) * $potency + 0.5);
+
+        if($healing !== $this->entity->isUndead()){
+            $this->entity->heal($amount);
+        }else{
+            $this->entity->damage(new DamageSource(DamageSource::CAUSE_MAGIC, $amount, $source));
         }
     }
 
