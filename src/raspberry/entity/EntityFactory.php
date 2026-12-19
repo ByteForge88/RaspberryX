@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace raspberry\entity;
 
-use raspberry\entity\animal\AquaticMob;
+use raspberry\entity\animal\Axolotl;
 use raspberry\entity\animal\Chicken;
+use raspberry\entity\animal\Cod;
 use raspberry\entity\animal\Cow;
+use raspberry\entity\animal\Frog;
 use raspberry\entity\animal\Mooshroom;
 use raspberry\entity\animal\Pig;
+use raspberry\entity\animal\Pufferfish;
+use raspberry\entity\animal\Salmon;
 use raspberry\entity\animal\Sheep;
+use raspberry\entity\animal\Tadpole;
+use raspberry\entity\animal\TropicalFish;
 use raspberry\entity\golem\SnowGolem;
 use raspberry\entity\monster\Zombie;
 use raspberry\entity\monster\Husk;
@@ -59,11 +65,6 @@ class EntityFactory{
 
     private const string SPAWN_EGG = "_spawn_egg";
 
-    private const array AQUATIC_MOBS = [
-        EntityIds::COD, EntityIds::SALMON, EntityIds::PUFFERFISH, EntityIds::TROPICALFISH,
-        EntityIds::AXOLOTL, EntityIds::TADPOLE, EntityIds::FROG
-    ];
-
     /** @var array<string, Closure(World, Vector3, float) : Mob>|null */
     private static ?array $mobs = null;
 
@@ -74,11 +75,14 @@ class EntityFactory{
      * @return array<string, Closure(World, Vector3, float) : Mob>
      */
     private static function mobs() : array{
-        if(self::$mobs !== null){
-            return self::$mobs;
-        }
-
-        self::$mobs = [
+        return self::$mobs ??= [
+            EntityIds::COD => fn(World $world, Vector3 $position, float $yaw) : Mob => new Cod($world, $position, $yaw),
+            EntityIds::SALMON => fn(World $world, Vector3 $position, float $yaw) : Mob => new Salmon($world, $position, $yaw),
+            EntityIds::PUFFERFISH => fn(World $world, Vector3 $position, float $yaw) : Mob => new Pufferfish($world, $position, $yaw),
+            EntityIds::TROPICALFISH => fn(World $world, Vector3 $position, float $yaw) : Mob => new TropicalFish($world, $position, $yaw),
+            EntityIds::AXOLOTL => fn(World $world, Vector3 $position, float $yaw) : Mob => new Axolotl($world, $position, $yaw),
+            EntityIds::TADPOLE => fn(World $world, Vector3 $position, float $yaw) : Mob => new Tadpole($world, $position, $yaw),
+            EntityIds::FROG => fn(World $world, Vector3 $position, float $yaw) : Mob => new Frog($world, $position, $yaw),
             EntityIds::CHICKEN => fn(World $world, Vector3 $position, float $yaw) : Mob => new Chicken($world, $position, $yaw),
             EntityIds::COW => fn(World $world, Vector3 $position, float $yaw) : Mob => new Cow($world, $position, $yaw),
             EntityIds::MOOSHROOM => fn(World $world, Vector3 $position, float $yaw) : Mob => new Mooshroom($world, $position, $yaw),
@@ -100,12 +104,6 @@ class EntityFactory{
             EntityIds::SKELETON => fn(World $world, Vector3 $position, float $yaw) : Mob => new Skeleton($world, $position, $yaw),
             EntityIds::STRAY => fn(World $world, Vector3 $position, float $yaw) : Mob => new Stray($world, $position, $yaw)
         ];
-
-        foreach(self::AQUATIC_MOBS as $type){
-            self::$mobs[$type] = static fn(World $world, Vector3 $position, float $yaw) : Mob => new AquaticMob($world, $position, $yaw, $type);
-        }
-
-        return self::$mobs;
     }
 
     /**

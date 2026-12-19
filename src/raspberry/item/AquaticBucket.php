@@ -7,6 +7,12 @@ namespace raspberry\item;
 use raspberry\entity\EntityIds;
 use raspberry\entity\Mob;
 use raspberry\entity\animal\AquaticMob;
+use raspberry\entity\animal\Axolotl;
+use raspberry\entity\animal\Cod;
+use raspberry\entity\animal\Pufferfish;
+use raspberry\entity\animal\Salmon;
+use raspberry\entity\animal\Tadpole;
+use raspberry\entity\animal\TropicalFish;
 
 use raspberry\math\Vector3;
 
@@ -22,24 +28,18 @@ use raspberry\player\Player;
 
 use raspberry\world\World;
 
-use function array_flip;
 use function array_map;
 use function is_finite;
 
 class AquaticBucket{
 
     private const array MOBS = [
-        ItemIds::COD_BUCKET => EntityIds::COD,
-        ItemIds::SALMON_BUCKET => EntityIds::SALMON,
-        ItemIds::PUFFERFISH_BUCKET => EntityIds::PUFFERFISH,
-        ItemIds::TROPICAL_FISH_BUCKET => EntityIds::TROPICALFISH,
-        ItemIds::AXOLOTL_BUCKET => EntityIds::AXOLOTL,
-        ItemIds::TADPOLE_BUCKET => EntityIds::TADPOLE
-    ];
-
-    private const array COLORS = [
-        "white", "orange", "magenta", "lightblue", "yellow", "lightgreen", "pink", "gray",
-        "silver", "cyan", "purple", "blue", "brown", "green", "red", "black"
+        ItemIds::COD_BUCKET => [EntityIds::COD, Cod::class],
+        ItemIds::SALMON_BUCKET => [EntityIds::SALMON, Salmon::class],
+        ItemIds::PUFFERFISH_BUCKET => [EntityIds::PUFFERFISH, Pufferfish::class],
+        ItemIds::TROPICAL_FISH_BUCKET => [EntityIds::TROPICALFISH, TropicalFish::class],
+        ItemIds::AXOLOTL_BUCKET => [EntityIds::AXOLOTL, Axolotl::class],
+        ItemIds::TADPOLE_BUCKET => [EntityIds::TADPOLE, Tadpole::class]
     ];
 
     /** @var array<string, string>|null */
@@ -53,8 +53,19 @@ class AquaticBucket{
     }
 
     public static function canCapture(AquaticMob $mob, Item $held) : bool{
-        $items = self::$items ??= array_flip(self::MOBS);
-        return $held->getId() === ItemIds::WATER_BUCKET && isset($items[$mob->getNetworkTypeId()]);
+        if($held->getId() !== ItemIds::WATER_BUCKET){
+            return false;
+        }
+
+        if(self::$items === null){
+            self::$items = [];
+
+            foreach(self::MOBS as $bucket => [$id]){
+                self::$items[$id] = $bucket;
+            }
+        }
+
+        return isset(self::$items[$mob->getNetworkTypeId()]);
     }
 
     public static function capture(Player $player, AquaticMob $mob) : bool{
@@ -81,7 +92,7 @@ class AquaticBucket{
                 ->setFloat("DefaultMax", $mob->getMaxHealth())->setFloat("DefaultMin", 0.0)->setFloat("Current", $mob->getHealth())
         ], Tag::TAG_COMPOUND));
 
-        $definitions = array_map(static fn(string $name) : StringTag => new StringTag("+" . $name), self::definitions($mob, $tag));
+        $definitions = array_map(static fn(string $name) : StringTag => new StringTag("+" . $name), $mob->getBucketDefinitions());
         $tag->setTag("definitions", new ListTag($definitions, Tag::TAG_STRING));
 
         $position = $mob->getPosition();
@@ -94,45 +105,15 @@ class AquaticBucket{
         return true;
     }
 
-    /**
-     * @return list<string>
-     */
-    private static function definitions(AquaticMob $mob, CompoundTag $tag) : array{
-        $type = $mob->getNetworkTypeId();
-        $variant = $tag->getInt("Variant", 0);
-
-        return match($type){
-            EntityIds::SALMON => [$type, match($mob->getScale()){
-                0.5 => "scale_small",
-                1.5 => "scale_large",
-                default => "scale_normal"
-            }],
-            EntityIds::PUFFERFISH => [$type, "minecraft:" . (["normal_puff", "half_puff_primary", "full_puff"][$variant] ?? "normal_puff")],
-            EntityIds::TROPICALFISH => [
-                $type,
-                "minecraft:tropicalfish_variant_" . ($variant === 0 ? "a" : "b"),
-                "minecraft:tropicalfish_variant_pattern_" . ($tag->getInt("MarkVariant", 0) + 1),
-                "minecraft:tropicalfish_base_" . self::COLORS[$tag->getByte("Color", 0)],
-                "minecraft:tropicalfish_pattern_" . self::COLORS[$tag->getByte("Color2", 0)]
-            ],
-            EntityIds::AXOLOTL => [
-                $type,
-                $mob->isBaby() ? "axolotl_baby" : "axolotl_adult",
-                "axolotl_in_water",
-                "axolotl_" . (["lucy", "cyan", "gold", "wild", "blue"][$variant] ?? "lucy")
-            ],
-            default => [$type]
-        };
-    }
-
     public static function release(World $world, int $x, int $y, int $z, Item $item) : void{
-        $id = self::MOBS[$item->getId()] ?? null;
+        $species = self::MOBS[$item->getId()] ?? null;
 
-        if($id === null){
+        if($species === null){
             return;
         }
 
-        $mob = new AquaticMob($world, new Vector3($x + 0.5, $y, $z + 0.5), 0.0, $id);
+        [$id, $class] = $species;
+        $mob = new $class($world, new Vector3($x + 0.5, $y, $z + 0.5));
         $tag = $item->getExtraTags();
 
         if($tag->getString("identifier") === $id){
