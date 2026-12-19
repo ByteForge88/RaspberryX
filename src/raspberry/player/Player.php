@@ -2343,8 +2343,16 @@ class Player extends Human implements CommandSender{
 
         if($target->wasLastHitFresh()){
             $to = $target->getPosition();
-            $extra = self::SPRINT_KNOCKBACK * ($held->getEnchantmentLevel(Enchantment::KNOCKBACK) + ($this->sprinting ? 1 : 0));
-            $target->knockBack($to->x - $this->position->x, $to->z - $this->position->z, extra: $extra, yaw: $this->yaw);
+            $x = $to->x - $this->position->x;
+            $z = $to->z - $this->position->z;
+            $knockbackLevel = $held->getEnchantmentLevel(Enchantment::KNOCKBACK);
+
+            if($target instanceof Mob){
+                $target->applyMeleeKnockback($x, $z, $this->sprinting, $knockbackLevel);
+            }else{
+                $extra = self::SPRINT_KNOCKBACK * ($knockbackLevel + ($this->sprinting ? 1 : 0));
+                $target->knockBack($x, $z, extra: $extra, yaw: $this->yaw);
+            }
         }
 
         $fireAspect = $held->getEnchantmentLevel(Enchantment::FIRE_ASPECT);

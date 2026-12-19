@@ -40,6 +40,9 @@ class MobEngine{
     private const int COMMAND_DAYLIGHT = 9;
     private const int COMMAND_LEASHES = 10;
     private const int COMMAND_RIDERS = 11;
+    private const int COMMAND_MELEE_KNOCKBACK = 12;
+
+    private const string MELEE_KNOCKBACK_SUPPORTED = "\x01";
 
     private const int PLAYER_SPECTATOR = 1;
     private const int PLAYER_NO_TARGET = 2;
@@ -74,6 +77,8 @@ class MobEngine{
     private array $riders = [];
 
     private bool $sentRiders = false;
+
+    private bool $supportsMeleeKnockback = false;
 
     private string $commands = "";
 
@@ -148,6 +153,15 @@ class MobEngine{
         if(isset($this->mobs[$mob->getId()])){
             $this->commands .= pack("CPggg", self::COMMAND_MOTION, $mob->getId(), $motion->x, $motion->y, $motion->z);
         }
+    }
+
+    public function queueMeleeKnockback(Mob $mob, float $x, float $z, float $boost, float $scale) : bool{
+        if(!$this->supportsMeleeKnockback || !isset($this->mobs[$mob->getId()])){
+            return false;
+        }
+
+        $this->commands .= pack("CPgggg", self::COMMAND_MELEE_KNOCKBACK, $mob->getId(), $x, $z, $boost, $scale);
+        return true;
     }
 
     public function setRider(Mob $mob, ?Player $rider, float $speed) : void{
@@ -298,6 +312,7 @@ class MobEngine{
         }
 
         $unknown = unpack("V", $result, $offset)[1];
+        $this->supportsMeleeKnockback = ($result[$offset + 4 + $unknown * 4] ?? null) === self::MELEE_KNOCKBACK_SUPPORTED;
 
         if($unknown > 0){
             MobBlocks::teach(array_values(unpack("V{$unknown}", $result, $offset + 4)));

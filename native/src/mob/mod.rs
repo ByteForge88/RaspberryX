@@ -538,6 +538,26 @@ impl Mob {
         }
     }
 
+    fn apply_melee_knockback(&mut self, x: f64, z: f64, boost: f64, scale: f64) {
+        const FORCE: f64 = 0.4;
+        const LIFT: f64 = 0.48;
+        const BOOST_VERTICAL_FACTOR: f64 = 0.3;
+
+        let force = FORCE * scale;
+        self.mx = self.mx * 0.5 + x * force;
+        self.my = (self.my * 0.5 + LIFT * scale).min(force);
+        self.mz = self.mz * 0.5 + z * force;
+
+        if boost > 0.0 {
+            let boost = boost * scale;
+            self.mx = self.mx * 0.5 + x * boost;
+            self.my = (self.my * 0.5 + boost * BOOST_VERTICAL_FACTOR).min(force);
+            self.mz = self.mz * 0.5 + z * boost;
+        }
+
+        self.motion_changed = true;
+    }
+
     fn fly(&mut self) -> f32 {
         let Some([x, y, z]) = self.nav.wanted else { return 0.0 };
         let (dx, dy, dz) = (x - self.x, y - self.y, z - self.z);
@@ -925,6 +945,9 @@ const COMMAND_TICKING: u8 = 8;
 const COMMAND_DAYLIGHT: u8 = 9;
 const COMMAND_LEASHES: u8 = 10;
 const COMMAND_RIDERS: u8 = 11;
+const COMMAND_MELEE_KNOCKBACK: u8 = 12;
+
+const MELEE_KNOCKBACK_SUPPORTED: u8 = 1;
 
 impl World {
     pub fn new(seed: i64) -> Self {
@@ -1046,6 +1069,14 @@ impl World {
                     if let Some(mob) = self.mob(id) {
                         (mob.mx, mob.my, mob.mz) = (mx as f64, my as f64, mz as f64);
                         mob.motion_changed = true;
+                    }
+                }
+                COMMAND_MELEE_KNOCKBACK => {
+                    let id = reader.u64()?;
+                    let (x, z, boost, scale) = (reader.f32()?, reader.f32()?, reader.f32()?, reader.f32()?);
+
+                    if let Some(mob) = self.mob(id) {
+                        mob.apply_melee_knockback(x as f64, z as f64, boost as f64, scale as f64);
                     }
                 }
                 COMMAND_HURT => {
@@ -1290,7 +1321,7 @@ impl World {
         }
 
         let unknown = view.take_unknown();
-        let mut out = Vec::with_capacity(12 + moves.len() * 48 + events.len() * 36 + unknown.len() * 4);
+        let mut out = Vec::with_capacity(13 + moves.len() * 48 + events.len() * 36 + unknown.len() * 4);
 
         out.extend_from_slice(&(moves.len() as u32).to_le_bytes());
 
@@ -1327,6 +1358,8 @@ impl World {
             out.extend_from_slice(&state.to_le_bytes());
         }
 
+        // Older PHP releases read the counts above and ignore this optional byte.
+        out.push(MELEE_KNOCKBACK_SUPPORTED);
         out
     }
 }

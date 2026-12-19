@@ -56,6 +56,7 @@ use function floor;
 use function hypot;
 use function is_finite;
 use function max;
+use function min;
 use function mt_getrandmax;
 use function mt_rand;
 use function rad2deg;
@@ -116,6 +117,10 @@ abstract class Mob extends Living{
     private const int PLAYER_KILL_TICKS = 100;
 
     private const float SAFE_FALL = 3.0;
+    private const float MELEE_SPRINT_BOOST = 0.4;
+    private const float MELEE_ENCHANTMENT_BOOST = 0.46;
+    private const float MELEE_BOOST_VERTICAL_FACTOR = 0.3;
+    private const float MELEE_FALLBACK_AIR_LIFT = 0.285;
 
     private const float LEASH_DISMOUNT_DISTANCE_SQUARED = 49.0;
 
@@ -766,6 +771,38 @@ abstract class Mob extends Living{
 
         foreach($this->viewers as $viewer){
             $viewer->getNetworkSession()->sendMobHeadItem($this);
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public function applyMeleeKnockback(float $x, float $z, bool $sprinting, int $enchantmentLevel) : void{
+        $length = hypot($x, $z);
+        $scale = 1.0 - min(1.0, $this->getKnockbackResistance());
+
+        if($this->stationary || $length < 0.0001 || $scale <= 0.0){
+            return;
+        }
+
+        $boost = ($sprinting ? self::MELEE_SPRINT_BOOST : 0.0) + $enchantmentLevel * self::MELEE_ENCHANTMENT_BOOST;
+
+        $force = self::KNOCKBACK;
+        $lift = $this->isOnGround() ? self::KNOCKBACK : self::MELEE_FALLBACK_AIR_LIFT;
+
+        if($boost > 0.0){
+            $force = $force / 2 + $boost;
+            $lift = min(self::KNOCKBACK, $lift / 2 + $boost * self::MELEE_BOOST_VERTICAL_FACTOR);
+        }
+
+        $unitX = $x / $length;
+        $unitZ = $z / $length;
+
+        if($this->world->getMobEngine()->queueMeleeKnockback($this, $unitX, $unitZ, $boost, $scale)){
+            // Report the requested impulse immediately. The worker blends it with the mob's live velocity.
+            $this->motion = new Vector3($unitX * $force * $scale, $lift * $scale, $unitZ * $force * $scale);
+        }else{
+            $this->knockBack($x, $z, $force, $lift);
         }
     }
 
