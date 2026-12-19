@@ -52,9 +52,6 @@ class ThrownTrident extends Projectile{
 
     private bool $dealtDamage = false;
 
-    /** @var array{int, int, int}|null */
-    private ?array $stuckIn = null;
-
     private int $groundTicks = 0;
 
     private bool $returning = false;
@@ -229,7 +226,7 @@ class ThrownTrident extends Projectile{
             return;
         }
 
-        if(!$this->isSolidAt($x, $y, $z)){
+        if(!$this->isEmbeddedBlockPresent($x, $y, $z)){
             $this->stuckIn = null;
             $this->dealtDamage = false;
             $this->setMotion(new Vector3((mt_rand() / mt_getrandmax()) * 0.2, (mt_rand() / mt_getrandmax()) * 0.2, (mt_rand() / mt_getrandmax()) * 0.2));

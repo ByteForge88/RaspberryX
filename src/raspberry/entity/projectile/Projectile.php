@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace raspberry\entity\projectile;
 
+use raspberry\block\BlockControls;
 use raspberry\block\BlockIds;
 use raspberry\block\BlockSupport;
 use raspberry\block\Bells;
@@ -73,6 +74,9 @@ abstract class Projectile extends Entity{
 
     protected int $age = 0;
 
+    /** @var array{int, int, int}|null */
+    protected ?array $stuckIn = null;
+
     private bool $viewersUpdated = false;
 
     private int $ownerSafeUntil = self::OWNER_SAFE_TICKS;
@@ -111,6 +115,11 @@ abstract class Projectile extends Entity{
 
     public function getHeight() : float{
         return 0.25;
+    }
+
+    /** @return array{int, int, int}|null */
+    public function getEmbeddedBlock() : ?array{
+        return $this->stuckIn;
     }
 
     public function getMotion() : Vector3{
@@ -272,10 +281,13 @@ abstract class Projectile extends Entity{
      */
     protected function fly() : void{
         $from = $this->position;
+        $previous = $from;
         $steps = (int) max(1, ceil($this->motion->length() / self::STEP));
 
         for($step = 1; $step <= $steps; ++$step){
             $point = $from->add($this->motion->x * $step / $steps, $this->motion->y * $step / $steps, $this->motion->z * $step / $steps);
+            $segmentStart = $previous;
+            $previous = $point;
             $target = $this->hitsEntities() ? $this->getTargetAt($point) : null;
 
             if($target instanceof Cushion){
@@ -291,6 +303,10 @@ abstract class Projectile extends Entity{
             }
 
             [$bx, $by, $bz] = [(int) floor($point->x), (int) floor($point->y), (int) floor($point->z)];
+
+            if(($this instanceof Arrow || $this instanceof ThrownTrident) && $this->hitButton($segmentStart, $point)){
+                return;
+            }
 
             if($this->isSolidAt($bx, $by, $bz)){
                 $block = $this->world->getBlock($bx, $by, $bz);
@@ -319,8 +335,7 @@ abstract class Projectile extends Entity{
                 }
 
                 if($hit === BlockIds::TARGET){
-                    $previous = $from->add($this->motion->x * ($step - 1) / $steps, $this->motion->y * ($step - 1) / $steps, $this->motion->z * ($step - 1) / $steps);
-                    $this->world->getRedstoneUpdater()->hitTarget($bx, $by, $bz, $previous, $point, $this instanceof Arrow || $this instanceof ThrownTrident);
+                    $this->world->getRedstoneUpdater()->hitTarget($bx, $by, $bz, $segmentStart, $point, $this instanceof Arrow || $this instanceof ThrownTrident);
                 }elseif($hit === BlockIds::BELL){
                     $face = abs($this->motion->x) > abs($this->motion->z) ? ($this->motion->x > 0 ? Facing::WEST : Facing::EAST) : ($this->motion->z > 0 ? Facing::NORTH : Facing::SOUTH);
                     Bells::ring($this->world, $bx, $by, $bz, $face);
@@ -335,6 +350,33 @@ abstract class Projectile extends Entity{
         $this->move($from->add($this->motion->x, $this->motion->y, $this->motion->z), $this->yaw, $this->pitch);
         $this->motion = new Vector3($this->motion->x * $drag, $this->motion->y * $drag - $this->getGravity(), $this->motion->z * $drag);
         $this->updateRotation();
+    }
+
+    private function hitButton(Vector3 $from, Vector3 $to) : bool{
+        $start = [$from->getFloorX(), $from->getFloorY(), $from->getFloorZ()];
+        $end = [$to->getFloorX(), $to->getFloorY(), $to->getFloorZ()];
+
+        foreach($start === $end ? [$start] : [$start, $end] as [$x, $y, $z]){
+            if(!$this->world->isChunkLoaded($x >> 4, $z >> 4)){
+                continue;
+            }
+
+            $block = $this->world->getBlock($x, $y, $z);
+            $impact = BlockControls::getButtonImpact($block, $x, $y, $z, $from, $to);
+
+            if($impact !== null){
+                $this->onHitBlock($x, $y, $z, $impact);
+                BlockControls::pressProjectileButton($this->world, $x, $y, $z, $block);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function isEmbeddedBlockPresent(int $x, int $y, int $z) : bool{
+        return $this->world->isChunkLoaded($x >> 4, $z >> 4) && ($this->isSolidAt($x, $y, $z) ||
+            $this->world->getBlock($x, $y, $z)->hasProperty(BlockProperties::BUTTON_PRESSED_BIT));
     }
 
     protected function updateRotation() : void{

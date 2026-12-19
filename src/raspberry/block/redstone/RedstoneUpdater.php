@@ -29,6 +29,8 @@ use raspberry\block\entity\BlockEntityFactory;
 use raspberry\entity\Entity;
 use raspberry\entity\Living;
 use raspberry\entity\object\ItemEntity;
+use raspberry\entity\object\ThrownPotion;
+use raspberry\entity\projectile\Projectile;
 
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
@@ -42,7 +44,6 @@ use raspberry\player\Player;
 use raspberry\world\World;
 use raspberry\world\Chunk;
 
-use function abs;
 use function array_fill;
 use function array_filter;
 use function array_key_first;
@@ -56,6 +57,7 @@ use function min;
 use function preg_match;
 use function preg_replace;
 use function round;
+use function sqrt;
 use function cos;
 use function str_contains;
 use function str_ends_with;
@@ -79,15 +81,17 @@ class RedstoneUpdater{
     private const int PISTON_DELAY = 1;
     private const int TARGET_TICKS = 8;
     private const int TARGET_ARROW_TICKS = 20;
+    private const float TARGET_DISTANCE_MULTIPLIER = 1.5;
 
     /** a torch that turns off this many times within TORCH_BURNOUT_TICKS stays off for a while */
     private const int TORCH_BURNOUT_COUNT = 8;
     private const int TORCH_BURNOUT_TICKS = 60;
     private const int TORCH_BURNOUT_COOLDOWN = 160;
 
-    /** how long a pressure plate stays down after nothing is on it */
+    /** How often a pressed plate checks whether it can release. */
     private const int PLATE_DELAY = 20;
     private const int WEIGHTED_PLATE_DELAY = 10;
+    private const float PROJECTILE_PLATE_HEIGHT = 0.25;
 
     /** daylight sensors look at the sky this often */
     private const int DAYLIGHT_TICKS = 20;
@@ -171,6 +175,10 @@ class RedstoneUpdater{
         $this->tripwire->onBlockChanged($x, $y, $z, $old, $new);
         $this->lightningRods->onBlockChanged($x, $y, $z, $old, $new);
 
+        if($old->getName() !== $new->getName() && str_ends_with($old->getName(), "_pressure_plate")){
+            unset($this->plates[self::key($x, $y, $z)]);
+        }
+
         if($old->getName() !== $new->getName() && Rails::isRail($new->getName())){
             (new RailTrack($this->world, $x, $y, $z, $new))->place($this->signal->getReceivedPower($x, $y, $z) > 0, true);
         }elseif($old->getName() === BlockIds::RAIL && $new->getName() !== BlockIds::RAIL){
@@ -198,8 +206,7 @@ class RedstoneUpdater{
     }
 
     /**
-     * Presses pressure plates under players and dropped items, and lets go of the ones
-     * nothing is on anymore.
+     * Updates pressure plates, tripwire and other redstone contacts.
      */
     public function tick(int $currentTick) : void{
         if($currentTick % self::DAYLIGHT_TICKS === 0){
@@ -209,8 +216,6 @@ class RedstoneUpdater{
         $found = [];
 
         foreach($this->world->getEntities() as $entity){
-            $isItem = $entity instanceof ItemEntity;
-
             if($entity->isClosed()){
                 continue;
             }
@@ -218,7 +223,10 @@ class RedstoneUpdater{
             $this->stepOnOre($entity);
             $this->tripwire->touch($entity, $currentTick);
 
-            if(!$isItem && (!$entity instanceof Player || $entity->isDead() || $entity->getGameMode() === GameMode::SPECTATOR)){
+            $projectile = $entity instanceof Projectile || $entity instanceof ThrownPotion;
+            $player = $entity instanceof Player && !$entity->isDead() && $entity->getGameMode() !== GameMode::SPECTATOR;
+
+            if(!$player && !$projectile && !$entity instanceof ItemEntity){
                 continue;
             }
 
@@ -226,7 +234,9 @@ class RedstoneUpdater{
             [$x, $y, $z] = [(int) floor($position->x), (int) floor($position->y), (int) floor($position->z)];
             $name = $this->signal->getBlock($x, $y, $z)->getName();
 
-            if(!str_ends_with($name, "_pressure_plate") || ($isItem && preg_match('/^minecraft:(stone|polished_blackstone)_pressure_plate$/D', $name) === 1)){
+            if(!str_ends_with($name, "_pressure_plate") ||
+                (!$player && ($name === BlockIds::STONE_PRESSURE_PLATE || $name === BlockIds::POLISHED_BLACKSTONE_PRESSURE_PLATE)) ||
+                ($projectile && $position->y - $y >= self::PROJECTILE_PLATE_HEIGHT)){
                 continue;
             }
 
@@ -239,18 +249,26 @@ class RedstoneUpdater{
 
         foreach($found as $key => [$x, $y, $z, $count]){
             $this->setPlate($x, $y, $z, $count);
-            $this->plates[$key] = [$x, $y, $z, $currentTick];
+            $this->plates[$key] ??= [$x, $y, $z, $currentTick + $this->getPlateDelay($x, $y, $z)];
         }
 
-        foreach($this->plates as $key => [$x, $y, $z, $lastTick]){
-            $name = $this->signal->getBlock($x, $y, $z)->getName();
-            $delay = str_contains($name, "weighted") ? self::WEIGHTED_PLATE_DELAY : self::PLATE_DELAY;
+        foreach($this->plates as $key => [$x, $y, $z, $checkAt]){
+            if($currentTick < $checkAt){
+                continue;
+            }
 
-            if(!isset($found[$key]) && $currentTick - $lastTick >= $delay){
+            if(isset($found[$key])){
+                $this->plates[$key][3] = $currentTick + $this->getPlateDelay($x, $y, $z);
+            }else{
                 unset($this->plates[$key]);
                 $this->setPlate($x, $y, $z, 0);
             }
         }
+    }
+
+    private function getPlateDelay(int $x, int $y, int $z) : int{
+        $name = $this->signal->getBlock($x, $y, $z)->getName();
+        return str_contains($name, "weighted") ? self::WEIGHTED_PLATE_DELAY : self::PLATE_DELAY;
     }
 
     private function notify(int $x, int $y, int $z, bool $far) : void{
@@ -1030,16 +1048,16 @@ class RedstoneUpdater{
         $off = [];
 
         for($i = 0; $i < 3; ++$i){
-            $off[$i] = abs($start[$i] + $delta[$i] * $enter - 0.5);
+            $off[$i] = ($start[$i] + $delta[$i] * $enter - 0.5) ** 2;
         }
 
-        $distance = match($axis){
-            0 => max($off[1], $off[2]),
-            1 => max($off[0], $off[2]),
-            default => max($off[0], $off[1])
+        $distanceSquared = match($axis){
+            0 => $off[1] + $off[2],
+            1 => $off[0] + $off[2],
+            default => $off[0] + $off[1]
         };
 
-        return max(1, (int) ceil(15 * max(0.0, min(1.0, (0.5 - $distance) / 0.5))));
+        return max(1, (int) ceil(15 * (1.0 - self::TARGET_DISTANCE_MULTIPLIER * sqrt($distanceSquared))));
     }
 
     /**

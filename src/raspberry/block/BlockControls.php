@@ -6,16 +6,24 @@ namespace raspberry\block;
 
 use raspberry\Server;
 
+use raspberry\entity\projectile\Projectile;
+
 use raspberry\math\Facing;
+use raspberry\math\Vector3;
 
 use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\World;
 
+use function max;
+use function min;
 use function str_ends_with;
 
 class BlockControls{
+
+    private const int STONE_BUTTON_TICKS = 20;
+    private const int WOODEN_BUTTON_TICKS = 30;
 
     private function __construct(){
     }
@@ -84,18 +92,92 @@ class BlockControls{
             $world->setBlock($x, $y, $z, $block->withProperty(BlockProperties::BUTTON_PRESSED_BIT, true));
             self::play($world, LevelSoundEvent::BUTTON_CLICK_ON, $x, $y, $z, $block);
 
-            $world->scheduleUpdate($name === BlockIds::STONE_BUTTON || $name === BlockIds::POLISHED_BLACKSTONE_BUTTON ? 20 : 30, static function() use ($world, $x, $y, $z, $name) : void{
-                $current = $world->getBlock($x, $y, $z);
-
-                if($current->getName() === $name && $current->getProperty(BlockProperties::BUTTON_PRESSED_BIT) === true){
-                    $current = $current->withProperty(BlockProperties::BUTTON_PRESSED_BIT, false);
-                    $world->setBlock($x, $y, $z, $current);
-                    self::play($world, LevelSoundEvent::BUTTON_CLICK_OFF, $x, $y, $z, $current);
-                }
-            });
+            self::scheduleButtonRelease($world, $x, $y, $z, $name);
         }
 
         return true;
+    }
+
+    public static function pressProjectileButton(World $world, int $x, int $y, int $z, BlockState $block) : void{
+        if(!self::isStoneButton($block->getName())){
+            self::activate($world, $x, $y, $z, $block);
+        }
+    }
+
+    public static function getButtonImpact(BlockState $block, int $x, int $y, int $z, Vector3 $from, Vector3 $to) : ?Vector3{
+        if(!$block->hasProperty(BlockProperties::BUTTON_PRESSED_BIT)){
+            return null;
+        }
+
+        $depth = $block->getProperty(BlockProperties::BUTTON_PRESSED_BIT) === true ? 1 / 16 : 2 / 16;
+        [$left, $bottom, $front, $right, $top, $back] = match($block->getProperty(BlockProperties::FACING_DIRECTION)){
+            Facing::DOWN => [5 / 16, 1 - $depth, 6 / 16, 11 / 16, 1.0, 10 / 16],
+            Facing::UP => [5 / 16, 0.0, 6 / 16, 11 / 16, $depth, 10 / 16],
+            Facing::NORTH => [5 / 16, 6 / 16, 1 - $depth, 11 / 16, 10 / 16, 1.0],
+            Facing::SOUTH => [5 / 16, 6 / 16, 0.0, 11 / 16, 10 / 16, $depth],
+            Facing::WEST => [1 - $depth, 6 / 16, 5 / 16, 1.0, 10 / 16, 11 / 16],
+            Facing::EAST => [0.0, 6 / 16, 5 / 16, $depth, 10 / 16, 11 / 16],
+            default => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        };
+
+        $dx = $to->x - $from->x;
+        $dy = $to->y - $from->y;
+        $dz = $to->z - $from->z;
+        $enter = 0.0;
+        $leave = 1.0;
+
+        foreach([
+            [$from->x - $x, $dx, $left, $right],
+            [$from->y - $y, $dy, $bottom, $top],
+            [$from->z - $z, $dz, $front, $back]
+        ] as [$start, $delta, $min, $max]){
+            if($delta === 0.0){
+                if($start < $min || $start >= $max){
+                    return null;
+                }
+
+                continue;
+            }
+
+            $a = ($min - $start) / $delta;
+            $b = ($max - $start) / $delta;
+            $enter = max($enter, min($a, $b));
+            $leave = min($leave, max($a, $b));
+
+            if($enter > $leave){
+                return null;
+            }
+        }
+
+        return $from->add($dx * $enter, $dy * $enter, $dz * $enter);
+    }
+
+    private static function isStoneButton(string $name) : bool{
+        return $name === BlockIds::STONE_BUTTON || $name === BlockIds::POLISHED_BLACKSTONE_BUTTON;
+    }
+
+    private static function scheduleButtonRelease(World $world, int $x, int $y, int $z, string $name) : void{
+        $stone = self::isStoneButton($name);
+        $world->scheduleUpdate($stone ? self::STONE_BUTTON_TICKS : self::WOODEN_BUTTON_TICKS, static function() use ($world, $x, $y, $z, $name, $stone) : void{
+            $current = $world->getBlock($x, $y, $z);
+
+            if($current->getName() !== $name || $current->getProperty(BlockProperties::BUTTON_PRESSED_BIT) !== true){
+                return;
+            }
+
+            if(!$stone){
+                foreach($world->getEntities() as $entity){
+                    if($entity instanceof Projectile && !$entity->isClosed() && $entity->getEmbeddedBlock() === [$x, $y, $z]){
+                        self::scheduleButtonRelease($world, $x, $y, $z, $name);
+                        return;
+                    }
+                }
+            }
+
+            $current = $current->withProperty(BlockProperties::BUTTON_PRESSED_BIT, false);
+            $world->setBlock($x, $y, $z, $current);
+            self::play($world, LevelSoundEvent::BUTTON_CLICK_OFF, $x, $y, $z, $current);
+        });
     }
 
     private static function play(World $world, string $sound, int $x, int $y, int $z, ?BlockState $block = null) : void{

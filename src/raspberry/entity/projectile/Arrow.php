@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\entity\projectile;
 
 use raspberry\block\BlockIds;
+use raspberry\block\BlockProperties;
 use raspberry\block\Fire;
 use raspberry\block\TNT;
 use raspberry\block\growth\Nearby;
@@ -86,9 +87,6 @@ class Arrow extends Projectile{
 
     /** the potion of a tipped arrow, null for a plain one */
     private ?int $potion = null;
-
-    /** @var array{int, int, int}|null */
-    private ?array $stuckIn = null;
 
     private int $groundTicks = 0;
 
@@ -210,7 +208,7 @@ class Arrow extends Projectile{
 
         [$x, $y, $z] = $this->stuckIn;
 
-        if(!$this->isSolidAt($x, $y, $z)){
+        if(!$this->isEmbeddedBlockPresent($x, $y, $z)){
             $this->stuckIn = null;
             $this->motion = new Vector3((mt_rand() / mt_getrandmax()) * 0.2, (mt_rand() / mt_getrandmax()) * 0.2, (mt_rand() / mt_getrandmax()) * 0.2);
             $this->sendMetadata();
@@ -333,9 +331,13 @@ class Arrow extends Projectile{
         $this->shake = self::SHAKE_TICKS;
         $this->critical = false;
         $from = $this->position;
-        $at = $from->getFloorX() === $x && $from->getFloorY() === $y && $from->getFloorZ() === $z
-            ? $from
-            : self::getEntryPoint($x, $y, $z, $point, $this->motion);
+        $at = $point;
+
+        if(!$this->world->getBlock($x, $y, $z)->hasProperty(BlockProperties::BUTTON_PRESSED_BIT)){
+            $at = $from->getFloorX() === $x && $from->getFloorY() === $y && $from->getFloorZ() === $z
+                ? $from
+                : self::getEntryPoint($x, $y, $z, $point, $this->motion);
+        }
         $this->move($at, $this->yaw, $this->pitch);
         $this->motion = new Vector3(0.0, 0.0, 0.0);
 

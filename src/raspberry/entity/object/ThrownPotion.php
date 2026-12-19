@@ -126,6 +126,7 @@ class ThrownPotion extends Entity{
         }
 
         // Check the full flight path for impacts between ticks.
+        $previous = $this->position;
         $length = $this->motion->length();
         $steps = (int) max(1, ceil($length / self::STEP));
 
@@ -141,11 +142,17 @@ class ThrownPotion extends Entity{
             }
 
             if($this->isBlockedAt($x, $y, $z)){
+                if($this->world->getBlock($x, $y, $z)->getName() === BlockIds::TARGET){
+                    $this->world->getRedstoneUpdater()->hitTarget($x, $y, $z, $previous, $point, false);
+                }
+
                 $at = Projectile::getEntryPoint($x, $y, $z, $point, $this->motion);
                 $this->move($at, $this->yaw, $this->pitch);
                 $this->splash(null, [$x, $y, $z]);
                 return;
             }
+
+            $previous = $point;
         }
 
         $this->move($this->position->add($this->motion->x, $this->motion->y, $this->motion->z), $this->yaw, $this->pitch);
