@@ -34,8 +34,8 @@ $crashDump = new CrashDump($dataPath, $codePath);
 ini_set("zend.exception_ignore_args", "1");
 
 try{
-    if(PHP_VERSION_ID < 80512 || PHP_VERSION_ID === 80600 || PHP_VERSION_ID >= 80700){
-        throw new RuntimeException("RaspberryX requires PHP 8.5.12 or later in the 8.5 series, or PHP 8.6.1 or later in the 8.6 series");
+    if(PHP_VERSION_ID < 80601 || PHP_VERSION_ID >= 80700){
+        throw new RuntimeException("RaspberryX requires PHP 8.6.1 or a later PHP 8.6 release");
     }
 
     if(PHP_INT_SIZE !== 8){

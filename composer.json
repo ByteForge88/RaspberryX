@@ -4,7 +4,7 @@
   "type": "project",
   "license": "LGPL-3.0",
   "require": {
-    "php": "~8.5.12 || ~8.6.1",
+    "php": "~8.6.1",
     "php-64bit": "*",
     "ext-webrtc": "*",
     "ext-openssl": "*",
