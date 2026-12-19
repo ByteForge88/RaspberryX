@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace raspberry\entity\object;
 
 use raspberry\block\BlockCollision;
+use raspberry\block\BlockIds;
+use raspberry\block\growth\Nearby;
 
 use raspberry\entity\Entity;
 use raspberry\entity\Human;
@@ -33,6 +35,7 @@ use raspberry\world\World;
 use InvalidArgumentException;
 
 use function abs;
+use function ceil;
 use function floor;
 use function max;
 use function min;
@@ -61,6 +64,8 @@ class ItemEntity extends Entity{
     private const float LAVA_FRICTION = 0.95;
     private const float LAVA_RISE = 0.001095;
     private const int LAVA_BURN_TICKS = 3;
+    private const int FIRE_HEALTH = 5;
+    private const int FIRE_DAMAGE_INTERVAL = 20;
     private const float WATER_RISE = 0.0011;
     private const float WATER_RISE_LIMIT = 0.06;
 
@@ -73,6 +78,10 @@ class ItemEntity extends Entity{
     private int $age = 0;
 
     private int $lavaTicks = 0;
+
+    private int $fireDamage = 0;
+
+    private int $fireDamageDelay = 0;
 
     private bool $onGround = false;
 
@@ -119,6 +128,8 @@ class ItemEntity extends Entity{
             $entity->throwerUuid = $tag->getString("ThrowerUuid");
         }
         $entity->lavaTicks = max(0, min(self::LAVA_BURN_TICKS - 1, $tag->getByte("LavaTicks", 0) ?? 0));
+        $entity->fireDamage = max(0, min(self::FIRE_HEALTH - 1, $tag->getByte("FireDamage", 0) ?? 0));
+        $entity->fireDamageDelay = $entity->fireDamage === 0 ? 0 : max(0, min(self::FIRE_DAMAGE_INTERVAL, $tag->getByte("FireDamageDelay", 0) ?? 0));
 
         return $entity;
     }
@@ -140,6 +151,11 @@ class ItemEntity extends Entity{
         $tag->setShort("Age", min($this->age, 32767));
         if($this->lavaTicks > 0){
             $tag->setByte("LavaTicks", $this->lavaTicks);
+        }
+
+        if($this->fireDamage > 0){
+            $tag->setByte("FireDamage", $this->fireDamage);
+            $tag->setByte("FireDamageDelay", $this->fireDamageDelay);
         }
 
         if($this->throwerUuid !== null){
@@ -216,6 +232,12 @@ class ItemEntity extends Entity{
             return;
         }
 
+        $this->tickFire();
+
+        if($this->closed){
+            return;
+        }
+
         if($this->pickupDelay > 0){
             --$this->pickupDelay;
         }elseif($this->tryPickup()){
@@ -225,6 +247,69 @@ class ItemEntity extends Entity{
         if(($this->age + $this->id) % self::MERGE_TICKS === 0){
             $this->tryMerge();
         }
+    }
+
+    private function tickFire() : void{
+        if(ItemProperties::isLavaResistant($this->item->getId())){
+            return;
+        }
+
+        $damage = $this->getFireContactDamage();
+
+        if($damage > 0){
+            $this->fireDamage += $damage;
+            $this->fireDamageDelay = self::FIRE_DAMAGE_INTERVAL;
+        }elseif($this->fireDamageDelay > 0){
+            $position = $this->position;
+            $liquid = $this->world->getLiquidCurrent($position, self::SIZE, self::SIZE);
+            [$x, $y, $z] = [$position->getFloorX(), $position->getFloorY(), $position->getFloorZ()];
+
+            if(($liquid !== null && !$liquid["lava"]) || Nearby::name($this->world, $x, $y, $z) === BlockIds::POWDER_SNOW ||
+                $this->world->isRainingAt($x, $y, $z)){
+                $this->fireDamageDelay = 0;
+            }elseif(--$this->fireDamageDelay === 0){
+                ++$this->fireDamage;
+                $this->fireDamageDelay = self::FIRE_DAMAGE_INTERVAL;
+            }
+        }
+
+        if($this->fireDamage >= self::FIRE_HEALTH){
+            $this->close();
+        }
+    }
+
+    private function getFireContactDamage() : int{
+        $position = $this->position;
+        $half = self::SIZE / 2;
+        $maxX = (int) ceil($position->x + $half);
+        $maxZ = (int) ceil($position->z + $half);
+        $minY = max($this->world->getMinY(), $position->getFloorY());
+        $maxY = min($this->world->getMaxY() + 1, (int) ceil($position->y + self::SIZE));
+        $damage = 0;
+
+        for($x = (int) floor($position->x - $half); $x < $maxX; ++$x){
+            for($z = (int) floor($position->z - $half); $z < $maxZ; ++$z){
+                $chunk = $this->world->getChunk($x >> 4, $z >> 4);
+
+                if($chunk === null){
+                    continue;
+                }
+
+                for($y = $minY; $y < $maxY; ++$y){
+                    $name = $chunk->getBlock($x & 15, $y, $z & 15)->getName();
+
+                    if($name === BlockIds::SOUL_FIRE){
+                        return 3;
+                    }
+
+                    if($name === BlockIds::FIRE){
+                        $damage = 2;
+                    }
+                }
+            }
+        }
+
+        return $damage;
     }
 
     private function tickMovement() : void{
@@ -416,6 +501,8 @@ class ItemEntity extends Entity{
             if($leftover !== null){
                 $rest = new ItemEntity($this->world, $this->position, $leftover, null, 0);
                 $rest->throwerUuid = $this->throwerUuid;
+                $rest->fireDamage = $this->fireDamage;
+                $rest->fireDamageDelay = $this->fireDamageDelay;
             }
 
             return true;
@@ -450,12 +537,16 @@ class ItemEntity extends Entity{
             $merged->age = min($this->age, $other->age);
             $merged->throwerUuid = $this->throwerUuid;
             $merged->lavaTicks = max($this->lavaTicks, $other->lavaTicks);
+            $merged->fireDamage = max($this->fireDamage, $other->fireDamage);
+            $merged->fireDamageDelay = max($this->fireDamageDelay, $other->fireDamageDelay);
 
             if($total > $max){
                 $rest = new self($this->world, $this->position, (clone $this->item)->setCount($total - $max), $this->motion, $this->pickupDelay);
                 $rest->age = $this->age;
                 $rest->throwerUuid = $this->throwerUuid;
                 $rest->lavaTicks = $this->lavaTicks;
+                $rest->fireDamage = $this->fireDamage;
+                $rest->fireDamageDelay = $this->fireDamageDelay;
             }
 
             $other->close();
