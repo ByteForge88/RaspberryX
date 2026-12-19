@@ -22,7 +22,7 @@ use raspberry\player\Player;
 use raspberry\world\Explosion;
 use raspberry\world\GameRules;
 
-class GhastFireball extends Projectile{
+class Fireball extends Projectile{
 
     public const float LAUNCH_SPEED = 1.6;
 

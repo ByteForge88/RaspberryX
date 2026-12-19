@@ -8,7 +8,7 @@ use raspberry\entity\EntityIds;
 use raspberry\entity\Living;
 use raspberry\entity\ai\Behavior;
 use raspberry\entity\damage\DamageSource;
-use raspberry\entity\projectile\GhastFireball;
+use raspberry\entity\projectile\Fireball;
 
 use raspberry\event\entity\ProjectileLaunchEvent;
 
@@ -135,8 +135,8 @@ class Ghast extends Monster{
         $dz = $aim->z - $start->z;
         $horizontal = hypot($dx, $dz);
         $origin = $horizontal > 1.0e-7 ? $start->add($dx / $horizontal, 0.0, $dz / $horizontal) : $start;
-        $motion = GhastFireball::aim($dx, $dy, $dz, GhastFireball::LAUNCH_SPEED, 0.0);
-        $fireball = new GhastFireball($this->world, $origin, $motion, $this, spawn: false);
+        $motion = Fireball::aim($dx, $dy, $dz, Fireball::LAUNCH_SPEED, 0.0);
+        $fireball = new Fireball($this->world, $origin, $motion, $this, spawn: false);
 
         if(ProjectileLaunchEvent::launch($fireball)){
             $this->playSound(LevelSoundEvent::SHOOT);

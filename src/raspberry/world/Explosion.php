@@ -26,7 +26,7 @@ use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\Painting;
 use raspberry\entity\object\PrimedTNT;
 use raspberry\entity\object\TNTMinecart;
-use raspberry\entity\projectile\GhastFireball;
+use raspberry\entity\projectile\Fireball;
 use raspberry\entity\projectile\WindCharge;
 
 use raspberry\event\block\BlockIgniteEvent;
@@ -298,7 +298,7 @@ class Explosion{
             $this->startFires($data, $blockEnd);
         }
 
-        $useLegacyParticle = !$this->respawnBlock && !($this->source instanceof PrimedTNT) && !($this->source instanceof GhastFireball);
+        $useLegacyParticle = !$this->respawnBlock && !($this->source instanceof PrimedTNT) && !($this->source instanceof Fireball);
 
         if(!$useLegacyParticle){
             $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_EXPLOSION, $center->x, $center->y, $center->z, (int) $this->radius));
@@ -416,7 +416,7 @@ class Explosion{
 
             $cause = $this->source instanceof PrimedTNT || $this->source === null ? DamageSource::CAUSE_BLOCK_EXPLOSION : DamageSource::CAUSE_ENTITY_EXPLOSION;
             $attacker = $cause === DamageSource::CAUSE_ENTITY_EXPLOSION ? $this->source : null;
-            if($attacker instanceof GhastFireball){
+            if($attacker instanceof Fireball){
                 $attacker = $attacker->getOwner() ?? $attacker;
 
                 if($entity instanceof Player && $attacker instanceof Player && $entity !== $attacker &&
