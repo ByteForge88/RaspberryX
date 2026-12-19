@@ -420,6 +420,8 @@ class Player extends Human implements CommandSender{
 
     /** blocks fallen since the player last stood on something */
     private float $fallDistance = 0.0;
+    private ?float $windChargeFallOrigin = null;
+    private int $windChargeTick = 0;
 
     /** whether the player walked since the surrounding blocks were last checked, sweet berry bushes only prick moving players */
     private bool $movedSinceContact = false;
@@ -1626,6 +1628,7 @@ class Player extends Human implements CommandSender{
 
         parent::doTeleport($position, $yaw, $pitch, $world);
         $this->fallDistance = 0.0;
+        $this->windChargeFallOrigin = null;
         $this->movementCheck?->reset();
 
         if($this->spawned){
@@ -2553,6 +2556,15 @@ class Player extends Human implements CommandSender{
         }
     }
 
+    /**
+     * @internal
+     */
+    public function applyWindChargeMotion(Vector3 $motion) : void{
+        $this->windChargeFallOrigin = $this->position->y;
+        $this->windChargeTick = $this->world->getCurrentTick();
+        $this->setMotion($motion);
+    }
+
     public function isGliding() : bool{
         if(!$this->spawned || $this->dead || !$this->session->isGliding()){
             return false;
@@ -2624,11 +2636,13 @@ class Player extends Human implements CommandSender{
     private function updateFallDistance(float $dy, bool $onGround) : void{
         if($this->flying || $this->swimming || $this->isInWater() || $this->effects->has(Effect::SLOW_FALLING) || $this->effects->has(Effect::LEVITATION)){
             $this->fallDistance = 0.0;
+            $this->windChargeFallOrigin = null;
             return;
         }
 
         if($this->isCaughtByBlock()){
             $this->fallDistance = 0.0;
+            $this->windChargeFallOrigin = null;
             return;
         }
 
@@ -2662,7 +2676,14 @@ class Player extends Human implements CommandSender{
                 default => 1.0
             };
 
-            $damage = ($fall + ($stalagmite ? 2.5 : 0.0) - self::SAFE_FALL_DISTANCE - $this->effects->getLevel(Effect::JUMP_BOOST)) * $multiplier;
+            $damageFall = $fall;
+
+            if($this->windChargeFallOrigin !== null && ($fall > 0.0 || $this->world->getCurrentTick() - $this->windChargeTick > 8)){
+                $damageFall = min($fall, max(0.0, $this->windChargeFallOrigin - $this->position->y));
+                $this->windChargeFallOrigin = null;
+            }
+
+            $damage = ($damageFall + ($stalagmite ? 2.5 : 0.0) - self::SAFE_FALL_DISTANCE - $this->effects->getLevel(Effect::JUMP_BOOST)) * $multiplier;
 
             if($damage >= 0.5){
                 $this->damage(new DamageSource($stalagmite ? DamageSource::CAUSE_STALAGMITE : DamageSource::CAUSE_FALL, ceil($damage)));

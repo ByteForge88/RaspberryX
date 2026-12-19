@@ -42,6 +42,7 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\world\Chunk;
 use raspberry\world\Dimension;
 use raspberry\world\GameRules;
+use raspberry\world\World;
 use raspberry\world\liquid\LiquidEngine;
 
 use JsonException;
@@ -89,6 +90,9 @@ class BlockBreaker{
 
     /** @var array{int, int, int, int}|null */
     private ?array $tookBlockItem = null;
+
+    /** @var array{int, int, int, int}|null */
+    private ?array $extinguishedOn = null;
 
     private const array TURTLE_EGGS = [
         "four_egg" => "three_egg",
@@ -165,7 +169,15 @@ class BlockBreaker{
     /**
      * @throws JsonException
      */
-    public function start(int $x, int $y, int $z, int $face = Facing::UP) : void{
+    public function start(int $x, int $y, int $z, int $face = Facing::UP, bool $continuing = false) : void{
+        if($continuing && $this->recentlyExtinguished($x, $y, $z)){
+            return;
+        }
+
+        if(!$continuing){
+            $this->extinguishedOn = null;
+        }
+
         if($this->stoppedAt === null && $this->isBreaking($x, $y, $z)){
             $this->setFace($face);
             return;
@@ -174,14 +186,34 @@ class BlockBreaker{
         $this->abort();
 
         $world = $this->player->getWorld();
-        $block = $this->getBreakableBlock($x, $y, $z);
+        $fire = $this->getFireOnFace($world, $x, $y, $z, $face);
+        $block = $this->getBreakableBlock($x, $y, $z, $fire !== null);
 
         if($block === null){
+            if($fire !== null){
+                $this->player->getNetworkSession()->sendBlock(...$fire);
+            }
+
             return;
         }
 
         $event = new PlayerInteractEvent($this->player, $block, new Vector3($x, $y, $z), $face, $this->player->getInventory()->getItemInHand(), PlayerInteractEvent::LEFT_CLICK_BLOCK);
         $event->call();
+
+        if($fire !== null){
+            $this->extinguishedOn = [$x, $y, $z, $this->inputTicks];
+            [$fireX, $fireY, $fireZ, $state] = $fire;
+
+            if($event->isCancelled()){
+                if(!$world->isClosed() && $this->player->getWorld() === $world && $world->isChunkLoaded($fireX >> 4, $fireZ >> 4)){
+                    $this->player->getNetworkSession()->sendBlock($fireX, $fireY, $fireZ, $world->getBlock($fireX, $fireY, $fireZ));
+                }
+            }else{
+                $this->extinguishFire($world, $fireX, $fireY, $fireZ, $state, $face);
+            }
+
+            return;
+        }
 
         if($event->isCancelled()){
             $this->player->getNetworkSession()->sendBlock($x, $y, $z, $block);
@@ -275,6 +307,21 @@ class BlockBreaker{
      * @throws JsonException
      */
     public function finish(int $x, int $y, int $z, int $face = Facing::UP) : void{
+        $world = $this->player->getWorld();
+
+        if($this->recentlyExtinguished($x, $y, $z)){
+            if($world->isChunkLoaded($x >> 4, $z >> 4)){
+                $this->player->getNetworkSession()->sendBlock($x, $y, $z, $world->getBlock($x, $y, $z));
+            }
+
+            return;
+        }
+
+        if($this->getFireOnFace($world, $x, $y, $z, $face) !== null){
+            $this->start($x, $y, $z, $face);
+            return;
+        }
+
         $block = $this->getBreakableBlock($x, $y, $z);
 
         if($block === null){
@@ -317,12 +364,69 @@ class BlockBreaker{
         $this->breakBlock($x, $y, $z);
     }
 
+    private function recentlyExtinguished(int $x, int $y, int $z) : bool{
+        return $this->extinguishedOn !== null && [$x, $y, $z] === [$this->extinguishedOn[0], $this->extinguishedOn[1], $this->extinguishedOn[2]] &&
+            $this->inputTicks - $this->extinguishedOn[3] <= 10;
+    }
+
+    /**
+     * @return array{int, int, int, BlockState}|null
+     */
+    private function getFireOnFace(World $world, int $x, int $y, int $z, int $face) : ?array{
+        if($face < Facing::DOWN || $face > Facing::EAST){
+            return null;
+        }
+
+        [$dx, $dy, $dz] = Facing::offset($face);
+        [$x, $y, $z] = [$x + $dx, $y + $dy, $z + $dz];
+
+        if($y < $world->getMinY() || $y > $world->getMaxY() || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+            return null;
+        }
+
+        $fire = $world->getBlock($x, $y, $z);
+        return $fire->getName() === BlockIds::FIRE ? [$x, $y, $z, $fire] : null;
+    }
+
+    private function extinguishFire(World $world, int $x, int $y, int $z, BlockState $fire, int $face) : void{
+        $player = $this->player;
+
+        if($world->isClosed() || $player->getWorld() !== $world || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+            return;
+        }
+
+        $current = $world->getBlock($x, $y, $z);
+
+        if(!$current->equals($fire)){
+            $player->getNetworkSession()->sendBlock($x, $y, $z, $current);
+            return;
+        }
+
+        $event = new BlockBreakEvent($player, $fire, new Vector3($x, $y, $z), [], $player->getInventory()->getItemInHand(), Facing::opposite($face));
+        $event->call();
+
+        if($world->isClosed() || $player->getWorld() !== $world || !$world->isChunkLoaded($x >> 4, $z >> 4)){
+            return;
+        }
+
+        $current = $world->getBlock($x, $y, $z);
+
+        if($event->isCancelled() || !$current->equals($fire)){
+            $player->getNetworkSession()->sendBlock($x, $y, $z, $current);
+            return;
+        }
+
+        $world->setBlock($x, $y, $z, $this->air());
+        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::EXTINGUISH_FIRE, $x + 0.5, $y + 0.5, $z + 0.5));
+        $player->swingArm(AnimatePacket::SWING_MINE);
+    }
+
     /**
      * The block if this player may break it now, else null (and the client gets it back).
      *
      * @throws JsonException
      */
-    private function getBreakableBlock(int $x, int $y, int $z) : ?BlockState{
+    private function getBreakableBlock(int $x, int $y, int $z, bool $extinguishing = false) : ?BlockState{
         $player = $this->player;
         $world = $player->getWorld();
 
@@ -338,7 +442,7 @@ class BlockBreaker{
             !$player->isDead() &&
             $gameMode->allowsBuilding() &&
             $player->getEyePosition()->distance(new Vector3($x + 0.5, $y + 0.5, $z + 0.5)) <= $reach &&
-            ($gameMode->hasInstantBuild() ? ToolInfo::getType($player->getInventory()->getItemInHand()->getId()) !== "sword" : BlockBreakInfo::get($block->getName())->isBreakable());
+            ($extinguishing || ($gameMode->hasInstantBuild() ? ToolInfo::getType($player->getInventory()->getItemInHand()->getId()) !== "sword" : BlockBreakInfo::get($block->getName())->isBreakable()));
 
         if(!$allowed){
             if($block->getName() !== BlockIds::AIR){

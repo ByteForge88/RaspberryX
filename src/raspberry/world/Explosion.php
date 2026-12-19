@@ -26,6 +26,7 @@ use raspberry\entity\object\ItemEntity;
 use raspberry\entity\object\Painting;
 use raspberry\entity\object\PrimedTNT;
 use raspberry\entity\object\TNTMinecart;
+use raspberry\entity\projectile\WindCharge;
 
 use raspberry\event\block\BlockIgniteEvent;
 use raspberry\event\world\ExplosionEvent;
@@ -41,6 +42,9 @@ use raspberry\network\mcpe\protocol\LevelSoundEventPacket;
 use raspberry\network\mcpe\protocol\types\LevelEvent;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 use raspberry\network\mcpe\protocol\types\ParticleType;
+
+use raspberry\player\GameMode;
+use raspberry\player\Player;
 
 use FFI;
 use RuntimeException;
@@ -221,7 +225,9 @@ class Explosion{
         $blockEnd = $this->respawnBlock ? 4 + unpack("Vcount", $data)["count"] * 12 : strlen($data);
         $blocks = [];
 
-        if($this->blockBreaking){
+        $wind = $this->source instanceof WindCharge ? $this->source : null;
+
+        if($this->blockBreaking && $wind === null){
             for(; $offset < $blockEnd; $offset += 12){
                 $block = unpack("lx/ly/lz", $data, $offset);
                 $blocks[] = new Vector3($block["x"], $block["y"], $block["z"]);
@@ -232,6 +238,17 @@ class Explosion{
         $event->call();
 
         if($event->isCancelled()){
+            return;
+        }
+
+        if($wind !== null){
+            foreach($near as $i => $entity){
+                $this->pushWithWind($entity, $exposures[$i]);
+            }
+
+            $wind->activateBlocks($center);
+            $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_WIND_EXPLOSION, $center->x, $center->y, $center->z, 1));
+            $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::WIND_CHARGE_BURST, $center->x, $center->y, $center->z));
             return;
         }
 
@@ -304,6 +321,32 @@ class Explosion{
             }
 
             BlockIgniteEvent::ignite($world, $x, $y, $z, Fire::stateAt($world, $x, $y, $z), BlockIgniteEvent::CAUSE_EXPLOSION, source: $this->center);
+        }
+    }
+
+    private function pushWithWind(Entity $entity, float $exposure) : void{
+        if(!$entity instanceof Living || !$entity->isAlive() || ($entity instanceof Player && ($entity->getGameMode() === GameMode::SPECTATOR || $entity->isFlying()))){
+            return;
+        }
+
+        $radius = $this->radius * 2;
+        $distance = $entity->getPosition()->distance($this->center);
+        $push = (1 - $distance / $radius) * $exposure * WindCharge::BURST_KNOCKBACK * (1 - $entity->getKnockbackResistance());
+
+        if($push <= 0.0){
+            return;
+        }
+
+        $eyes = $entity->getEyePosition();
+        [$x, $y, $z] = [$eyes->x - $this->center->x, $eyes->y - $this->center->y, $eyes->z - $this->center->z];
+        $length = sqrt($x * $x + $y * $y + $z * $z);
+        $scale = $length > 0.0 ? $push / $length : 0.0;
+        $motion = $entity->getMotion()->add($x * $scale, $y * $scale, $z * $scale);
+
+        if($entity instanceof Player && $y > 0.0){
+            $entity->applyWindChargeMotion($motion);
+        }else{
+            $entity->setMotion($motion);
         }
     }
 

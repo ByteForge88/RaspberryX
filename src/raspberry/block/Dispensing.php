@@ -27,6 +27,7 @@ use raspberry\entity\projectile\FireworkRocket;
 use raspberry\entity\projectile\SmallFireball;
 use raspberry\entity\projectile\Snowball;
 use raspberry\entity\projectile\Throwable;
+use raspberry\entity\projectile\WindCharge;
 use raspberry\entity\projectile\ThrownTrident;
 
 use raspberry\event\block\BlockIgniteEvent;
@@ -103,7 +104,7 @@ class Dispensing{
         $egg = Egg::getVariant($id);
         $firework = $id === ItemIds::FIREWORK_ROCKET;
         $shootsProjectile = $id === ItemIds::ARROW || $id === ItemIds::SNOWBALL || $id === ItemIds::EXPERIENCE_BOTTLE || $id === ItemIds::FIRE_CHARGE ||
-            $id === ItemIds::TRIDENT || $egg !== null;
+            $id === ItemIds::TRIDENT || $id === ItemIds::WIND_CHARGE || $egg !== null;
 
         if($y < Chunk::MIN_Y || $y > Chunk::MAX_Y || !$world->isChunkLoaded($x >> 4, $z >> 4)){
             return null;
@@ -193,6 +194,7 @@ class Dispensing{
             ItemIds::ARROW => self::ARROW_SPEED,
             ItemIds::EXPERIENCE_BOTTLE => ExperienceBottle::VELOCITY,
             ItemIds::FIRE_CHARGE => SmallFireball::VELOCITY,
+            ItemIds::WIND_CHARGE => WindCharge::DISPENSER_VELOCITY,
             ItemIds::TRIDENT => self::TRIDENT_SPEED,
             default => Throwable::VELOCITY
         } / ($lift ? sqrt(1.01) : 1.0);
@@ -214,6 +216,10 @@ class Dispensing{
             $spread = self::TRIDENT_SPREAD;
             $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
             $projectile = new ThrownTrident($world, $position, $motion, null, (clone $item)->setCount(1), spawn: false);
+        }elseif($id === ItemIds::WIND_CHARGE){
+            $spread = 0.025;
+            $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));
+            $projectile = new WindCharge($world, $position, $motion, null, spawn: false);
         }elseif($id === ItemIds::FIRE_CHARGE){
             $spread = self::FIRE_CHARGE_SPREAD;
             $motion = $motion->add(self::projectileSpread($spread), self::projectileSpread($spread), self::projectileSpread($spread));

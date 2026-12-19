@@ -3602,7 +3602,8 @@ class NetworkSession{
         $breaker = $player->getBlockBreaker();
 
         match($action){
-            PlayerBlockAction::START_BREAK, PlayerBlockAction::CONTINUE_DESTROY_BLOCK => $breaker->start($x, $y, $z, $face),
+            PlayerBlockAction::START_BREAK => $breaker->start($x, $y, $z, $face),
+            PlayerBlockAction::CONTINUE_DESTROY_BLOCK => $breaker->start($x, $y, $z, $face, continuing: true),
             PlayerBlockAction::ABORT_BREAK => $breaker->stop($x, $y, $z, true),
             PlayerBlockAction::STOP_BREAK => $breaker->stop($x, $y, $z, false),
             PlayerBlockAction::CRACK_BREAK => $breaker->isBreaking($x, $y, $z) ? $breaker->setFace($face) : null,

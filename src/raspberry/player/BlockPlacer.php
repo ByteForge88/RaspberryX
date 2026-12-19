@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace raspberry\player;
 
 use raspberry\block\BlockCollision;
+use raspberry\block\BlockControls;
 use raspberry\block\Beds;
 use raspberry\block\BigDripleaf;
 use raspberry\block\BoneMeal;
@@ -295,7 +296,7 @@ class BlockPlacer{
                 RedstoneOre::light($world, $x, $y, $z);
 
                 if($held->getId() !== ItemIds::TRIDENT && $held->getId() !== ItemIds::EXPERIENCE_BOTTLE && $held->getId() !== ItemIds::EMPTY_MAP &&
-                    $held->getId() !== ItemIds::FIREWORK_ROCKET &&
+                    $held->getId() !== ItemIds::FIREWORK_ROCKET && $held->getId() !== ItemIds::WIND_CHARGE &&
                     ($held->isNull() || ItemBlocks::get($held->getId(), $player->getNetworkSession()->getServer()->getBlockStateRegistry()) === null)){
                     $player->swingArm(AnimatePacket::SWING_INTERACT);
                     return;
@@ -335,7 +336,7 @@ class BlockPlacer{
             return;
         }
 
-        if($held->getId() === ItemIds::TRIDENT || $held->getId() === ItemIds::EXPERIENCE_BOTTLE || $held->getId() === ItemIds::EMPTY_MAP){
+        if($held->getId() === ItemIds::TRIDENT || $held->getId() === ItemIds::EXPERIENCE_BOTTLE || $held->getId() === ItemIds::EMPTY_MAP || $held->getId() === ItemIds::WIND_CHARGE){
             $player->getItemUser()->useInAir();
             return;
         }
@@ -659,48 +660,7 @@ class BlockPlacer{
             return true;
         }
 
-        if($block->hasProperty(BlockProperties::DOOR_HINGE_BIT)){
-            if($name === BlockIds::IRON_DOOR){
-                return false;
-            }
-
-            $lowerY = $block->getProperty(BlockProperties::UPPER_BLOCK_BIT) === true ? $y - 1 : $y;
-            $open = !$this->player->getWorld()->getBlock($x, $lowerY, $z)->getProperty(BlockProperties::OPEN_BIT);
-
-            foreach([$lowerY, $lowerY + 1] as $doorY){
-                $half = $this->player->getWorld()->getBlock($x, $doorY, $z);
-
-                if($half->getName() === $name){
-                    $this->player->getWorld()->setBlock($x, $doorY, $z, $half->withProperty(BlockProperties::OPEN_BIT, $open));
-                }
-            }
-
-            $this->playSound($open ? LevelSoundEvent::DOOR_OPEN : LevelSoundEvent::DOOR_CLOSE, $x, $lowerY, $z, $this->player->getWorld()->getBlock($x, $lowerY, $z));
-            return true;
-        }
-
-        if(preg_match('/trapdoor$/', $name) === 1 && $block->hasProperty(BlockProperties::OPEN_BIT)){
-            if($name === BlockIds::IRON_TRAPDOOR){
-                return false;
-            }
-
-            $block = $block->withProperty(BlockProperties::OPEN_BIT, !$block->getProperty(BlockProperties::OPEN_BIT));
-            $this->player->getWorld()->setBlock($x, $y, $z, $block);
-            $this->playSound($block->getProperty(BlockProperties::OPEN_BIT) === true ? LevelSoundEvent::TRAPDOOR_OPEN : LevelSoundEvent::TRAPDOOR_CLOSE, $x, $y, $z, $block);
-            return true;
-        }
-
-        if(preg_match('/fence_gate$/', $name) === 1){
-            $open = $block->getProperty(BlockProperties::OPEN_BIT) !== true;
-            $block = $block->withProperty(BlockProperties::OPEN_BIT, $open);
-            $facing = Facing::fromYaw($this->player->getYaw());
-
-            if($open && $block->getProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION) === Facing::name(Facing::opposite($facing))){
-                $block = $block->withProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION, Facing::name($facing));
-            }
-
-            $this->player->getWorld()->setBlock($x, $y, $z, $block);
-            $this->playSound($open ? LevelSoundEvent::FENCE_GATE_OPEN : LevelSoundEvent::FENCE_GATE_CLOSE, $x, $y, $z, $block);
+        if(BlockControls::activate($this->player->getWorld(), $x, $y, $z, $block, Facing::fromYaw($this->player->getYaw()))){
             return true;
         }
 
@@ -719,34 +679,6 @@ class BlockPlacer{
         if($name === BlockIds::DAYLIGHT_DETECTOR || $name === BlockIds::DAYLIGHT_DETECTOR_INVERTED){
             $other = $this->player->getNetworkSession()->getServer()->getBlockStateRegistry()->getDefaultState($name === BlockIds::DAYLIGHT_DETECTOR ? BlockIds::DAYLIGHT_DETECTOR_INVERTED : BlockIds::DAYLIGHT_DETECTOR);
             $this->player->getWorld()->setBlock($x, $y, $z, $other);
-            return true;
-        }
-
-        if($name === BlockIds::LEVER){
-            $block = $block->withProperty(BlockProperties::OPEN_BIT, $block->getProperty(BlockProperties::OPEN_BIT) !== true);
-            $this->player->getWorld()->setBlock($x, $y, $z, $block);
-            $this->playSound($block->getProperty(BlockProperties::OPEN_BIT) === true ? LevelSoundEvent::POWER_ON : LevelSoundEvent::POWER_OFF, $x, $y, $z, null);
-            return true;
-        }
-
-        if($block->hasProperty(BlockProperties::BUTTON_PRESSED_BIT)){
-            if($block->getProperty(BlockProperties::BUTTON_PRESSED_BIT) === true){
-                return true;
-            }
-
-            $world = $this->player->getWorld();
-            $world->setBlock($x, $y, $z, $block->withProperty(BlockProperties::BUTTON_PRESSED_BIT, true));
-            $this->playSound(LevelSoundEvent::BUTTON_CLICK_ON, $x, $y, $z, $block);
-
-            $world->scheduleUpdate($name === BlockIds::STONE_BUTTON || $name === BlockIds::POLISHED_BLACKSTONE_BUTTON ? 20 : 30, function() use ($world, $x, $y, $z, $name) : void{
-                $current = $world->getBlock($x, $y, $z);
-
-                if($current->getName() === $name && $current->getProperty(BlockProperties::BUTTON_PRESSED_BIT) === true){
-                    $current = $current->withProperty(BlockProperties::BUTTON_PRESSED_BIT, false);
-                    $world->setBlock($x, $y, $z, $current);
-                    $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::BUTTON_CLICK_OFF, $x + 0.5, $y + 0.5, $z + 0.5, $this->getNetworkId($current)));
-                }
-            });
             return true;
         }
 
