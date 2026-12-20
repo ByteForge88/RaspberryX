@@ -13,7 +13,14 @@ use raspberry\block\entity\PistonArm;
 use raspberry\block\redstone\RedstoneSignal;
 use raspberry\block\redstone\RedstoneUpdater;
 
+use raspberry\entity\Living;
+use raspberry\entity\object\Boat;
 use raspberry\entity\object\Cushion;
+use raspberry\entity\object\FallingBlock;
+use raspberry\entity\object\ItemEntity;
+use raspberry\entity\object\PrimedTNT;
+use raspberry\entity\object\ThrownPotion;
+use raspberry\entity\projectile\Projectile;
 
 use raspberry\math\Facing;
 use raspberry\math\Vector3;
@@ -29,7 +36,11 @@ use raspberry\world\World;
 
 use function abs;
 use function array_reverse;
+use function floor;
+use function max;
+use function min;
 use function preg_match;
+use function str_ends_with;
 
 class Pistons{
 
@@ -133,7 +144,7 @@ class Pistons{
         return self::isPowered($signal, $x, $y, $z, self::getFacing($piston)) !== $extended;
     }
 
-    public static function act(World $world, RedstoneSignal $signal, int $x, int $y, int $z, BlockState $piston) : void{
+    public static function act(World $world, RedstoneSignal $signal, int $x, int $y, int $z, BlockState $piston, ?bool $powered = null) : void{
         $arm = self::getArm($world, $x, $y, $z, $piston);
 
         if($arm->isMoving()){
@@ -141,7 +152,7 @@ class Pistons{
         }
 
         $facing = self::getFacing($piston);
-        $powered = self::isPowered($signal, $x, $y, $z, $facing);
+        $powered ??= self::isPowered($signal, $x, $y, $z, $facing);
 
         if($powered && $arm->getState() === PistonArm::RETRACTED){
             self::extend($world, $x, $y, $z, $piston, $facing, $arm);
@@ -165,24 +176,25 @@ class Pistons{
     public static function finish(World $world, PistonArm $arm) : void{
         [$x, $y, $z] = [$arm->getX(), $arm->getY(), $arm->getZ()];
         $piston = $world->getBlock($x, $y, $z);
-        $extending = $arm->isExtending();
-        $attached = $arm->finish();
-
         if(self::isPiston($piston->getName())){
             $facing = self::getFacing($piston);
-            [$dx, $dy, $dz] = Facing::offset($extending ? $facing : Facing::opposite($facing));
+            [$dx, $dy, $dz] = Facing::offset($arm->isExtending() ? $facing : Facing::opposite($facing));
 
-            foreach($attached as [$bx, $by, $bz]){
+            foreach($arm->getAttached() as [$bx, $by, $bz]){
                 $moving = $world->getBlockEntity($bx + $dx, $by + $dy, $bz + $dz);
 
-                if($moving instanceof MovingBlock){
+                if($moving instanceof MovingBlock && $moving->belongsTo($arm)){
                     self::settle($world, $moving);
                 }
             }
         }
 
-        $world->sendBlockEntity($arm);
-        $world->getRedstoneUpdater()->update($x, $y, $z);
+        $arm->finish();
+
+        if($world->getBlockEntity($x, $y, $z) === $arm){
+            $world->sendBlockEntity($arm);
+            $world->getRedstoneUpdater()->onPistonSettled($x, $y, $z, $piston);
+        }
     }
 
     public static function settle(World $world, MovingBlock $moving) : void{
@@ -218,18 +230,39 @@ class Pistons{
         $extending = $arm->isExtending();
         $direction = $extending ? $facing : Facing::opposite($facing);
         [$dx, $dy, $dz] = Facing::offset($direction);
-        $moved = $extending ? $arm->getProgress() : 1.0 - $arm->getProgress();
-        $boxes = [];
+        $axis = $dx !== 0 ? 0 : ($dy !== 0 ? 1 : 2);
+        $sign = [$dx, $dy, $dz][$axis];
+        $lastStep = $arm->getProgress() === ($extending ? 1.0 : 0.0);
+        //Moving blocks collide at their source on the first step and at their destination on the last.
+        $shift = $lastStep ? 1 : 0;
+        $shapes = [];
 
         foreach($arm->getAttached() as [$bx, $by, $bz]){
-            $boxes[] = [$bx + $dx * $moved, $by + $dy * $moved, $bz + $dz * $moved];
+            $moving = $world->getBlockEntity($bx + $dx, $by + $dy, $bz + $dz);
+
+            if(!$moving instanceof MovingBlock || !$moving->belongsTo($arm)){
+                continue;
+            }
+
+            $block = $moving->getBlock();
+            $slime = $block->getName() === BlockIds::SLIME;
+
+            foreach(self::getCollisionBoxes($block) as $box){
+                $shapes[] = [self::offsetBox($box, $bx + $dx * $shift, $by + $dy * $shift, $bz + $dz * $shift), $slime];
+            }
         }
 
         if($extending){
-            $boxes[] = [$x + $dx * $moved, $y + $dy * $moved, $z + $dz * $moved];
+            $step = $arm->getProgress();
+
+            foreach(BlockCollision::getPistonHeadBoxes($facing) as $box){
+                $shapes[] = [self::offsetBox($box, $x + $dx * $step, $y + $dy * $step, $z + $dz * $step), false];
+            }
         }
 
-        $step = new Vector3($dx * PistonArm::STEP, $dy * PistonArm::STEP, $dz * PistonArm::STEP);
+        if($shapes === []){
+            return;
+        }
 
         foreach($world->getEntities() as $entity){
             if($entity instanceof Player || $entity->isClosed()){
@@ -242,19 +275,143 @@ class Pistons{
                 continue;
             }
 
-            $half = $entity->getWidth() / 2;
+            $half = ($entity instanceof ItemEntity ? ItemEntity::SIZE : $entity->getWidth()) / 2;
+            $height = $entity instanceof ItemEntity ? ItemEntity::SIZE : $entity->getHeight();
+            $bounds = [$position->x - $half, $position->y, $position->z - $half,
+                $position->x + $half, $position->y + $height, $position->z + $half];
+            $distance = 0.0;
+            $launch = false;
 
-            foreach($boxes as [$minX, $minY, $minZ]){
-                if($position->x + $half > $minX && $position->x - $half < $minX + 1 && $position->y + $entity->getHeight() > $minY && $position->y < $minY + 1 && $position->z + $half > $minZ && $position->z - $half < $minZ + 1){
-                    if($entity instanceof Cushion){
-                        $entity->destroy(true);
-                    }else{
-                        $entity->teleport($position->add($step->x, $step->y, $step->z));
+            foreach($shapes as [$box, $slime]){
+                if(!self::overlapsAcrossAxis($bounds, $box, $axis) || $bounds[$axis] >= $box[$axis + 3] || $bounds[$axis + 3] <= $box[$axis]){
+                    continue;
+                }
+
+                $distance = max($distance, $sign > 0 ? $box[$axis + 3] - $bounds[$axis] : $bounds[$axis + 3] - $box[$axis]);
+                $launch = $launch || $slime;
+            }
+
+            if($distance <= 0){
+                continue;
+            }
+
+            if($entity instanceof Cushion){
+                $entity->destroy(true);
+                continue;
+            }
+
+            $distance = self::clipPush($world, $arm, $bounds, $axis, $sign * $distance, $facing);
+
+            if($distance !== 0.0){
+                $offset = $sign * $distance;
+                $entity->teleport($position->add($dx * $offset, $dy * $offset, $dz * $offset));
+
+                if($entity->getPosition()->equals($position)){
+                    continue;
+                }
+            }
+
+            if($launch && !$entity->isClosed() && $entity->getWorld() === $world &&
+                ($entity instanceof Living || $entity instanceof ItemEntity || $entity instanceof Projectile ||
+                    $entity instanceof Boat || $entity instanceof FallingBlock || $entity instanceof PrimedTNT || $entity instanceof ThrownPotion)){
+                $entity->setMotion(new Vector3($dx, $dy, $dz));
+            }
+        }
+    }
+
+    /**
+     * @return list<array{int, int, int, int, int, int}>
+     */
+    private static function getCollisionBoxes(BlockState $block) : array{
+        $boxes = BlockCollision::getBoxes($block);
+
+        if($boxes !== null){
+            return $boxes;
+        }
+
+        $name = $block->getName();
+
+        if($name === BlockIds::HONEY_BLOCK){
+            return [[2, 0, 2, 30, 32, 30]];
+        }
+
+        if($block->hasProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) && str_ends_with($name, "_slab") && !BlockCollision::isDoubleSlab($name)){
+            return $block->getProperty(BlockProperties::MINECRAFT_VERTICAL_HALF) === "top" ?
+                [[0, 16, 0, 32, 32, 32]] : [[0, 0, 0, 32, 16, 32]];
+        }
+
+        return BlockCollision::isSolid($block) ? [[0, 0, 0, 32, 32, 32]] : [];
+    }
+
+    /**
+     * @param array{int, int, int, int, int, int} $box
+     * @return array{float, float, float, float, float, float}
+     */
+    private static function offsetBox(array $box, float $x, float $y, float $z) : array{
+        $scale = BlockCollision::BOX_SCALE;
+        return [$x + $box[0] / $scale, $y + $box[1] / $scale, $z + $box[2] / $scale,
+            $x + $box[3] / $scale, $y + $box[4] / $scale, $z + $box[5] / $scale];
+    }
+
+    /**
+     * @param array{float, float, float, float, float, float} $first
+     * @param array{float, float, float, float, float, float} $second
+     */
+    private static function overlapsAcrossAxis(array $first, array $second, int $axis) : bool{
+        foreach([0, 1, 2] as $other){
+            if($other !== $axis && ($first[$other] >= $second[$other + 3] || $first[$other + 3] <= $second[$other])){
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array{float, float, float, float, float, float} $bounds
+     */
+    private static function clipPush(World $world, PistonArm $arm, array $bounds, int $axis, float $delta, int $facing) : float{
+        $sweep = $bounds;
+        $sweep[$axis] += min(0.0, $delta);
+        $sweep[$axis + 3] += max(0.0, $delta);
+        [$dx, $dy, $dz] = Facing::offset($facing);
+        [$headX, $headY, $headZ] = [$arm->getX() + $dx, $arm->getY() + $dy, $arm->getZ() + $dz];
+
+        for($x = (int) floor($sweep[0]); $x <= (int) floor($sweep[3]); ++$x){
+            for($z = (int) floor($sweep[2]); $z <= (int) floor($sweep[5]); ++$z){
+                $chunk = $world->getChunk($x >> 4, $z >> 4);
+
+                if($chunk === null){
+                    continue;
+                }
+
+                for($y = max($world->getMinY(), (int) floor($sweep[1]) - 1); $y <= min($world->getMaxY(), (int) floor($sweep[4])); ++$y){
+                    $block = $chunk->getBlock($x & 15, $y, $z & 15);
+                    $moving = $block->getName() === BlockIds::MOVING_BLOCK ? $chunk->getBlockEntity($x & 15, $y, $z & 15) : null;
+
+                    if(($moving instanceof MovingBlock && $moving->belongsTo($arm)) ||
+                        ($x === $headX && $y === $headY && $z === $headZ && self::isHead($block->getName()))){
+                        continue;
                     }
-                    break;
+
+                    foreach(self::getCollisionBoxes($block) as $shape){
+                        $box = self::offsetBox($shape, $x, $y, $z);
+
+                        if(!self::overlapsAcrossAxis($bounds, $box, $axis)){
+                            continue;
+                        }
+
+                        if($delta > 0 && $bounds[$axis + 3] <= $box[$axis]){
+                            $delta = min($delta, $box[$axis] - $bounds[$axis + 3]);
+                        }elseif($delta < 0 && $bounds[$axis] >= $box[$axis + 3]){
+                            $delta = max($delta, $box[$axis + 3] - $bounds[$axis]);
+                        }
+                    }
                 }
             }
         }
+
+        return $delta;
     }
 
     public static function onBlockChanged(World $world, int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
@@ -285,19 +442,21 @@ class Pistons{
 
     private static function getArm(World $world, int $x, int $y, int $z, BlockState $piston) : PistonArm{
         $arm = $world->getBlockEntity($x, $y, $z);
+        $sticky = $piston->getName() === BlockIds::STICKY_PISTON;
 
-        if(!$arm instanceof PistonArm){
-            $arm = new PistonArm($x, $y, $z);
-
-            if(self::hasHead($world, $x, $y, $z, $piston)){
-                $arm->setExtended();
-            }
-
-            $world->addBlockEntity($arm);
+        if($arm instanceof PistonArm){
+            $arm->setSticky($sticky);
+            return $arm;
         }
 
-        $arm->setSticky($piston->getName() === BlockIds::STICKY_PISTON);
+        $arm = new PistonArm($x, $y, $z);
+        $arm->setSticky($sticky);
 
+        if(self::hasHead($world, $x, $y, $z, $piston)){
+            $arm->setExtended();
+        }
+
+        $world->addBlockEntity($arm);
         return $arm;
     }
 
@@ -321,9 +480,6 @@ class Pistons{
         $head = $piston->getName() === BlockIds::STICKY_PISTON ? BlockIds::STICKY_PISTON_ARM_COLLISION : BlockIds::PISTON_ARM_COLLISION;
         $world->setSecondaryBlock($x + $dx, $y + $dy, $z + $dz, RedstoneUpdater::air());
         $world->setBlock($x + $dx, $y + $dy, $z + $dz, Server::getInstance()->getBlockStateRegistry()->getDefaultState($head)->withProperty(BlockProperties::FACING_DIRECTION, $piston->getProperty(BlockProperties::FACING_DIRECTION)));
-
-        $world->sendBlockEntity($arm);
-        self::playSound($world, LevelSoundEvent::PISTON_OUT, $x, $y, $z);
     }
 
     private static function retract(World $world, int $x, int $y, int $z, BlockState $piston, int $facing, PistonArm $arm) : void{
@@ -340,11 +496,11 @@ class Pistons{
 
             if($structure->resolve()){
                 self::move($world, $x, $y, $z, $facing, $structure, $arm, false);
+                return;
             }
         }
 
         $world->sendBlockEntity($arm);
-        self::playSound($world, LevelSoundEvent::PISTON_IN, $x, $y, $z);
     }
 
     private static function move(World $world, int $x, int $y, int $z, int $facing, PistonStructure $structure, PistonArm $arm, bool $extending) : void{
@@ -357,6 +513,9 @@ class Pistons{
             $attached[] = [$bx, $by, $bz];
         }
 
+        $arm->setAttached($attached);
+        $world->sendBlockEntity($arm);
+
         foreach(array_reverse($structure->getToDestroy()) as [$bx, $by, $bz]){
             $block = $world->getBlock($bx, $by, $bz);
 
@@ -367,7 +526,6 @@ class Pistons{
             }
         }
 
-        $arm->setAttached($attached);
         $filled = [];
         $movingBlock = Server::getInstance()->getBlockStateRegistry()->getDefaultState(BlockIds::MOVING_BLOCK);
 
@@ -421,7 +579,12 @@ class Pistons{
         return $entity->save();
     }
 
-    private static function playSound(World $world, string $sound, int $x, int $y, int $z) : void{
-        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x + 0.5, $y + 0.5, $z + 0.5));
+    /**
+     * @internal
+     */
+    public static function playMovementSound(World $world, PistonArm $arm) : void{
+        [$x, $y, $z] = [$arm->getX(), $arm->getY(), $arm->getZ()];
+        $sound = $arm->isExtending() ? LevelSoundEvent::PISTON_OUT : LevelSoundEvent::PISTON_IN;
+        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create($sound, $x, $y, $z));
     }
 }

@@ -87,6 +87,10 @@ class BlockCollision{
             return [[2, 0, 2, 30, 3, 30]];
         }
 
+        if(Pistons::isHead($name)){
+            return self::getPistonHeadBoxes(Pistons::getFacing($block));
+        }
+
         if(str_ends_with($name, "fence_gate") && $block->hasProperty(BlockProperties::OPEN_BIT) && $block->hasProperty(BlockProperties::MINECRAFT_CARDINAL_DIRECTION)){
             if($block->getProperty(BlockProperties::OPEN_BIT) === true){
                 return [];
@@ -137,5 +141,24 @@ class BlockCollision{
         }
 
         return $boxes !== [] ? $boxes : [[8, 0, 8, 24, 48, 24]];
+    }
+
+    /**
+     * @return list<array{int, int, int, int, int, int}>
+     * @internal
+     */
+    public static function getPistonHeadBoxes(int $facing) : array{
+        $axis = match(Facing::axis($facing)){
+            "x" => 0,
+            "y" => 1,
+            "z" => 2
+        };
+        $forward = Facing::offset($facing)[$axis] > 0;
+        $plate = [0, 0, 0, 32, 32, 32];
+        $rod = [12, 12, 12, 20, 20, 20];
+        $plate[$forward ? $axis : $axis + 3] = $forward ? 24 : 8;
+        $rod[$axis] = $forward ? 0 : 8;
+        $rod[$axis + 3] = $forward ? 24 : 32;
+        return [$plate, $rod];
     }
 }

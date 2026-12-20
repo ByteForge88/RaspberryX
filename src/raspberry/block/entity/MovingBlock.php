@@ -61,6 +61,10 @@ class MovingBlock extends BlockEntity implements TickableBlockEntity{
         return $this->pistonZ;
     }
 
+    public function belongsTo(PistonArm $arm) : bool{
+        return $this->pistonX === $arm->getX() && $this->pistonY === $arm->getY() && $this->pistonZ === $arm->getZ();
+    }
+
     public function tick(World $world, int $currentTick) : void{
         if(!Pistons::isMovedBy($world, $this)){
             Pistons::settle($world, $this);
@@ -77,7 +81,9 @@ class MovingBlock extends BlockEntity implements TickableBlockEntity{
     }
 
     public function writeData(CompoundTag $nbt) : void{
-        $nbt->setTag("movingBlock", BlockNBT::write($this->getBlock()))
+        $nbt->removeTag("isMovable");
+        $nbt->setInt("BlockEntityVersion", 0)
+            ->setTag("movingBlock", BlockNBT::write($this->getBlock()))
             ->setTag("movingBlockExtra", BlockNBT::write(RedstoneUpdater::air()))
             ->setInt("pistonPosX", $this->pistonX)
             ->setInt("pistonPosY", $this->pistonY)

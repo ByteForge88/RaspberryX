@@ -23,6 +23,8 @@ Jump in midair with a usable Elytra to glide. Flight wears the Elytra down to on
 
 Note blocks use Bedrock instruments, including copper horns and mob-head sounds. A head plays its own sound while the note block retains its tuned pitch.
 
+Pistons respond to short redstone pulses with Bedrock timing. Moving slabs and piston heads push entities with their collision shapes, and moving slime blocks launch mobs and loose items.
+
 ## World editing
 
 - Structure blocks store their editor settings with the world. Plugins can register `.mcstructure` templates and respond to template requests.

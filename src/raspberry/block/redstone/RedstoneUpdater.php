@@ -78,7 +78,7 @@ class RedstoneUpdater{
     private const int LAMP_OFF_DELAY = 4;
     private const int DISPENSER_DELAY = 4;
     private const int LECTERN_PULSE = 2;
-    private const int PISTON_DELAY = 1;
+    private const int PISTON_REDSTONE_TICKS = 2;
     private const int TARGET_TICKS = 8;
     private const int TARGET_ARROW_TICKS = 20;
     private const float TARGET_DISTANCE_MULTIPLIER = 1.5;
@@ -171,6 +171,10 @@ class RedstoneUpdater{
      * Called after a block changed.
      */
     public function onBlockChanged(int $x, int $y, int $z, BlockState $old, BlockState $new) : void{
+        if(Pistons::isPiston($old->getName())){
+            unset($this->scheduled[self::key($x, $y, $z)]);
+        }
+
         Pistons::onBlockChanged($this->world, $x, $y, $z, $old, $new);
         $this->tripwire->onBlockChanged($x, $y, $z, $old, $new);
         $this->lightningRods->onBlockChanged($x, $y, $z, $old, $new);
@@ -203,6 +207,14 @@ class RedstoneUpdater{
     public function update(int $x, int $y, int $z) : void{
         $this->notify($x, $y, $z, true);
         $this->run();
+    }
+
+    /**
+     * @internal
+     */
+    public function onPistonSettled(int $x, int $y, int $z, BlockState $piston) : void{
+        $this->samplePistonPower($x, $y, $z, $piston);
+        $this->update($x, $y, $z);
     }
 
     /**
@@ -346,7 +358,29 @@ class RedstoneUpdater{
 
     private function updatePiston(int $x, int $y, int $z, BlockState $piston) : void{
         if(Pistons::wantsToMove($this->world, $this->signal, $x, $y, $z, $piston)){
-            $this->schedule($x, $y, $z, self::PISTON_DELAY);
+            //Pistons sample power every other game tick before committing to a move.
+            $delay = self::PISTON_REDSTONE_TICKS - ($this->world->getCurrentTick() + 1) % self::PISTON_REDSTONE_TICKS;
+            $this->schedule($x, $y, $z, $delay);
+        }
+    }
+
+    private function samplePistonPower(int $x, int $y, int $z, BlockState $piston) : void{
+        if(Pistons::wantsToMove($this->world, $this->signal, $x, $y, $z, $piston)){
+            $powered = Pistons::isPowered($this->signal, $x, $y, $z, Pistons::getFacing($piston));
+            $this->schedule($x, $y, $z, self::PISTON_REDSTONE_TICKS, $powered);
+        }
+    }
+
+    private function tickPiston(int $x, int $y, int $z, BlockState $piston, ?bool $powered) : void{
+        if($powered === null){
+            $this->samplePistonPower($x, $y, $z, $piston);
+            return;
+        }
+
+        Pistons::act($this->world, $this->signal, $x, $y, $z, $piston, $powered);
+
+        if($powered && $this->signal->getBlock($x, $y, $z)->equals($piston)){
+            $this->samplePistonPower($x, $y, $z, $piston);
         }
     }
 
@@ -893,7 +927,7 @@ class RedstoneUpdater{
      * Ticks the block at x y z after $delay game ticks, once. A tick waiting for a block that
      * was replaced by another kind is dropped.
      */
-    private function schedule(int $x, int $y, int $z, int $delay) : void{
+    private function schedule(int $x, int $y, int $z, int $delay, ?bool $pistonPowered = null) : void{
         $key = self::key($x, $y, $z);
         $kind = self::kind($this->signal->getBlock($x, $y, $z)->getName());
 
@@ -904,7 +938,7 @@ class RedstoneUpdater{
         $id = ++$this->nextTick;
         $this->scheduled[$key] = [$kind, $id];
 
-        $this->world->scheduleUpdate($delay, function() use ($x, $y, $z, $key, $id, $kind) : void{
+        $this->world->scheduleUpdate($delay, function() use ($x, $y, $z, $key, $id, $kind, $pistonPowered) : void{
             if(($this->scheduled[$key][1] ?? null) !== $id){
                 return;
             }
@@ -926,7 +960,7 @@ class RedstoneUpdater{
                 $name === BlockIds::OBSERVER => $this->tickObserver($x, $y, $z, $block),
                 $name === BlockIds::DISPENSER, $name === BlockIds::DROPPER, $name === BlockIds::CRAFTER => $this->tickTriggered($x, $y, $z),
                 $name === BlockIds::LECTERN => $this->world->setBlock($x, $y, $z, $block->withProperty(BlockProperties::POWERED_BIT, false)),
-                Pistons::isPiston($name) => Pistons::act($this->world, $this->signal, $x, $y, $z, $block),
+                Pistons::isPiston($name) => $this->tickPiston($x, $y, $z, $block, $pistonPowered),
                 $name === BlockIds::TARGET => $this->tickTarget($x, $y, $z),
                 Tripwire::isHook($name) => $this->tripwire->tickHook($x, $y, $z, $block),
                 LightningRods::isRod($name) => $this->lightningRods->unpower($x, $y, $z, $block),

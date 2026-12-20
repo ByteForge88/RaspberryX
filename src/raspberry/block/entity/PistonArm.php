@@ -31,8 +31,6 @@ class PistonArm extends BlockEntity implements TickableBlockEntity{
 
     private int $state = self::RETRACTED;
 
-    private int $newState = self::RETRACTED;
-
     private float $progress = 0.0;
 
     private float $lastProgress = 0.0;
@@ -71,7 +69,7 @@ class PistonArm extends BlockEntity implements TickableBlockEntity{
     }
 
     public function setExtended() : void{
-        $this->state = $this->newState = self::EXTENDED;
+        $this->state = self::EXTENDED;
         $this->progress = $this->lastProgress = 1.0;
         $this->attached = [];
         $this->setChanged();
@@ -79,7 +77,6 @@ class PistonArm extends BlockEntity implements TickableBlockEntity{
 
     public function start(bool $extending) : void{
         $this->state = $extending ? self::PUSHING : self::PULLING;
-        $this->newState = $extending ? self::EXTENDED : self::RETRACTED;
         $this->progress = $this->lastProgress = $extending ? 0.0 : 1.0;
         $this->attached = [];
         $this->setChanged();
@@ -106,7 +103,7 @@ class PistonArm extends BlockEntity implements TickableBlockEntity{
     public function finish() : array{
         $attached = $this->attached;
 
-        $this->state = $this->newState;
+        $this->state = $this->isExtending() ? self::EXTENDED : self::RETRACTED;
         $this->progress = $this->lastProgress = $this->state === self::EXTENDED ? 1.0 : 0.0;
         $this->attached = [];
         $this->setChanged();
@@ -121,19 +118,22 @@ class PistonArm extends BlockEntity implements TickableBlockEntity{
         $this->lastProgress = $this->progress;
         $this->progress = $this->isExtending() ? min(1.0, $this->progress + self::STEP) : max(0.0, $this->progress - self::STEP);
 
-        if($this->progress === $this->lastProgress){
+        if($this->progress !== $this->lastProgress){
+            Pistons::pushEntities($world, $this);
+        }
+
+        if($this->progress === ($this->isExtending() ? 1.0 : 0.0)){
             Pistons::finish($world, $this);
             return;
         }
 
         $this->setChanged();
-        Pistons::pushEntities($world, $this);
-        $world->sendBlockEntity($this);
+        $world->getChunk($this->getX() >> 4, $this->getZ() >> 4)?->touch();
+        Pistons::playMovementSound($world, $this);
     }
 
     public function readData(CompoundTag $nbt) : void{
         $this->state = self::readState($nbt->getByte("State", self::RETRACTED) ?? self::RETRACTED);
-        $this->newState = self::readState($nbt->getByte("NewState", $this->state) ?? $this->state);
         $this->progress = max(0.0, min($nbt->getFloat("Progress", 0.0) ?? 0.0, 1.0));
         $this->lastProgress = max(0.0, min($nbt->getFloat("LastProgress", $this->progress) ?? $this->progress, 1.0));
         $this->sticky = $nbt->getByte("Sticky", 0) === 1;
@@ -159,11 +159,13 @@ class PistonArm extends BlockEntity implements TickableBlockEntity{
             $attached->push(new IntTag($z));
         }
 
-        $nbt->setTag("AttachedBlocks", $attached)
+        $nbt->setInt("BlockEntityVersion", 0)
+            ->setByte("isMovable", $this->state === self::RETRACTED ? 1 : 0)
+            ->setTag("AttachedBlocks", $attached)
             ->setTag("BreakBlocks", new ListTag([], Tag::TAG_INT))
             ->setFloat("LastProgress", $this->lastProgress)
             ->setFloat("Progress", $this->progress)
-            ->setByte("NewState", $this->newState)
+            ->setByte("NewState", $this->state)
             ->setByte("State", $this->state)
             ->setByte("Sticky", $this->sticky ? 1 : 0);
     }
