@@ -21,6 +21,8 @@ Mace smashes deal more damage as you fall farther and cancel the fall distance a
 
 Jump in midair with a usable Elytra to glide. Flight wears the Elytra down to one durability in Survival. Fast wall impacts cause kinetic damage, and steep dives can cause fall damage on landing.
 
+Note blocks use Bedrock instruments, including copper horns and mob-head sounds. A head plays its own sound while the note block retains its tuned pitch.
+
 ## World editing
 
 - Structure blocks store their editor settings with the world. Plugins can register `.mcstructure` templates and respond to template requests.

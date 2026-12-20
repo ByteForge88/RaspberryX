@@ -12,8 +12,18 @@ use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
 
 use raspberry\world\World;
 
+use RuntimeException;
+use UnexpectedValueException;
+
+use function dirname;
+use function file_get_contents;
+use function is_array;
+use function json_decode;
 use function preg_match;
 use function str_contains;
+use function str_starts_with;
+
+use const JSON_THROW_ON_ERROR;
 
 class NoteBlocks{
 
@@ -33,12 +43,18 @@ class NoteBlocks{
     public const int BIT = 13;
     public const int BANJO = 14;
     public const int PLING = 15;
-    public const int ZOMBIE = 16;
-    public const int SKELETON = 17;
-    public const int CREEPER = 18;
-    public const int DRAGON = 19;
-    public const int WITHER_SKELETON = 20;
-    public const int PIGLIN = 21;
+    public const int TRUMPET = 16;
+    public const int TRUMPET_EXPOSED = 17;
+    public const int TRUMPET_WEATHERED = 18;
+    public const int TRUMPET_OXIDIZED = 19;
+    public const int ZOMBIE = 20;
+    public const int SKELETON = 21;
+    public const int CREEPER = 22;
+    public const int DRAGON = 23;
+    public const int WITHER_SKELETON = 24;
+    public const int PIGLIN = 25;
+
+    private const int HEAD_SOUND_NOTE = 9;
 
     private const array HEADS = [
         BlockIds::ZOMBIE_HEAD => self::ZOMBIE,
@@ -49,30 +65,14 @@ class NoteBlocks{
         BlockIds::PIGLIN_HEAD => self::PIGLIN
     ];
 
-    private const array BELOW = [
-        BlockIds::CLAY => self::FLUTE,
-        BlockIds::GOLD_BLOCK => self::BELL,
-        BlockIds::PACKED_ICE => self::CHIME,
-        BlockIds::BONE_BLOCK => self::XYLOPHONE,
-        BlockIds::IRON_BLOCK => self::IRON_XYLOPHONE,
-        BlockIds::SOUL_SAND => self::COW_BELL,
-        BlockIds::PUMPKIN => self::DIDGERIDOO,
-        BlockIds::CARVED_PUMPKIN => self::DIDGERIDOO,
-        BlockIds::LIT_PUMPKIN => self::DIDGERIDOO,
-        BlockIds::EMERALD_BLOCK => self::BIT,
-        BlockIds::HAY_BLOCK => self::BANJO,
-        BlockIds::GLOWSTONE => self::PLING,
-        BlockIds::SEA_LANTERN => self::HAT,
-        BlockIds::BEACON => self::HAT
-    ];
-
-    private const string SNARE_BLOCKS = '/^minecraft:((red_)?sand|gravel|suspicious_(sand|gravel)|\w+_concrete_powder)$/D';
-
     private const string HAT_BLOCKS = '/glass(_pane)?$/D';
 
     private const string WOOL = '/_wool$/D';
 
     private const string NOT_DRUM = '/copper|iron|gold|netherite|anvil|chain|lantern|hopper|cauldron|rail|_bars$|bell$/';
+
+    /** @var array<string, int>|null */
+    private static ?array $vanillaInstruments = null;
 
     private function __construct(){
     }
@@ -117,28 +117,62 @@ class NoteBlocks{
         }
 
         $instrument = $head ?? self::getInstrument($world->getBlock($x, $y - 1, $z));
-        $note = $head === null ? self::getEntity($world, $x, $y, $z)->getNote() : 0;
+        $note = self::getEntity($world, $x, $y, $z)->getNote();
+        //Head sounds use a fixed sound-event pitch while the block event keeps the tuned note.
+        $soundNote = $head === null ? $note : self::HEAD_SOUND_NOTE;
 
         $world->broadcastPacket($x, $z, BlockEventPacket::create($x, $y, $z, $instrument, $note));
-        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::NOTE, $x + 0.5, $y + 0.5, $z + 0.5, ($instrument << 8) | $note));
+        $world->broadcastPacket($x, $z, LevelSoundEventPacket::create(LevelSoundEvent::NOTE, $x, $y, $z, ($instrument << 8) | $soundNote));
     }
 
     public static function getInstrument(BlockState $below) : int{
         $name = $below->getName();
 
-        if(isset(self::BELOW[$name])){
-            return self::BELOW[$name];
+        if(str_starts_with($name, "minecraft:")){
+            self::$vanillaInstruments ??= self::loadVanillaInstruments();
+            return self::$vanillaInstruments[$name] ?? self::HARP;
         }
 
         $tool = BlockBreakInfo::get($name)->getTool();
 
         return match(true){
-            preg_match(self::SNARE_BLOCKS, $name) === 1 => self::SNARE,
             preg_match(self::HAT_BLOCKS, $name) === 1 => self::HAT,
             preg_match(self::WOOL, $name) === 1 => self::GUITAR,
             $tool === "axe" && !str_contains($name, "pumpkin") && !str_contains($name, "melon") => self::BASS,
             $tool === "pickaxe" && preg_match(self::NOT_DRUM, $name) !== 1 => self::BASS_DRUM,
             default => self::HARP
         };
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private static function loadVanillaInstruments() : array{
+        $path = dirname(__DIR__, 3) . "/resources/vanilla/note_block_instruments.json";
+        $contents = @file_get_contents($path);
+
+        if($contents === false){
+            throw new RuntimeException("Cannot read note block instruments: {$path}");
+        }
+
+        $groups = json_decode($contents, true, flags: JSON_THROW_ON_ERROR)["instruments"] ?? null;
+
+        if(!is_array($groups)){
+            throw new UnexpectedValueException("Note block instruments have an invalid layout");
+        }
+
+        $instruments = [];
+
+        foreach($groups as $instrument => $families){
+            foreach($families as $family){
+                foreach($family["blocks"] as $name){
+                    foreach($family["suffixes"] ?? [""] as $suffix){
+                        $instruments["minecraft:" . $name . $suffix] = (int) $instrument;
+                    }
+                }
+            }
+        }
+
+        return $instruments;
     }
 }

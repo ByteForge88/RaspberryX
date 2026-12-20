@@ -1,0 +1,326 @@
+{
+  "version": "1.26.70.3",
+  "instruments": {
+    "1": [
+      {
+        "blocks": [
+          "black", "blue", "brown", "cyan", "gray", "green", "light_blue", "lime", "magenta", "orange", "pink",
+          "purple", "white", "yellow"
+        ],
+        "suffixes": ["_concrete", "_concrete_double_slab", "_concrete_slab", "_concrete_stairs", "_glazed_terracotta", "_terracotta"]
+      },
+      {
+        "blocks": [
+          "andesite", "blackstone", "calcite", "cinnabar", "cobbled_deepslate", "diorite", "granite",
+          "mossy_cobblestone", "polished_calcite", "polished_cinnabar", "polished_deepslate", "polished_sulfur",
+          "polished_tuff", "prismarine", "red_nether_brick", "red_sandstone", "sandstone", "sulfur", "tuff"
+        ],
+        "suffixes": ["", "_double_slab", "_slab", "_stairs", "_wall"]
+      },
+      {
+        "blocks": [
+          "brick", "cinnabar_brick", "deepslate_brick", "deepslate_tile", "mossy_stone_brick", "mud_brick",
+          "polished_blackstone_brick", "polished_calcite_brick", "resin_brick", "stone_brick", "sulfur_brick",
+          "tuff_brick"
+        ],
+        "suffixes": ["_double_slab", "_slab", "_stairs", "_wall"]
+      },
+      {
+        "blocks": [
+          "dark_prismarine", "light_gray_concrete", "polished_andesite", "polished_diorite", "polished_granite",
+          "red_concrete", "smooth_quartz", "smooth_red_sandstone", "smooth_sandstone"
+        ],
+        "suffixes": ["", "_double_slab", "_slab", "_stairs"]
+      },
+      {
+        "blocks": [
+          "cut_red_sandstone", "cut_sandstone", "smooth_stone"
+        ],
+        "suffixes": ["", "_double_slab", "_slab"]
+      },
+      {
+        "blocks": [
+          "normal_stone", "purpur", "quartz"
+        ],
+        "suffixes": ["_double_slab", "_slab", "_stairs"]
+      },
+      {
+        "blocks": [
+          "petrified_oak", "prismarine_brick"
+        ],
+        "suffixes": ["_double_slab", "_slab"]
+      },
+      {
+        "blocks": [
+          "nether_brick"
+        ],
+        "suffixes": ["", "_double_slab", "_fence", "_slab", "_stairs", "_wall"]
+      },
+      {
+        "blocks": [
+          "polished_blackstone"
+        ],
+        "suffixes": ["", "_button", "_double_slab", "_pressure_plate", "_slab", "_stairs", "_wall"]
+      },
+      {
+        "blocks": [
+          "amethyst_block", "ancient_debris", "basalt", "bedrock", "blast_furnace", "border_block", "brain_coral",
+          "brain_coral_block", "brain_coral_fan", "brain_coral_wall_fan", "brick_block", "bubble_coral",
+          "bubble_coral_block", "bubble_coral_fan", "bubble_coral_wall_fan", "calcite_pillar", "chemical_heat",
+          "chiseled_cinnabar", "chiseled_deepslate", "chiseled_nether_bricks", "chiseled_polished_blackstone",
+          "chiseled_quartz_block", "chiseled_red_sandstone", "chiseled_resin_bricks", "chiseled_sandstone",
+          "chiseled_soulshale", "chiseled_stone_bricks", "chiseled_sulfur", "chiseled_tuff", "chiseled_tuff_bricks",
+          "cinnabar_bricks", "coal_ore", "cobblestone", "cobblestone_double_slab", "cobblestone_slab",
+          "cobblestone_wall", "compound_creator", "copper_ore", "cracked_deepslate_bricks", "cracked_deepslate_tiles",
+          "cracked_nether_bricks", "cracked_polished_blackstone_bricks", "cracked_stone_bricks", "crafter",
+          "crimson_nylium", "crying_obsidian", "dead_brain_coral", "dead_brain_coral_block", "dead_brain_coral_fan",
+          "dead_brain_coral_wall_fan", "dead_bubble_coral", "dead_bubble_coral_block", "dead_bubble_coral_fan",
+          "dead_bubble_coral_wall_fan", "dead_fire_coral", "dead_fire_coral_block", "dead_fire_coral_fan",
+          "dead_fire_coral_wall_fan", "dead_horn_coral", "dead_horn_coral_block", "dead_horn_coral_fan",
+          "dead_horn_coral_wall_fan", "dead_tube_coral", "dead_tube_coral_block", "dead_tube_coral_fan",
+          "dead_tube_coral_wall_fan", "deepslate", "deepslate_bricks", "deepslate_coal_ore", "deepslate_copper_ore",
+          "deepslate_diamond_ore", "deepslate_emerald_ore", "deepslate_gold_ore", "deepslate_iron_ore",
+          "deepslate_lapis_ore", "deepslate_redstone_ore", "deepslate_tiles", "diamond_ore", "dispenser",
+          "dragon_egg", "dripstone_block", "dropper", "element_constructor", "emerald_ore", "enchanting_table",
+          "end_brick_stairs", "end_bricks", "end_portal_frame", "end_stone", "end_stone_brick_double_slab",
+          "end_stone_brick_slab", "end_stone_brick_wall", "ender_chest", "fire_coral", "fire_coral_block",
+          "fire_coral_fan", "fire_coral_wall_fan", "furnace", "gilded_blackstone", "gold_ore", "hardened_clay",
+          "horn_coral", "horn_coral_block", "horn_coral_fan", "horn_coral_wall_fan", "iron_ore", "lab_table",
+          "lapis_ore", "light_gray_terracotta", "lit_blast_furnace", "lit_deepslate_redstone_ore", "lit_furnace",
+          "lit_redstone_ore", "lit_smoker", "lodestone", "magma", "material_reducer", "mob_spawner",
+          "mossy_stone_bricks", "mud_bricks", "nether_gold_ore", "netherrack", "observer", "obsidian",
+          "polished_basalt", "polished_blackstone_bricks", "polished_calcite_bricks", "potent_sulfur",
+          "prismarine_bricks", "prismarine_bricks_stairs", "purpur_block", "purpur_pillar", "quartz_block",
+          "quartz_bricks", "quartz_ore", "quartz_pillar", "raw_copper_block", "raw_gold_block", "raw_iron_block",
+          "red_glazed_terracotta", "red_terracotta", "redstone_ore", "reinforced_deepslate", "resin_bricks",
+          "respawn_anchor", "silver_glazed_terracotta", "smoker", "smooth_basalt", "stone", "stone_bricks",
+          "stone_button", "stone_pressure_plate", "stone_stairs", "stonecutter_block", "sulfur_bricks",
+          "trial_spawner", "tube_coral", "tube_coral_block", "tube_coral_fan", "tube_coral_wall_fan", "tuff_bricks",
+          "vault", "warped_nylium"
+        ]
+      }
+    ],
+    "2": [
+      {
+        "blocks": [
+          "black", "blue", "brown", "cyan", "gray", "green", "light_blue", "light_gray", "lime", "magenta", "orange",
+          "pink", "purple", "white", "yellow"
+        ],
+        "suffixes": ["_concrete_powder"]
+      },
+      {
+        "blocks": [
+          "gravel", "heavy_core", "red_concrete_powder", "red_sand", "sand", "suspicious_gravel", "suspicious_sand"
+        ]
+      }
+    ],
+    "3": [
+      {
+        "blocks": [
+          "black", "blue", "brown", "cyan", "gray", "green", "light_blue", "light_gray", "lime", "magenta", "orange",
+          "pink", "purple", "red", "white", "yellow"
+        ],
+        "suffixes": ["_stained_glass", "_stained_glass_pane"]
+      },
+      {
+        "blocks": [
+          "beacon", "glass", "glass_pane", "hard_black_stained_glass", "hard_black_stained_glass_pane",
+          "hard_blue_stained_glass", "hard_blue_stained_glass_pane", "hard_brown_stained_glass",
+          "hard_brown_stained_glass_pane", "hard_cyan_stained_glass", "hard_cyan_stained_glass_pane", "hard_glass",
+          "hard_glass_pane", "hard_gray_stained_glass", "hard_gray_stained_glass_pane", "hard_green_stained_glass",
+          "hard_green_stained_glass_pane", "hard_light_blue_stained_glass", "hard_light_blue_stained_glass_pane",
+          "hard_light_gray_stained_glass", "hard_light_gray_stained_glass_pane", "hard_lime_stained_glass",
+          "hard_lime_stained_glass_pane", "hard_magenta_stained_glass", "hard_magenta_stained_glass_pane",
+          "hard_orange_stained_glass", "hard_orange_stained_glass_pane", "hard_pink_stained_glass",
+          "hard_pink_stained_glass_pane", "hard_purple_stained_glass", "hard_purple_stained_glass_pane",
+          "hard_red_stained_glass", "hard_red_stained_glass_pane", "hard_white_stained_glass",
+          "hard_white_stained_glass_pane", "hard_yellow_stained_glass", "hard_yellow_stained_glass_pane",
+          "sea_lantern", "tinted_glass"
+        ]
+      }
+    ],
+    "4": [
+      {
+        "blocks": [
+          "acacia", "birch", "cherry", "jungle", "mangrove", "pale_oak", "poplar", "spruce"
+        ],
+        "suffixes": ["_button", "_door", "_double_slab", "_fence", "_fence_gate", "_hanging_sign", "_log", "_planks", "_pressure_plate", "_shelf", "_slab", "_stairs", "_standing_sign", "_trapdoor", "_wall_sign", "_wood"]
+      },
+      {
+        "blocks": [
+          "bamboo"
+        ],
+        "suffixes": ["_block", "_button", "_door", "_double_slab", "_fence", "_fence_gate", "_hanging_sign", "_mosaic", "_mosaic_double_slab", "_mosaic_slab", "_mosaic_stairs", "_planks", "_pressure_plate", "_shelf", "_slab", "_stairs", "_standing_sign", "_trapdoor", "_wall_sign"]
+      },
+      {
+        "blocks": [
+          "crimson", "warped"
+        ],
+        "suffixes": ["_button", "_door", "_double_slab", "_fence", "_fence_gate", "_hanging_sign", "_hyphae", "_planks", "_pressure_plate", "_shelf", "_slab", "_stairs", "_standing_sign", "_stem", "_trapdoor", "_wall_sign"]
+      },
+      {
+        "blocks": [
+          "dark_oak"
+        ],
+        "suffixes": ["_button", "_door", "_double_slab", "_fence", "_fence_gate", "_hanging_sign", "_log", "_planks", "_pressure_plate", "_shelf", "_slab", "_stairs", "_trapdoor", "_wood"]
+      },
+      {
+        "blocks": [
+          "stripped_acacia", "stripped_birch", "stripped_cherry", "stripped_dark_oak", "stripped_jungle",
+          "stripped_mangrove", "stripped_oak", "stripped_pale_oak", "stripped_poplar", "stripped_spruce"
+        ],
+        "suffixes": ["_log", "_wood"]
+      },
+      {
+        "blocks": [
+          "barrel", "bee_nest", "beehive", "bookshelf", "brown_mushroom_block", "camera", "cartography_table",
+          "chest", "chiseled_bookshelf", "composter", "crafting_table", "creaking_heart", "darkoak_standing_sign",
+          "darkoak_wall_sign", "daylight_detector", "daylight_detector_inverted", "fence_gate", "fletching_table",
+          "jukebox", "lectern", "loom", "mushroom_stem", "noteblock", "oak_double_slab", "oak_fence",
+          "oak_hanging_sign", "oak_log", "oak_planks", "oak_shelf", "oak_slab", "oak_stairs", "oak_wood",
+          "red_mushroom_block", "smithing_table", "standing_banner", "standing_sign", "stripped_bamboo_block",
+          "stripped_crimson_hyphae", "stripped_crimson_stem", "stripped_warped_hyphae", "stripped_warped_stem",
+          "trapdoor", "trapped_chest", "wall_sign", "wooden_button", "wooden_door", "wooden_pressure_plate"
+        ]
+      }
+    ],
+    "5": [
+      {
+        "blocks": [
+          "clay", "honeycomb_block", "infested_chiseled_stone_bricks", "infested_cobblestone",
+          "infested_cracked_stone_bricks", "infested_deepslate", "infested_mossy_stone_bricks", "infested_stone",
+          "infested_stone_bricks", "resin_block"
+        ]
+      }
+    ],
+    "6": [
+      {
+        "blocks": [
+          "gold_block"
+        ]
+      }
+    ],
+    "7": [
+      {
+        "blocks": [
+          "black", "blue", "brown", "cyan", "gray", "green", "light_blue", "light_gray", "lime", "magenta", "orange",
+          "pink", "purple", "red", "white", "yellow"
+        ],
+        "suffixes": ["_wool", "_wool_double_slab", "_wool_slab", "_wool_stairs"]
+      }
+    ],
+    "8": [
+      {
+        "blocks": [
+          "brittle_ice", "chiseled_packed_ice", "ice_crystal", "icicle", "packed_ice", "packed_ice_brick_double_slab",
+          "packed_ice_brick_slab", "packed_ice_brick_stairs", "packed_ice_brick_wall", "packed_ice_bricks"
+        ]
+      }
+    ],
+    "9": [
+      {
+        "blocks": [
+          "bone_block"
+        ]
+      }
+    ],
+    "10": [
+      {
+        "blocks": [
+          "iron_block"
+        ]
+      }
+    ],
+    "11": [
+      {
+        "blocks": [
+          "soul_sand"
+        ]
+      }
+    ],
+    "12": [
+      {
+        "blocks": [
+          "pumpkin"
+        ]
+      }
+    ],
+    "13": [
+      {
+        "blocks": [
+          "emerald_block"
+        ]
+      }
+    ],
+    "14": [
+      {
+        "blocks": [
+          "hay_block"
+        ]
+      }
+    ],
+    "15": [
+      {
+        "blocks": [
+          "glowstone"
+        ]
+      }
+    ],
+    "16": [
+      {
+        "blocks": [
+          "cut_copper", "waxed_cut_copper"
+        ],
+        "suffixes": ["", "_slab", "_stairs"]
+      },
+      {
+        "blocks": [
+          "chiseled_copper", "copper_block", "double_cut_copper_slab", "waxed_chiseled_copper", "waxed_copper",
+          "waxed_double_cut_copper_slab"
+        ]
+      }
+    ],
+    "17": [
+      {
+        "blocks": [
+          "exposed_cut_copper", "waxed_exposed_cut_copper"
+        ],
+        "suffixes": ["", "_slab", "_stairs"]
+      },
+      {
+        "blocks": [
+          "exposed_chiseled_copper", "exposed_copper", "exposed_double_cut_copper_slab",
+          "waxed_exposed_chiseled_copper", "waxed_exposed_copper", "waxed_exposed_double_cut_copper_slab"
+        ]
+      }
+    ],
+    "18": [
+      {
+        "blocks": [
+          "waxed_weathered_cut_copper", "weathered_cut_copper"
+        ],
+        "suffixes": ["", "_slab", "_stairs"]
+      },
+      {
+        "blocks": [
+          "waxed_weathered_chiseled_copper", "waxed_weathered_copper", "waxed_weathered_double_cut_copper_slab",
+          "weathered_chiseled_copper", "weathered_copper", "weathered_double_cut_copper_slab"
+        ]
+      }
+    ],
+    "19": [
+      {
+        "blocks": [
+          "oxidized_cut_copper", "waxed_oxidized_cut_copper"
+        ],
+        "suffixes": ["", "_slab", "_stairs"]
+      },
+      {
+        "blocks": [
+          "oxidized_chiseled_copper", "oxidized_copper", "oxidized_double_cut_copper_slab",
+          "waxed_oxidized_chiseled_copper", "waxed_oxidized_copper", "waxed_oxidized_double_cut_copper_slab"
+        ]
+      }
+    ]
+  }
+}
