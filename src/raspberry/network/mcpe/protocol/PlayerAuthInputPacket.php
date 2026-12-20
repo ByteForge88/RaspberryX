@@ -33,6 +33,7 @@ class PlayerAuthInputPacket implements Packet{
     public const int FLAG_IN_CLIENT_PREDICTED_VEHICLE = 45;
     public const int FLAG_PADDLING_LEFT = 46;
     public const int FLAG_PADDLING_RIGHT = 47;
+    public const int FLAG_HORIZONTAL_COLLISION = 49;
     public const int FLAG_VERTICAL_COLLISION = 50;
     public const int FLAG_SWAP_OFFHAND = 65;
 

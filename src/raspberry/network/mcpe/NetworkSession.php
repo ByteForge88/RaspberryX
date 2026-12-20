@@ -222,7 +222,6 @@ use raspberry\event\player\PlayerMoveEvent;
 use raspberry\event\player\PlayerNpcDialogueResponseEvent;
 use raspberry\event\player\PlayerPreLoginEvent;
 use raspberry\event\player\PlayerScriptMessageEvent;
-use raspberry\event\player\PlayerToggleGlideEvent;
 use raspberry\event\player\PlayerAudioContentRegistrationEvent;
 use raspberry\event\player\PlayerClientDiagnosticsEvent;
 use raspberry\event\player\PlayerMovementPredictionSyncEvent;
@@ -444,9 +443,6 @@ class NetworkSession{
 
     private bool $bedrockAchievementsEnabled = false;
 
-    /** the client says it glides with an elytra */
-    private bool $gliding = false;
-
     private int $pendingTeleportTick = 0;
 
     private ?int $lastChunkX = null;
@@ -492,7 +488,7 @@ class NetworkSession{
     }
 
     public function isGliding() : bool{
-        return $this->gliding;
+        return $this->player?->isGliding() ?? false;
     }
 
     public function getServer() : Server{
@@ -2282,7 +2278,6 @@ class NetworkSession{
 
         $this->sendDataPacket(RespawnPacket::create($eyes->x, $eyes->y, $eyes->z, RespawnPacket::STATE_READY_TO_SPAWN, $player->getId()));
         $this->lastMovementSpeed = null;
-        $this->gliding = false;
         $this->sendAttributes();
         $this->sendAbilities();
         $this->sendAdventureSettings();
@@ -2337,13 +2332,14 @@ class NetworkSession{
         $metadata->setString(EntityMetadata::KEY_NAME, $human->getNameTag());
         $metadata->setByte(EntityMetadata::KEY_ALWAYS_SHOW_NAME_TAG, 1);
         $metadata->setFloat(EntityMetadata::KEY_WIDTH, Human::WIDTH);
-        $metadata->setFloat(EntityMetadata::KEY_HEIGHT, Human::HEIGHT);
+        $metadata->setFloat(EntityMetadata::KEY_HEIGHT, $human->getHeight());
         $metadata->setFloat(EntityMetadata::KEY_SCALE, 1.0);
         $metadata->setShort(EntityMetadata::KEY_AIR_SUPPLY, $human->getAir());
         $metadata->setShort(EntityMetadata::KEY_AIR_SUPPLY_MAX, Human::MAX_AIR);
         $metadata->setByte(EntityMetadata::KEY_COLOR_INDEX, 0);
 
         if($human instanceof Player){
+            $metadata->setFlag(EntityMetadata::FLAG_GLIDING, $human->isGliding());
             $metadata->setFlag(EntityMetadata::FLAG_SNEAKING, $human->isSneaking());
             $metadata->setFlag(EntityMetadata::FLAG_BLOCKING, $human->isBlocking());
             $metadata->setFlag(EntityMetadata::FLAG_TRANSITION_BLOCKING, $human->isShieldTransitioning());
@@ -3475,14 +3471,6 @@ class NetworkSession{
             $player->onClientFlightToggle(false);
         }
 
-        if($packet->hasFlag(PlayerAuthInputPacket::FLAG_START_GLIDING) && !$this->gliding){
-            $this->gliding = true;
-            (new PlayerToggleGlideEvent($player, true))->call();
-        }elseif($packet->hasFlag(PlayerAuthInputPacket::FLAG_STOP_GLIDING) && $this->gliding){
-            $this->gliding = false;
-            (new PlayerToggleGlideEvent($player, false))->call();
-        }
-
         if($packet->hasFlag(PlayerAuthInputPacket::FLAG_START_SPRINTING)){
             $player->setSprinting(true);
         }elseif($packet->hasFlag(PlayerAuthInputPacket::FLAG_STOP_SPRINTING)){
@@ -3515,7 +3503,13 @@ class NetworkSession{
         $from = $player->getPosition();
         $onGround = $packet->hasFlag(PlayerAuthInputPacket::FLAG_VERTICAL_COLLISION) && $position->y <= $from->y;
 
-        $verdict = $player->getMovementCheck()->check($from, $position, $packet->tick, $onGround, $this->gliding, $this->server->isCheatsAllowed());
+        $movement = $player->getMovementCheck();
+        $wasGliding = $player->isGliding();
+        $startGliding = !$wasGliding && !$onGround && $packet->hasFlag(PlayerAuthInputPacket::FLAG_START_GLIDING) &&
+            $player->canGlide() && !$movement->hasGlideSupport($position);
+        $gliding = ($wasGliding || $startGliding) &&
+            (!$packet->hasFlag(PlayerAuthInputPacket::FLAG_STOP_GLIDING) || ($onGround && $wasGliding));
+        $verdict = $movement->check($from, $position, $packet->tick, $onGround, $wasGliding || $gliding, $this->server->isCheatsAllowed());
 
         if($verdict === MovementCheck::FLYING){
             $player->kickForFlying();
@@ -3549,7 +3543,9 @@ class NetworkSession{
         }
 
         $player->move($position, $packet->yaw, $packet->pitch);
-        $player->onClientMove($from, $onGround, $packet->hasFlag(PlayerAuthInputPacket::FLAG_START_JUMPING));
+        $player->setGliding($gliding);
+        $player->onClientMove($from, $onGround, $packet->hasFlag(PlayerAuthInputPacket::FLAG_START_JUMPING),
+            $wasGliding && $packet->hasFlag(PlayerAuthInputPacket::FLAG_HORIZONTAL_COLLISION));
 
         if($player->isDead()){
             return;

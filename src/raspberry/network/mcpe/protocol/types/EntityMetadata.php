@@ -108,6 +108,7 @@ class EntityMetadata{
     public const int FLAG_CHARGED = 27;
     public const int FLAG_LEASHED = 30;
     public const int FLAG_SHEARED = 31;
+    public const int FLAG_GLIDING = 32;
     public const int FLAG_MOVING = 34;
     public const int FLAG_BREATHING = 35;
     public const int FLAG_STACKABLE = 37;

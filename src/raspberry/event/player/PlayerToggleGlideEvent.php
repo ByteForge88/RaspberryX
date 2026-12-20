@@ -5,7 +5,7 @@ namespace raspberry\event\player;
 use raspberry\player\Player;
 
 /**
- * A player started or stopped gliding. The client decides this, the event only tells.
+ * A player started or stopped gliding.
  */
 class PlayerToggleGlideEvent extends PlayerEvent{
 

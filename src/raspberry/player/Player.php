@@ -44,6 +44,7 @@ use raspberry\event\player\PlayerPartyDestinationResponseEvent;
 use raspberry\event\player\PlayerOnlineMusicRequestEvent;
 use raspberry\event\player\PlayerRespawnEvent;
 use raspberry\event\player\PlayerToggleFlightEvent;
+use raspberry\event\player\PlayerToggleGlideEvent;
 use raspberry\event\player\PlayerToggleSneakEvent;
 use raspberry\event\player\PlayerToggleSprintEvent;
 use raspberry\event\player\PlayerToggleSwimEvent;
@@ -259,6 +260,7 @@ class Player extends Human implements CommandSender{
 
     /** falls up to this many blocks do no damage */
     public const float SAFE_FALL_DISTANCE = 3.0;
+    public const float GLIDE_HEIGHT = 0.6;
 
     /** blocks that catch a falling player, by climbing them or getting stuck in them */
     private const array BREAKS_FALL = [
@@ -391,6 +393,8 @@ class Player extends Human implements CommandSender{
     private bool $spawned = false;
 
     private bool $flying;
+    private bool $gliding = false;
+    private int $glideTicks = 0;
 
     private ?bool $allowFlight = null;
 
@@ -426,6 +430,7 @@ class Player extends Human implements CommandSender{
     private ?float $windChargeFallOrigin = null;
     private int $windChargeTick = 0;
     private float $clientMotionX = 0.0;
+    private float $clientMotionY = 0.0;
     private float $clientMotionZ = 0.0;
 
     /** whether the player walked since the surrounding blocks were last checked, sweet berry bushes only prick moving players */
@@ -1050,6 +1055,9 @@ class Player extends Human implements CommandSender{
      */
     public function setVehicle(?Rideable $vehicle) : void{
         $this->vehicle = $vehicle;
+        if($vehicle !== null){
+            $this->setGliding(false);
+        }
         $this->minecartStart = $vehicle instanceof Minecart && !$this->hasAchievement(Achievements::ON_A_RAIL) ? $vehicle->getPosition() : null;
         $this->fallDistance = 0.0;
         $this->broadcastEffectVisuals();
@@ -1522,6 +1530,9 @@ class Player extends Human implements CommandSender{
         $this->blockBreaker->abort();
         $this->gameMode = $gameMode;
         $this->flying = $gameMode->forcesFlying() || ($this->flying && $this->getAllowFlight());
+        if($this->flying || !$gameMode->allowsInteraction()){
+            $this->setGliding(false);
+        }
         $this->movementCheck?->reset();
 
         if($this->spawned){
@@ -1567,6 +1578,10 @@ class Player extends Human implements CommandSender{
 
         $changed = $flying !== $this->flying;
         $this->flying = $flying;
+
+        if($flying){
+            $this->setGliding(false);
+        }
 
         if($changed){
             $this->movementCheck?->reset();
@@ -1630,6 +1645,7 @@ class Player extends Human implements CommandSender{
         $this->blockBreaker->abort();
         $this->dismountVehicle();
         $this->itemUser->stopRiptide();
+        $this->setGliding(false);
         $changesWorld = $world !== null && $world !== $this->world;
 
         if($changesWorld){
@@ -1644,6 +1660,7 @@ class Player extends Human implements CommandSender{
         $this->fallDistance = 0.0;
         $this->windChargeFallOrigin = null;
         $this->clientMotionX = 0.0;
+        $this->clientMotionY = 0.0;
         $this->clientMotionZ = 0.0;
         $this->movementCheck?->reset();
 
@@ -1974,6 +1991,7 @@ class Player extends Human implements CommandSender{
         $this->dismountVehicle();
         $this->deathCause = null;
         $this->dead = true;
+        $this->setGliding(false);
         $this->updateCursorItemDrag(false);
         $this->effects->clear();
 
@@ -2047,6 +2065,7 @@ class Player extends Human implements CommandSender{
         $this->recipeBook->tick($currentTick);
         $this->itemUser->tick();
         $this->updateShield();
+        $this->tickElytra();
 
         if($this->sleepingAt !== null){
             ++$this->sleepTicks;
@@ -2076,7 +2095,7 @@ class Player extends Human implements CommandSender{
             return false;
         }
 
-        $eyes = $this->getEyePosition();
+        $eyes = $this->isGliding() ? $this->position->add(0, 0.4, 0) : $this->getEyePosition();
         [$x, $y, $z] = [$eyes->getFloorX(), $eyes->getFloorY(), $eyes->getFloorZ()];
 
         return $y >= Chunk::MIN_Y && $y <= Chunk::MAX_Y && $this->world->isChunkLoaded($x >> 4, $z >> 4) && BlockCollision::isFullCube($this->world->getBlock($x, $y, $z));
@@ -2205,11 +2224,14 @@ class Player extends Human implements CommandSender{
      * @param bool $onGround the client stopped against something below it
      * @param bool $jumped   the client started a jump this tick
      */
-    public function onClientMove(Vector3 $from, bool $onGround, bool $jumped) : void{
+    public function onClientMove(Vector3 $from, bool $onGround, bool $jumped, bool $hitWall = false) : void{
         $dx = $this->position->x - $from->x;
         $dy = $this->position->y - $from->y;
         $dz = $this->position->z - $from->z;
+        $previousY = $this->clientMotionY;
+        $impactMotion = $hitWall && $this->isGliding() ? new Vector3($this->clientMotionX, $previousY, $this->clientMotionZ) : null;
         $this->clientMotionX = $dx;
+        $this->clientMotionY = $dy;
         $this->clientMotionZ = $dz;
         $horizontal = sqrt($dx * $dx + $dz * $dz);
 
@@ -2231,7 +2253,14 @@ class Player extends Human implements CommandSender{
         }
 
         $this->onGround = $onGround;
-        $this->updateFallDistance($this->position->y - $from->y, $onGround);
+        $this->updateFallDistance($dy, $onGround, $previousY);
+        if($impactMotion !== null && $this->isAlive()){
+            $this->applyGlideImpact($impactMotion);
+        }
+
+        if($onGround){
+            $this->setGliding(false);
+        }
         $this->itemUser->onRiptideMove($from);
 
         if($onGround && $this->gameMode->hasCollision()){
@@ -2610,6 +2639,7 @@ class Player extends Human implements CommandSender{
     public function setMotion(Vector3 $motion) : void{
         parent::setMotion($motion);
         $this->clientMotionX = $motion->x;
+        $this->clientMotionY = $motion->y;
         $this->clientMotionZ = $motion->z;
         $this->getMovementCheck()->onPushed($motion);
 
@@ -2628,13 +2658,88 @@ class Player extends Human implements CommandSender{
     }
 
     public function isGliding() : bool{
-        if(!$this->spawned || $this->dead || !$this->session->isGliding()){
+        return $this->gliding && $this->canGlide();
+    }
+
+    /**
+     * @internal
+     */
+    public function canGlide() : bool{
+        if(!$this->spawned || $this->dead || $this->isClosed() || !$this->gameMode->allowsInteraction() ||
+            $this->flying || $this->swimming || $this->vehicle !== null || $this->sleepingAt !== null){
             return false;
         }
 
         $elytra = $this->armorInventory->getChestplate();
 
-        return $elytra->getId() === ItemIds::ELYTRA && $elytra->getDamage() < $elytra->getMaxDurability() - 1;
+        return $elytra->getId() === ItemIds::ELYTRA && $elytra->getDamage() < $elytra->getMaxDurability() - 1 &&
+            !$this->isInWater() && !$this->isCaughtByBlock();
+    }
+
+    /**
+     * @internal
+     */
+    public function setGliding(bool $gliding) : void{
+        $gliding = $gliding && $this->canGlide();
+        if($gliding === $this->gliding){
+            return;
+        }
+
+        $this->gliding = $gliding;
+        $this->glideTicks = 0;
+        $this->broadcastEffectVisuals();
+        new PlayerToggleGlideEvent($this, $gliding)->call();
+    }
+
+    public function getHeight() : float{
+        return $this->isGliding() ? self::GLIDE_HEIGHT : parent::getHeight();
+    }
+
+    private function tickElytra() : void{
+        if(!$this->gliding){
+            return;
+        }
+
+        if($this->onGround || !$this->canGlide()){
+            $this->setGliding(false);
+            return;
+        }
+
+        if(++$this->glideTicks < 20){
+            return;
+        }
+
+        $this->glideTicks = 0;
+        if(!$this->gameMode->hasInstantBuild() && $this->wearArmor(ArmorInventory::SLOT_CHEST, 1) && !$this->canGlide()){
+            $this->setGliding(false);
+        }
+    }
+
+    private function applyGlideImpact(Vector3 $motion) : void{
+        $pitch = deg2rad($this->pitch);
+        $yaw = deg2rad($this->yaw);
+        $cosPitch = cos($pitch);
+        $horizontal = sqrt($motion->x * $motion->x + $motion->z * $motion->z);
+        // Predict the horizontal glide velocity immediately before it meets the wall.
+        $lift = min(0.0, $motion->y - 0.08 + 0.06 * $cosPitch * $cosPitch) * -0.1 * $cosPitch * $cosPitch;
+        $pullUp = $pitch < 0 ? -sin($pitch) * $horizontal * 0.04 : 0.0;
+        $forward = 0.9 * ($lift - $pullUp) + 0.1 * $horizontal;
+        $x = (0.9 * $motion->x - sin($yaw) * $forward) * 0.99;
+        $z = (0.9 * $motion->z + cos($yaw) * $forward) * 0.99;
+
+        // The client can still move partway to the wall before that velocity component is clipped.
+        $movement = $this->getMovementCheck();
+        $hitX = abs($x) > 0.001 && $movement->touchesGlideWall($this->position, $x > 0.0 ? 0.15 : -0.15, 0.0);
+        $hitZ = abs($z) > 0.001 && $movement->touchesGlideWall($this->position, 0.0, $z > 0.0 ? 0.15 : -0.15);
+        $remainingX = $hitX ? 0.0 : $x;
+        $remainingZ = $hitZ ? 0.0 : $z;
+        $damage = (sqrt($x * $x + $z * $z) - sqrt($remainingX * $remainingX + $remainingZ * $remainingZ)) * 10.0 - 3.0;
+        $this->clientMotionX = $hitX ? 0.0 : $this->clientMotionX;
+        $this->clientMotionZ = $hitZ ? 0.0 : $this->clientMotionZ;
+
+        if($damage > 0.0){
+            $this->damage(new DamageSource(DamageSource::CAUSE_FLY_INTO_WALL, $damage));
+        }
     }
 
     public function isMovementRewindEnabled() : bool{
@@ -2695,7 +2800,7 @@ class Player extends Human implements CommandSender{
         return $worn;
     }
 
-    private function updateFallDistance(float $dy, bool $onGround) : void{
+    private function updateFallDistance(float $dy, bool $onGround, float $previousY) : void{
         if($this->flying || $this->swimming || $this->isInWater() || $this->effects->has(Effect::SLOW_FALLING) || $this->effects->has(Effect::LEVITATION)){
             $this->fallDistance = 0.0;
             $this->windChargeFallOrigin = null;
@@ -2706,6 +2811,10 @@ class Player extends Human implements CommandSender{
             $this->fallDistance = 0.0;
             $this->windChargeFallOrigin = null;
             return;
+        }
+
+        if($this->isGliding() && $previousY > -0.5){
+            $this->fallDistance = 1.0;
         }
 
         if($onGround){
@@ -2747,7 +2856,7 @@ class Player extends Human implements CommandSender{
 
             $damage = ($damageFall + ($stalagmite ? 2.5 : 0.0) - self::SAFE_FALL_DISTANCE - $this->effects->getLevel(Effect::JUMP_BOOST)) * $multiplier;
 
-            if($damage >= 0.5){
+            if($damage >= 0.5 && $this->world->getGameRules()->getBool(GameRules::FALL_DAMAGE)){
                 $this->damage(new DamageSource($stalagmite ? DamageSource::CAUSE_STALAGMITE : DamageSource::CAUSE_FALL, ceil($damage)));
             }
         }elseif($dy < 0){

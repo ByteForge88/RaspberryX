@@ -38,6 +38,7 @@ class DamageSource{
     public const int CAUSE_SWEET_BERRY = 21;
     public const int CAUSE_STALACTITE = 22;
     public const int CAUSE_STALAGMITE = 23;
+    public const int CAUSE_FLY_INTO_WALL = 24;
 
     private int $cause;
 
@@ -56,7 +57,7 @@ class DamageSource{
     private bool $blocked = false;
 
     public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0, bool $fire = false, bool $bypassesShield = false, float $armorReductionPenalty = 0.0){
-        if($cause < self::CAUSE_CONTACT || $cause > self::CAUSE_STALAGMITE){
+        if($cause < self::CAUSE_CONTACT || $cause > self::CAUSE_FLY_INTO_WALL){
             throw new InvalidArgumentException("Unknown damage cause {$cause}");
         }
 
@@ -175,6 +176,7 @@ class DamageSource{
             self::CAUSE_SWEET_BERRY => "death.attack.sweetBerry",
             self::CAUSE_STALACTITE => "death.attack.stalactite",
             self::CAUSE_STALAGMITE => "death.attack.stalagmite",
+            self::CAUSE_FLY_INTO_WALL => "death.attack.flyIntoWall",
             default => "death.attack.generic"
         };
     }

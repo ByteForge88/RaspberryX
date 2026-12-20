@@ -124,7 +124,16 @@ class MovementCheck{
         $player = $this->player;
         $mode = $player->getGameMode();
 
-        if(($mode->allowsFlying() && $player->getAllowFlight()) || $player->isFlying() || $gliding){
+        if(($mode->allowsFlying() && $player->getAllowFlight()) || $player->isFlying()){
+            $this->reset(0);
+            return self::OK;
+        }
+
+        if($gliding){
+            if($mode->hasCollision() && $this->collides($to, true) && !$this->collides($from, true)){
+                return self::CORRECT;
+            }
+
             $this->reset(0);
             return self::OK;
         }
@@ -240,9 +249,24 @@ class MovementCheck{
         return $this->touchesBlock($position, 0.4, $position->y - 0.6, $position->y + self::COLLISION_MARGIN, true);
     }
 
-    private function collides(Vector3 $position) : bool{
+    /**
+     * @internal
+     */
+    public function hasGlideSupport(Vector3 $position) : bool{
+        return $this->touchesBlock($position, $this->player->getWidth() / 2 - self::COLLISION_MARGIN,
+            $position->y - 0.025, $position->y + self::COLLISION_MARGIN, true);
+    }
+
+    /**
+     * @internal
+     */
+    public function touchesGlideWall(Vector3 $position, float $x, float $z) : bool{
+        return $this->collides($position->add($x, 0.0, $z), true);
+    }
+
+    private function collides(Vector3 $position, bool $gliding = false) : bool{
         $player = $this->player;
-        $height = $player->isSwimming() ? 0.6 : ($player->isSneaking() ? 1.5 : 1.8);
+        $height = $gliding ? Player::GLIDE_HEIGHT : ($player->isSwimming() ? 0.6 : ($player->isSneaking() ? 1.5 : 1.8));
 
         return $this->touchesBlock($position, $player->getWidth() / 2 - self::COLLISION_MARGIN, $position->y + self::COLLISION_MARGIN, $position->y + $height - self::COLLISION_MARGIN, false);
     }
