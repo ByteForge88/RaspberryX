@@ -48,6 +48,10 @@ class ItemFrame extends BlockEntity{
         return $this->item === null ? null : clone $this->item;
     }
 
+    public function getSignal() : int{
+        return $this->item === null ? 0 : $this->rotation + 1;
+    }
+
     public function setItem(?Item $item) : void{
         $this->item = $item === null || $item->isNull() ? null : (clone $item)->setCount(1);
         $this->rotation = 0;
@@ -69,6 +73,7 @@ class ItemFrame extends BlockEntity{
         }
 
         $world->sendBlockEntity($this);
+        $world->getRedstoneUpdater()->update($x, $y, $z);
     }
 
     public function readData(CompoundTag $nbt) : void{

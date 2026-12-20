@@ -660,6 +660,7 @@ class World{
         $this->mobEngine->setChunk($chunk->getX(), $chunk->getZ(), $chunk);
         $this->redstoneUpdater->findDaylightDetectors($chunk);
         $this->redstoneUpdater->getLightningRods()->findIn($chunk);
+        $this->redstoneUpdater->refreshItemFrameComparators($chunk);
         FenceConnections::onChunkLoaded($this, $chunk);
 
         foreach($chunk->getSavedEntities() as $tag){

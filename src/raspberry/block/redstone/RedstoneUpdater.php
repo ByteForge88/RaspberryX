@@ -25,6 +25,7 @@ use raspberry\block\entity\Crafter;
 use raspberry\block\entity\Dispenser;
 use raspberry\block\entity\Comparator;
 use raspberry\block\entity\BlockEntityFactory;
+use raspberry\block\entity\ItemFrame;
 
 use raspberry\entity\Entity;
 use raspberry\entity\Living;
@@ -52,6 +53,7 @@ use function array_values;
 use function ceil;
 use function count;
 use function floor;
+use function is_int;
 use function max;
 use function min;
 use function preg_match;
@@ -104,7 +106,7 @@ class RedstoneUpdater{
     ];
 
     /** blocks whose change can change the power of blocks two away */
-    private const string POWER_BLOCKS = '/^minecraft:(redstone_wire|redstone_block|(unlit_)?redstone_torch|lever|\w+_button|\w+_pressure_plate|(powered|unpowered)_(repeater|comparator)|observer|daylight_detector(_inverted)?|trapped_chest|lectern|end_portal_frame|detector_rail|target|tripwire_hook|(waxed_)?((exposed|weathered|oxidized)_)?lightning_rod)$/D';
+    private const string POWER_BLOCKS = '/^minecraft:(redstone_wire|redstone_block|(unlit_)?redstone_torch|lever|\w+_button|\w+_pressure_plate|(powered|unpowered)_(repeater|comparator)|observer|daylight_detector(_inverted)?|trapped_chest|lectern|end_portal_frame|(glow_)?frame|detector_rail|target|tripwire_hook|(waxed_)?((exposed|weathered|oxidized)_)?lightning_rod)$/D';
 
     private const string COPPER_BULB = '/^minecraft:(waxed_)?((exposed|weathered|oxidized)_)?copper_bulb$/D';
 
@@ -207,6 +209,60 @@ class RedstoneUpdater{
     public function update(int $x, int $y, int $z) : void{
         $this->notify($x, $y, $z, true);
         $this->run();
+    }
+
+    /**
+     * Refresh frame readers when either end of a saved circuit loads across a chunk border.
+     *
+     * @internal
+     */
+    public function refreshItemFrameComparators(Chunk $chunk) : void{
+        $chunkX = $chunk->getX();
+        $chunkZ = $chunk->getZ();
+        $sources = [$chunk];
+
+        foreach(Facing::HORIZONTAL as $face){
+            [$dx, , $dz] = Facing::offset($face);
+            $neighbor = $this->world->getChunk($chunkX + $dx, $chunkZ + $dz);
+
+            if($neighbor !== null){
+                $sources[] = $neighbor;
+            }
+        }
+
+        foreach($sources as $source){
+            foreach($source->getBlockEntities() as $entity){
+                if(!$entity instanceof ItemFrame){
+                    continue;
+                }
+
+                [$x, $y, $z] = [$entity->getX(), $entity->getY(), $entity->getZ()];
+                $frame = $source->getBlock($x & 15, $y, $z & 15);
+
+                if(!ItemFrame::isFrame($frame->getName())){
+                    continue;
+                }
+
+                $face = $frame->getProperty(BlockProperties::FACING_DIRECTION);
+
+                if(!is_int($face) || !Facing::isHorizontal($face)){
+                    continue;
+                }
+
+                [$dx, , $dz] = Facing::offset($face);
+                [$readerX, $readerZ] = [$x - 2 * $dx, $z - 2 * $dz];
+
+                if($source !== $chunk && (($readerX >> 4) !== $chunkX || ($readerZ >> 4) !== $chunkZ)){
+                    continue;
+                }
+
+                $reader = $this->signal->getBlock($readerX, $y, $readerZ);
+
+                if(str_ends_with($reader->getName(), "_comparator")){
+                    $this->updateComparator($readerX, $y, $readerZ, $reader);
+                }
+            }
+        }
     }
 
     /**
@@ -606,8 +662,22 @@ class RedstoneUpdater{
         $rear = $this->signal->getPowerFrom($x, $y, $z, Facing::opposite($facing));
         $containerSignal = $this->signal->getContainerSignal($bx, $y, $bz);
 
-        if($containerSignal === null && $rear < 15 && $this->signal->isConductor($this->signal->getBlock($bx, $y, $bz))){
-            $containerSignal = $this->signal->getContainerSignal($bx - $dx, $y, $bz - $dz);
+        if($containerSignal === null && $rear < 15){
+            $backing = $this->signal->getBlock($bx, $y, $bz);
+            [$fx, $fz] = [$bx - $dx, $bz - $dz];
+
+            if($this->signal->isConductor($backing)){
+                $containerSignal = $this->signal->getContainerSignal($fx, $y, $fz);
+            }
+
+            if($containerSignal === null && self::canReadFrameThrough($backing)){
+                $frame = $this->signal->getBlock($fx, $y, $fz);
+
+                if(ItemFrame::isFrame($frame->getName()) && $frame->getProperty(BlockProperties::FACING_DIRECTION) === Facing::opposite($facing)){
+                    $entity = $this->world->getBlockEntity($fx, $y, $fz);
+                    $containerSignal = $entity instanceof ItemFrame ? $entity->getSignal() : 0;
+                }
+            }
         }
 
         if($containerSignal !== null){
@@ -634,6 +704,15 @@ class RedstoneUpdater{
         }
 
         return $rear >= $side ? $rear : 0;
+    }
+
+    /** Frame readers can see through some blocks that do not conduct redstone power. */
+    private static function canReadFrameThrough(BlockState $block) : bool{
+        return match($block->getName()){
+            BlockIds::SLIME, BlockIds::HONEY_BLOCK => true,
+            BlockIds::GLOWSTONE, BlockIds::SEA_LANTERN, BlockIds::OBSERVER => false,
+            default => BlockCollision::isFullCube($block)
+        };
     }
 
     /**

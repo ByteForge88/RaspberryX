@@ -25,6 +25,8 @@ Note blocks use Bedrock instruments, including copper horns and mob-head sounds.
 
 Pistons respond to short redstone pulses with Bedrock timing. Moving slabs and piston heads push entities with their collision shapes, horizontal honey blocks carry riders, and slime blocks launch players, mobs, and loose items.
 
+Comparators read the contents and rotation of regular and glow item frames through their backing block.
+
 ## World editing
 
 - Structure blocks store their editor settings with the world. Plugins can register `.mcstructure` templates and respond to template requests.
