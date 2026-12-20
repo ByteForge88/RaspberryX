@@ -17,6 +17,8 @@ Splash and lingering potions affect mobs. Ender pearls and bottles o’ enchanti
 
 RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
 
+Mace smashes deal more damage as you fall farther and cancel the fall distance already traveled. Wind Burst launches you upward so you can chain another smash.
+
 ## World editing
 
 - Structure blocks store their editor settings with the world. Plugins can register `.mcstructure` templates and respond to template requests.

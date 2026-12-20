@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace raspberry\item;
 
 use function floor;
+use function max;
+use function min;
 use function preg_match;
 
 class ToolInfo{
@@ -72,25 +74,19 @@ class ToolInfo{
     }
 
     /**
-     * The mace's falling attack damage, or null when the fall is too short to smash.
+     * Mace damage before crits and other modifiers, or null when the fall is too short to smash.
      */
     public static function getMaceSmashDamage(float $fallDistance, int $densityLevel = 0) : ?float{
         if($fallDistance < 1.5){
             return null;
         }
 
-        $height = (int) floor($fallDistance);
-        $damage = 0;
+        $smashBonus = 4.0 * min(3.0, $fallDistance) +
+            2.0 * min(5.0, max(0.0, $fallDistance - 3.0)) +
+            max(0.0, $fallDistance - 8.0);
+        $densityBonus = floor($fallDistance * 0.5 * $densityLevel);
 
-        for($i = 0; $i <= $height; ++$i){
-            $damage += match(true){
-                $i < 3 => 4,
-                $i < 8 => 2,
-                default => 1
-            };
-        }
-
-        return $damage + $fallDistance * 0.5 * $densityLevel;
+        return self::getAttackDamage(ItemIds::MACE) + $smashBonus + $densityBonus;
     }
 
     /**

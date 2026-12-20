@@ -174,7 +174,6 @@ use raspberry\network\mcpe\protocol\types\GraphicsOverrideParameterType;
 use raspberry\network\mcpe\protocol\types\TextureShiftAction;
 use raspberry\network\mcpe\protocol\types\EntityPropertyOverrideAction;
 use raspberry\network\mcpe\protocol\types\LevelSoundEvent;
-use raspberry\network\mcpe\protocol\types\ParticleEffect;
 use raspberry\network\mcpe\protocol\types\MovementEffectType;
 use raspberry\network\mcpe\protocol\types\PrimitiveShape;
 use raspberry\network\mcpe\protocol\types\PrimitiveShapeType;
@@ -196,6 +195,8 @@ use raspberry\utils\UUID;
 
 use raspberry\world\Chunk;
 use raspberry\world\Dimension;
+use raspberry\world\Explosion;
+use raspberry\world\GameRules;
 use raspberry\world\World;
 use raspberry\world\structure\StructureTemplate;
 
@@ -424,6 +425,8 @@ class Player extends Human implements CommandSender{
     private float $fallDistance = 0.0;
     private ?float $windChargeFallOrigin = null;
     private int $windChargeTick = 0;
+    private float $clientMotionX = 0.0;
+    private float $clientMotionZ = 0.0;
 
     /** whether the player walked since the surrounding blocks were last checked, sweet berry bushes only prick moving players */
     private bool $movedSinceContact = false;
@@ -1640,6 +1643,8 @@ class Player extends Human implements CommandSender{
         parent::doTeleport($position, $yaw, $pitch, $world);
         $this->fallDistance = 0.0;
         $this->windChargeFallOrigin = null;
+        $this->clientMotionX = 0.0;
+        $this->clientMotionZ = 0.0;
         $this->movementCheck?->reset();
 
         if($this->spawned){
@@ -2204,6 +2209,8 @@ class Player extends Human implements CommandSender{
         $dx = $this->position->x - $from->x;
         $dy = $this->position->y - $from->y;
         $dz = $this->position->z - $from->z;
+        $this->clientMotionX = $dx;
+        $this->clientMotionZ = $dz;
         $horizontal = sqrt($dx * $dx + $dz * $dz);
 
         if($this->swimming || $this->isHeadInWater()){
@@ -2312,11 +2319,29 @@ class Player extends Human implements CommandSender{
         $this->exhaust(0.1);
 
         $held = $this->inventory->getItemInHand();
-        $maceSmashDamage = $held->getId() === ItemIds::MACE ? ToolInfo::getMaceSmashDamage($this->fallDistance, $held->getEnchantmentLevel(Enchantment::DENSITY)) : null;
+        $attackPosition = $this->position;
+        $attackWorld = $this->world;
+        $fallDistance = $this->fallDistance;
+        $maceSmashDamage = $held->getId() === ItemIds::MACE && !$this->onGround ?
+            ToolInfo::getMaceSmashDamage($fallDistance, $held->getEnchantmentLevel(Enchantment::DENSITY)) : null;
         $damage = $maceSmashDamage ?? ToolInfo::getAttackDamage($held->getId());
-        $damage += 3.0 * $this->effects->getLevel(Effect::STRENGTH);
-        $damage = max(0.0, $damage - 4.0 * $this->effects->getLevel(Effect::WEAKNESS));
-        $critical = $maceSmashDamage === null && $this->isCriticalHit();
+        $strength = $this->effects->getLevel(Effect::STRENGTH);
+        $weakness = $this->effects->getLevel(Effect::WEAKNESS);
+
+        if($maceSmashDamage !== null){
+            for($level = 0; $level < $strength; ++$level){
+                $damage = $damage * 1.3 + 1.0;
+            }
+
+            for($level = 0; $level < $weakness; ++$level){
+                $damage = $damage * 0.8 - 0.5;
+            }
+        }else{
+            $damage += 3.0 * $strength - 4.0 * $weakness;
+        }
+
+        $damage = max(0.0, $damage);
+        $critical = $this->isCriticalHit();
 
         if($critical){
             $damage *= self::CRITICAL_MULTIPLIER;
@@ -2325,11 +2350,12 @@ class Player extends Human implements CommandSender{
         $bonus = self::getEnchantmentDamage($held, $target);
         $damage += $bonus;
         $position = $target->getPosition();
+        $groundedTarget = $maceSmashDamage !== null && ($target instanceof self ? $target->isOnGround() : $target->isOnGroundForMovement());
 
         $breachLevel = $held->getEnchantmentLevel(Enchantment::BREACH);
         $armorEffectiveness = max(0.0, 1.0 - 0.15 * $breachLevel);
 
-        $source = new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness);
+        $source = new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness, bypassesShield: $maceSmashDamage !== null);
 
         if(!$target->damage($source)){
             if(!$source->wasBlocked()){
@@ -2341,18 +2367,6 @@ class Player extends Human implements CommandSender{
 
         if($target instanceof Mob && $source->getAmount() >= 18.0){
             $this->awardAchievement(Achievements::OVERKILL);
-        }
-
-        if($maceSmashDamage !== null){
-            $fallDistance = $this->fallDistance;
-            $this->fallDistance = 0.0;
-            $this->playMaceSmash($target, $damage);
-
-            $windBurstLevel = $held->getEnchantmentLevel(Enchantment::WIND_BURST);
-
-            if($windBurstLevel > 0){
-                $this->applyWindBurst($windBurstLevel, $fallDistance);
-            }
         }
 
         if($target->wasLastHitFresh()){
@@ -2369,6 +2383,10 @@ class Player extends Human implements CommandSender{
             }
         }
 
+        if($maceSmashDamage !== null && $this->isAlive() && $this->world === $attackWorld && $this->position->equals($attackPosition) && $target->getWorld() === $attackWorld){
+            $this->finishMaceSmash($target, $position, $groundedTarget, $fallDistance, $held->getEnchantmentLevel(Enchantment::WIND_BURST));
+        }
+
         $fireAspect = $held->getEnchantmentLevel(Enchantment::FIRE_ASPECT);
 
         if($fireAspect > 0 && $target->isAlive()){
@@ -2381,7 +2399,8 @@ class Player extends Human implements CommandSender{
             $target->getEffects()->add(new EffectInstance(Effect::SLOWNESS, 20 + mt_rand(0, 10 * $bane), 3));
         }
 
-        $this->broadcastNear($target, LevelSoundEventPacket::create(LevelSoundEvent::ATTACK_STRONG, $position->x, $position->y, $position->z));
+        $attackSound = $maceSmashDamage !== null && $critical ? LevelSoundEvent::ATTACK_CRITICAL : LevelSoundEvent::ATTACK_STRONG;
+        $this->broadcastNear($target, LevelSoundEventPacket::create($attackSound, $position->x, $position->y, $position->z));
 
         if($critical){
             $this->broadcastNear($target, AnimatePacket::create(AnimatePacket::ACTION_CRITICAL_HIT, $target->getId(), data: 55.0));
@@ -2398,55 +2417,62 @@ class Player extends Human implements CommandSender{
         return true;
     }
 
-    private function playMaceSmash(Living $target, float $damage) : void{
-        if($damage < 7.0){
-            return;
-        }
-
-        $position = $target->getPosition();
-        $world = $target->getWorld();
-        $world->broadcastPacket($position->getFloorX(), $position->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLE_SMASH_ATTACK_GROUND_DUST, $position->x, $position->y, $position->z));
-        $world->broadcastPacket($position->getFloorX(), $position->getFloorZ(), LevelSoundEventPacket::create($damage >= 16.0 ? LevelSoundEvent::MACE_HEAVY_SMASH_GROUND : LevelSoundEvent::MACE_SMASH_GROUND, $position->x, $position->y, $position->z));
-    }
-
-    private function applyWindBurst(int $level, float $fallDistance) : void{
-        $clampedHeight = min($fallDistance, 7.5);
-        $verticalBoost = 0.72 + $clampedHeight * 0.10 + match($level){
-            2 => 0.55,
-            3 => 1.3,
+    private function finishMaceSmash(Living $target, Vector3 $impact, bool $groundedTarget, float $fallDistance, int $windBurstLevel) : void{
+        $this->fallDistance = 0.0;
+        $center = $this->position;
+        $world = $this->world;
+        $level = min(3, $windBurstLevel);
+        $boost = match($level){
+            1 => 1.10,
+            2 => 1.63,
+            3 => 2.06,
             default => 0.0
         };
+        $this->setMotion(new Vector3($this->clientMotionX, $boost * (1.0 - min(1.0, $this->getKnockbackResistance())), $this->clientMotionZ));
 
-        $yaw = deg2rad($this->yaw);
-        $forwardBoost = 0.08 + 0.02 * $level;
-        $this->setMotion(new Vector3(-sin($yaw) * $forwardBoost, $verticalBoost, cos($yaw) * $forwardBoost));
+        if($level > 0){
+            $this->windChargeFallOrigin = null;
+            $this->getMovementCheck()->onAirborneLaunch(7.1 * $level);
+        }
 
-        foreach($this->world->getEntities() as $entity){
-            if(!($entity instanceof Living) || $entity === $this || $entity->isClosed()){
+        if($groundedTarget){
+            $this->broadcastNear($target, LevelEventPacket::create(LevelEvent::PARTICLE_SMASH_ATTACK_GROUND_DUST, $impact->x, $impact->y, $impact->z));
+        }
+
+        $sound = match(true){
+            !$groundedTarget => LevelSoundEvent::MACE_SMASH_AIR,
+            $fallDistance > 5.0 => LevelSoundEvent::MACE_HEAVY_SMASH_GROUND,
+            default => LevelSoundEvent::MACE_SMASH_GROUND
+        };
+        $this->broadcastNear($target, LevelSoundEventPacket::create($sound, $center->x, $center->y + $this->getEyeHeight(), $center->z));
+
+        $pushPlayers = $this->getServer()->isPvpEnabled() && $world->getGameRules()->getBool(GameRules::PVP);
+
+        foreach($world->getEntities() as $entity){
+            if(!$entity instanceof Living || $entity === $this || $entity === $target || !$entity->isAlive() || $entity->isClosed() ||
+                ($entity instanceof self && (!$pushPlayers || !$entity->isSpawned() || $entity->isFlying() || !$entity->getGameMode()->allowsInteraction()))){
                 continue;
             }
 
             $position = $entity->getPosition();
-            $dx = $position->x - $this->position->x;
-            $dy = $position->y - $this->position->y;
-            $dz = $position->z - $this->position->z;
-            $distance = sqrt($dx * $dx + $dy * $dy + $dz * $dz);
+            $distanceSquared = $position->distanceSquared($impact);
 
-            if($distance <= 0.0 || $distance > 2.5){
+            if($distanceSquared >= 9.0){
                 continue;
             }
 
-            $push = 0.6 + 0.15 * $level;
+            $resistance = 1.0 - min(1.0, $entity->getKnockbackResistance());
             $motion = $entity->getMotion();
-            $entity->setMotion(new Vector3($motion->x + $dx / $distance * $push, max($motion->y, 0.4 + 0.1 * $level), $motion->z + $dz / $distance * $push));
-
-            $entityPosition = $position->add(0, $entity->getEyeHeight() * 0.6, 0);
-            $this->world->addParticle($entityPosition->x, $entityPosition->y, $entityPosition->z, ParticleEffect::WIND_EXPLOSION_EMITTER);
+            $x = $position->x - $impact->x;
+            $z = $position->z - $impact->z;
+            $horizontal = sqrt($x * $x + $z * $z);
+            $scale = $horizontal > 0.0 ? (1.0 - sqrt($distanceSquared) / 3.0) * 0.9 * $resistance / $horizontal : 0.0;
+            $entity->setMotion(new Vector3($motion->x + $x * $scale, max($motion->y, 0.6 * $resistance), $motion->z + $z * $scale));
         }
 
-        $position = $this->position->add(0, $this->getEyeHeight() * 0.6, 0);
-        $this->world->addParticle($position->x, $position->y, $position->z, ParticleEffect::WIND_EXPLOSION_EMITTER);
-        $this->world->broadcastPacket($this->position->getFloorX(), $this->position->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::MACE_SMASH_AIR, $this->position->x, $this->position->y, $this->position->z));
+        if($level > 0){
+            Explosion::fromMace($this, $center, $level)->explode();
+        }
     }
 
     /**
@@ -2585,6 +2611,8 @@ class Player extends Human implements CommandSender{
      */
     public function setMotion(Vector3 $motion) : void{
         parent::setMotion($motion);
+        $this->clientMotionX = $motion->x;
+        $this->clientMotionZ = $motion->z;
         $this->getMovementCheck()->onPushed($motion);
 
         if($this->spawned){

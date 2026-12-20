@@ -88,6 +88,8 @@ class Explosion{
 
     private bool $causesFire = false;
 
+    private float $windBurstForce = 0.0;
+
     public function __construct(World $world, Vector3 $center, float $radius, ?Entity $source = null, float $dropChance = 1.0){
         $this->world = $world;
         $this->center = $center;
@@ -100,6 +102,20 @@ class Explosion{
         $explosion = new self($world, $center, 5.0);
         $explosion->respawnBlock = true;
         $explosion->causesFire = true;
+        return $explosion;
+    }
+
+    /**
+     * @internal
+     */
+    public static function fromMace(Player $player, Vector3 $center, int $level) : self{
+        $explosion = new self($player->getWorld(), $center, 3.2, $player);
+        $explosion->blockBreaking = false;
+        $explosion->windBurstForce = match($level){
+            2 => 1.8,
+            3 => 2.28,
+            default => 1.2
+        };
         return $explosion;
     }
 
@@ -250,13 +266,13 @@ class Explosion{
             return;
         }
 
-        if($wind !== null){
+        if($wind !== null || $this->windBurstForce > 0.0){
             foreach($near as $i => $entity){
                 $this->pushWithWind($entity, $exposures[$i]);
             }
 
-            $wind->activateBlocks($center);
-            $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_WIND_EXPLOSION, $center->x, $center->y, $center->z, 1));
+            $wind?->activateBlocks($center);
+            $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelEventPacket::create(LevelEvent::PARTICLES_WIND_EXPLOSION, $center->x, $center->y, $center->z, $wind !== null ? 1 : 3));
             $world->broadcastPacket($center->getFloorX(), $center->getFloorZ(), LevelSoundEventPacket::create(LevelSoundEvent::WIND_CHARGE_BURST, $center->x, $center->y, $center->z));
             return;
         }
@@ -338,21 +354,30 @@ class Explosion{
             return;
         }
 
+        $fromMace = $this->windBurstForce > 0.0;
+
+        if($fromMace && $entity instanceof Player && (!$entity->isSpawned() ||
+            !$entity->getServer()->isPvpEnabled() || !$this->world->getGameRules()->getBool(GameRules::PVP))){
+            return;
+        }
+
+        $position = $entity->getPosition();
+        $body = $fromMace ? $position->add(0, $entity->getHeight() / 2.0, 0) : $entity->getEyePosition();
         $radius = $this->radius * 2;
-        $distance = $entity->getPosition()->distance($this->center);
-        $push = (1 - $distance / $radius) * $exposure * WindCharge::BURST_KNOCKBACK * (1 - $entity->getKnockbackResistance());
+        $distance = ($fromMace ? $body : $position)->distance($this->center);
+        $force = $fromMace ? $this->windBurstForce : WindCharge::BURST_KNOCKBACK;
+        $push = (1 - $distance / $radius) * $exposure * $force * (1 - $entity->getKnockbackResistance());
 
         if($push <= 0.0){
             return;
         }
 
-        $eyes = $entity->getEyePosition();
-        [$x, $y, $z] = [$eyes->x - $this->center->x, $eyes->y - $this->center->y, $eyes->z - $this->center->z];
+        [$x, $y, $z] = [$body->x - $this->center->x, $body->y - $this->center->y, $body->z - $this->center->z];
         $length = sqrt($x * $x + $y * $y + $z * $z);
         $scale = $length > 0.0 ? $push / $length : 0.0;
         $motion = $entity->getMotion()->add($x * $scale, $y * $scale, $z * $scale);
 
-        if($entity instanceof Player && $y > 0.0){
+        if(!$fromMace && $entity instanceof Player && $y > 0.0){
             $entity->applyWindChargeMotion($motion);
         }else{
             $entity->setMotion($motion);

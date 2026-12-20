@@ -94,6 +94,16 @@ class MovementCheck{
     }
 
     /**
+     * Gives a launch measured from midair room to reach its apex.
+     *
+     * @internal
+     */
+    public function onAirborneLaunch(float $height) : void{
+        $rise = $this->player->getPosition()->y - $this->groundY;
+        $this->extraRise = max($this->extraRise, $rise + $height);
+    }
+
+    /**
      * The player bounced off a slime block or a bed and goes back up about $height blocks.
      */
     public function onBounce(float $height) : void{

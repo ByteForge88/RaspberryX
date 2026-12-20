@@ -99,6 +99,11 @@ class Shield{
         $attacker = $source->getAttacker();
         $cause = $source->getCause();
         $melee = $cause === DamageSource::CAUSE_ENTITY_ATTACK;
+
+        if($melee && $source->bypassesShield()){
+            return false;
+        }
+
         $blast = $cause === DamageSource::CAUSE_BLOCK_EXPLOSION || $cause === DamageSource::CAUSE_ENTITY_EXPLOSION;
         $dx = 0.0;
         $dz = 0.0;
