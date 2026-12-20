@@ -41,6 +41,8 @@ class MovementCheck{
 
     private const float COLLISION_MARGIN = 0.001;
 
+    private const int PISTON_INPUT_TICKS = 5;
+
     public const int GRACE_TICKS = 5;
 
     private Player $player;
@@ -56,6 +58,10 @@ class MovementCheck{
     private float $extraRise = 0.0;
 
     private float $extraSpeed = 0.0;
+
+    private ?Vector3 $pistonOffset = null;
+
+    private int $pistonExpires = 0;
 
     /** how long a bounce keeps its extra rise when the client still says it is on the ground */
     private int $bounceTicks = 0;
@@ -80,6 +86,7 @@ class MovementCheck{
         $this->graceTicks = $grace;
         $this->extraRise = 0.0;
         $this->extraSpeed = 0.0;
+        $this->pistonOffset = null;
         $this->bounceTicks = 0;
     }
 
@@ -91,6 +98,35 @@ class MovementCheck{
         $this->extraSpeed = max($this->extraSpeed, $horizontal * 10);
         $this->extraRise = max($this->extraRise, max(0.0, $motion->y) * 8);
         $this->floatTicks = 0;
+    }
+
+    /**
+     * @internal
+     */
+    public function onPistonPush(Vector3 $offset, ?Vector3 $launch) : void{
+        $worldTick = $this->player->getWorld()->getCurrentTick();
+
+        if($worldTick > $this->pistonExpires){
+            $this->pistonOffset = null;
+        }
+
+        if(!$offset->equals(Vector3::zero())){
+            $this->pistonOffset = new Vector3(
+                $offset->x !== 0.0 ? $offset->x : ($this->pistonOffset?->x ?? 0.0),
+                $offset->y !== 0.0 ? $offset->y : ($this->pistonOffset?->y ?? 0.0),
+                $offset->z !== 0.0 ? $offset->z : ($this->pistonOffset?->z ?? 0.0)
+            );
+            $this->pistonExpires = $worldTick + self::PISTON_INPUT_TICKS;
+        }
+
+        if($launch !== null){
+            $this->onPushed($launch);
+
+            if($launch->y > 0.0){
+                $this->onAirborneLaunch($launch->y * 8);
+                $this->bounceTicks = self::PISTON_INPUT_TICKS;
+            }
+        }
     }
 
     /**
@@ -145,6 +181,24 @@ class MovementCheck{
         }
 
         $surroundings = $this->surroundings($to);
+        $dx = $to->x - $from->x;
+        $dy = $to->y - $from->y;
+        $dz = $to->z - $from->z;
+        $pushedUp = 0.0;
+
+        if($this->pistonOffset !== null && $player->getWorld()->getCurrentTick() > $this->pistonExpires){
+            $this->pistonOffset = null;
+        }
+
+        if($this->pistonOffset !== null){
+            $pushedX = self::usedPistonOffset($dx, $this->pistonOffset->x);
+            $pushedY = self::usedPistonOffset($dy, $this->pistonOffset->y);
+            $pushedZ = self::usedPistonOffset($dz, $this->pistonOffset->z);
+            $this->pistonOffset = $this->pistonOffset->add(-$pushedX, -$pushedY, -$pushedZ);
+            $dx -= $pushedX;
+            $dz -= $pushedZ;
+            $pushedUp = max(0.0, $pushedY);
+        }
 
         if($onGround || $surroundings["liquid"] || $surroundings["climbable"] || $surroundings["web"]){
             $this->groundY = $to->y;
@@ -164,8 +218,6 @@ class MovementCheck{
 
         $effects = $player->getEffects();
 
-        $dx = $to->x - $from->x;
-        $dz = $to->z - $from->z;
         $moved = sqrt($dx * $dx + $dz * $dz);
         $limit = self::BASE_SPEED * (1 + 0.2 * $effects->getLevel(Effect::SPEED));
 
@@ -192,7 +244,7 @@ class MovementCheck{
         }
 
         $rise = $to->y - $this->groundY;
-        $maxRise = self::JUMP_HEIGHT + 0.75 * $effects->getLevel(Effect::JUMP_BOOST) + self::RISE_LEEWAY + $this->extraRise;
+        $maxRise = self::JUMP_HEIGHT + 0.75 * $effects->getLevel(Effect::JUMP_BOOST) + self::RISE_LEEWAY + $this->extraRise + $pushedUp;
 
         if($rise > $maxRise && !$effects->has(Effect::LEVITATION)){
             return self::CORRECT;
@@ -202,7 +254,11 @@ class MovementCheck{
             return self::CORRECT;
         }
 
-        $falls = $to->y - $from->y < -0.01;
+        if(!$onGround){
+            $this->groundY += $pushedUp;
+        }
+
+        $falls = $dy < -0.01;
 
         if($onGround || $falls || $surroundings["liquid"] || $surroundings["climbable"] || $surroundings["web"] || $effects->has(Effect::LEVITATION) || $effects->has(Effect::SLOW_FALLING) || $this->standsNear($to)){
             $this->floatTicks = 0;
@@ -212,6 +268,10 @@ class MovementCheck{
         }
 
         return self::OK;
+    }
+
+    private static function usedPistonOffset(float $moved, float $offset) : float{
+        return $offset >= 0.0 ? min(max($moved, 0.0), $offset) : max(min($moved, 0.0), $offset);
     }
 
     /**

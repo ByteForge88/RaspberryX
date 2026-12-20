@@ -58,6 +58,9 @@ class Pistons{
 
     private const float REACH = 16.0;
 
+    private const float HONEY_INSET = 1.0 / 16.0;
+    private const float HONEY_TOP_TOLERANCE = 0.04;
+
     public static function isPiston(string $name) : bool{
         return $name === BlockIds::PISTON || $name === BlockIds::STICKY_PISTON;
     }
@@ -236,6 +239,8 @@ class Pistons{
         //Moving blocks collide at their source on the first step and at their destination on the last.
         $shift = $lastStep ? 1 : 0;
         $shapes = [];
+        $nextShapes = [];
+        $honey = [];
 
         foreach($arm->getAttached() as [$bx, $by, $bz]){
             $moving = $world->getBlockEntity($bx + $dx, $by + $dy, $bz + $dz);
@@ -247,8 +252,18 @@ class Pistons{
             $block = $moving->getBlock();
             $slime = $block->getName() === BlockIds::SLIME;
 
+            if($dy === 0 && $block->getName() === BlockIds::HONEY_BLOCK){
+                //Retracting honey checks for riders at its destination on the final step.
+                $riderShift = !$extending && $lastStep ? 1 : 0;
+                $honey[] = [$bx + $dx * $riderShift, $by, $bz + $dz * $riderShift];
+            }
+
             foreach(self::getCollisionBoxes($block) as $box){
                 $shapes[] = [self::offsetBox($box, $bx + $dx * $shift, $by + $dy * $shift, $bz + $dz * $shift), $slime];
+
+                if(!$lastStep){
+                    $nextShapes[] = [self::offsetBox($box, $bx + $dx, $by + $dy, $bz + $dz), $slime];
+                }
             }
         }
 
@@ -257,6 +272,10 @@ class Pistons{
 
             foreach(BlockCollision::getPistonHeadBoxes($facing) as $box){
                 $shapes[] = [self::offsetBox($box, $x + $dx * $step, $y + $dy * $step, $z + $dz * $step), false];
+
+                if(!$lastStep){
+                    $nextShapes[] = [self::offsetBox($box, $x + $dx, $y + $dy, $z + $dz), false];
+                }
             }
         }
 
@@ -264,8 +283,12 @@ class Pistons{
             return;
         }
 
+        //A client can report the final step before the server ticks the arm again.
+        $playerShapes = [...$shapes, ...$nextShapes];
+
         foreach($world->getEntities() as $entity){
-            if($entity instanceof Player || $entity->isClosed()){
+            if($entity->isClosed() || ($entity instanceof Player && (!$entity->isSpawned() || $entity->isDead() ||
+                $entity->isSleeping() || $entity->getVehicle() !== null || $entity->getNetworkSession()->isChangingDimension()))){
                 continue;
             }
 
@@ -277,18 +300,31 @@ class Pistons{
 
             $half = ($entity instanceof ItemEntity ? ItemEntity::SIZE : $entity->getWidth()) / 2;
             $height = $entity instanceof ItemEntity ? ItemEntity::SIZE : $entity->getHeight();
+
+            if($entity instanceof Player){
+                $height = match(true){
+                    $entity->isSwimming() => 0.6,
+                    $entity->isSneaking() => 1.5,
+                    default => $height
+                };
+            }
+
             $bounds = [$position->x - $half, $position->y, $position->z - $half,
                 $position->x + $half, $position->y + $height, $position->z + $half];
-            $distance = 0.0;
+            $distance = self::getHoneyCarry($position, $honey, $dx, $dz, $lastStep);
             $launch = false;
 
-            foreach($shapes as [$box, $slime]){
-                if(!self::overlapsAcrossAxis($bounds, $box, $axis) || $bounds[$axis] >= $box[$axis + 3] || $bounds[$axis + 3] <= $box[$axis]){
-                    continue;
-                }
+            $collides = !$entity instanceof Player || $entity->getGameMode()->hasCollision();
 
-                $distance = max($distance, $sign > 0 ? $box[$axis + 3] - $bounds[$axis] : $bounds[$axis + 3] - $box[$axis]);
-                $launch = $launch || $slime;
+            if($collides){
+                foreach($entity instanceof Player ? $playerShapes : $shapes as [$box, $slime]){
+                    if(!self::overlapsAcrossAxis($bounds, $box, $axis) || $bounds[$axis] >= $box[$axis + 3] || $bounds[$axis + 3] <= $box[$axis]){
+                        continue;
+                    }
+
+                    $distance = max($distance, $sign > 0 ? $box[$axis + 3] - $bounds[$axis] : $bounds[$axis + 3] - $box[$axis]);
+                    $launch = $launch || $slime;
+                }
             }
 
             if($distance <= 0){
@@ -300,11 +336,17 @@ class Pistons{
                 continue;
             }
 
-            $distance = self::clipPush($world, $arm, $bounds, $axis, $sign * $distance, $facing);
+            $offset = $collides ? $sign * self::clipPush($world, $arm, $bounds, $axis, $sign * $distance, $facing) : $distance;
+            $displacement = new Vector3($dx * $offset, $dy * $offset, $dz * $offset);
 
-            if($distance !== 0.0){
-                $offset = $sign * $distance;
-                $entity->teleport($position->add($dx * $offset, $dy * $offset, $dz * $offset));
+            if($entity instanceof Player){
+                //The Bedrock client simulates the push from the piston block actor updates.
+                $entity->getMovementCheck()->onPistonPush($displacement, $launch ? new Vector3($dx, $dy, $dz) : null);
+                continue;
+            }
+
+            if($offset !== 0.0){
+                $entity->teleport($position->add($displacement->x, $displacement->y, $displacement->z));
 
                 if($entity->getPosition()->equals($position)){
                     continue;
@@ -317,6 +359,34 @@ class Pistons{
                 $entity->setMotion(new Vector3($dx, $dy, $dz));
             }
         }
+    }
+
+    /**
+     * @param list<array{int, int, int}> $honey
+     */
+    private static function getHoneyCarry(Vector3 $position, array $honey, int $dx, int $dz, bool $lastStep) : float{
+        foreach($honey as [$x, $y, $z]){
+            $feet = $position->y - ($y + 1);
+            $localX = $position->x - $x;
+            $localZ = $position->z - $z;
+
+            if($feet < 0.0 || $feet > self::HONEY_TOP_TOLERANCE || !self::isOverHoney($localX, $localZ)){
+                continue;
+            }
+
+            //The first step can carry twice when the first half-step leaves the rider over the source.
+            if(!$lastStep && self::isOverHoney($localX + $dx * PistonArm::STEP, $localZ + $dz * PistonArm::STEP)){
+                return PistonArm::STEP * 2;
+            }
+
+            return PistonArm::STEP;
+        }
+
+        return 0.0;
+    }
+
+    private static function isOverHoney(float $x, float $z) : bool{
+        return $x >= self::HONEY_INSET && $x <= 1.0 - self::HONEY_INSET && $z >= self::HONEY_INSET && $z <= 1.0 - self::HONEY_INSET;
     }
 
     /**
