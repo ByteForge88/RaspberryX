@@ -17,7 +17,7 @@ Splash and lingering potions affect mobs. Ender pearls and bottles o’ enchanti
 
 RaspberryX also has server-side achievements with saved progress and chat announcements. Xbox achievement credit remains managed by Xbox services.
 
-Mace smashes deal more damage as you fall farther and cancel the fall distance already traveled. Wind Burst launches you upward so you can chain another smash.
+Mace smashes deal more damage as you fall farther and cancel the fall distance already traveled. Wind Burst launches you upward so you can chain another smash. Breach cuts armor damage reduction by 15 percentage points per level, while Protection and Resistance still apply.
 
 ## World editing
 

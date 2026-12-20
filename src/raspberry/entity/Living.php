@@ -462,7 +462,8 @@ abstract class Living extends Entity{
 
             if($defense > 0){
                 $points = max($defense / 5, $defense - 4 * $amount / ($toughness + 8));
-                $amount *= 1 - min(20.0, $points) / 25 * $source->getArmorEffectiveness();
+                $reduction = min(20.0, $points) / 25 * $source->getArmorEffectiveness();
+                $amount *= 1.0 - max(0.0, $reduction - $source->getArmorReductionPenalty());
             }
         }
 

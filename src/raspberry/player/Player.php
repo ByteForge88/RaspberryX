@@ -2352,10 +2352,8 @@ class Player extends Human implements CommandSender{
         $position = $target->getPosition();
         $groundedTarget = $maceSmashDamage !== null && ($target instanceof self ? $target->isOnGround() : $target->isOnGroundForMovement());
 
-        $breachLevel = $held->getEnchantmentLevel(Enchantment::BREACH);
-        $armorEffectiveness = max(0.0, 1.0 - 0.15 * $breachLevel);
-
-        $source = new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, $armorEffectiveness, bypassesShield: $maceSmashDamage !== null);
+        $armorReductionPenalty = min(1.0, 0.15 * $held->getEnchantmentLevel(Enchantment::BREACH));
+        $source = new DamageSource(DamageSource::CAUSE_ENTITY_ATTACK, $damage, $this, bypassesShield: $maceSmashDamage !== null, armorReductionPenalty: $armorReductionPenalty);
 
         if(!$target->damage($source)){
             if(!$source->wasBlocked()){

@@ -47,13 +47,15 @@ class DamageSource{
 
     private float $armorEffectiveness;
 
+    private float $armorReductionPenalty;
+
     private bool $fire;
 
     private bool $bypassesShield;
 
     private bool $blocked = false;
 
-    public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0, bool $fire = false, bool $bypassesShield = false){
+    public function __construct(int $cause, float $amount, ?Entity $attacker = null, float $armorEffectiveness = 1.0, bool $fire = false, bool $bypassesShield = false, float $armorReductionPenalty = 0.0){
         if($cause < self::CAUSE_CONTACT || $cause > self::CAUSE_STALAGMITE){
             throw new InvalidArgumentException("Unknown damage cause {$cause}");
         }
@@ -66,10 +68,15 @@ class DamageSource{
             throw new InvalidArgumentException("Armor effectiveness must be between 0 and 1, got {$armorEffectiveness}");
         }
 
+        if(!($armorReductionPenalty >= 0.0 && $armorReductionPenalty <= 1.0)){
+            throw new InvalidArgumentException("Armor reduction penalty must be between 0 and 1");
+        }
+
         $this->cause = $cause;
         $this->amount = $amount;
         $this->attacker = $attacker;
         $this->armorEffectiveness = $armorEffectiveness;
+        $this->armorReductionPenalty = $armorReductionPenalty;
         $this->fire = $fire;
         $this->bypassesShield = $bypassesShield;
     }
@@ -96,6 +103,13 @@ class DamageSource{
 
     public function getArmorEffectiveness() : float{
         return $this->armorEffectiveness;
+    }
+
+    /**
+     * Fraction subtracted from the damage reduction granted by armor points and toughness.
+     */
+    public function getArmorReductionPenalty() : float{
+        return $this->armorReductionPenalty;
     }
 
     public function bypassesGameMode() : bool{
